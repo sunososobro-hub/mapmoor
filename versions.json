@@ -1,4 +1,7 @@
 {
   "default": null,
-  "tiecuo": null
+  "tiecuo": {
+    "commit": "1e317dbd8b26ea378abbeb1ceee93ff571b978d8",
+    "build": "b759ce898e7e9356"
+  }
 }
