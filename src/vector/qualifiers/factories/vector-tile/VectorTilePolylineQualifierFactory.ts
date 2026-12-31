@@ -137,6 +137,7 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 						data: {
 							type: 'path',
 							pathType: 'footway',
+							pathClass: <string>tags.pathType,
 							width: <number>tags.width ?? params.defaultWidth ?? 2
 						}
 					}];
@@ -198,6 +199,8 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 				data: {
 					type: 'waterway',
 					width: params.width,
+					waterwayType: <string>tags.waterwayType,
+					...(tags.width !== undefined && {hasMappedWidth: true})
 				}
 			}];
 		}

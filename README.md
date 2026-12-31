@@ -24,6 +24,7 @@ flowchart LR
 
 - 路面／地面材質分類（下一節）
 - 圖磚讀取與 OSM 解析：[`docs/vector.md`](docs/vector.md)
+- 看鄰居判定這是什麼（小溪還是水溝、山徑還是鋪面步道），規則可以加：[`docs/neighbours.md`](docs/neighbours.md)
 - 地形高度的抓取與解碼、整地（路切進山坡、海岸和碼頭的高低）、外加一塊地：[`docs/ground.md`](docs/ground.md)
 - 道路、路口、人行道、標線、路邊物件的幾何，和共用底層：還沒有對外的函式，[`docs/geometry.md`](docs/geometry.md)
 - 製圖工具：抄了一份來比對，線上的還是 Tin 切，[`docs/map-tools.md`](docs/map-tools.md)
