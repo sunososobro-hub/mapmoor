@@ -43,5 +43,27 @@
 		"skeletons": "a814b5c3ac26ea4a",
 		"built": "172 skeletons",
 		"polygons": "6bba2d52e5f97888"
+	},
+	"streets": {
+		"dividers": "ee821319caf9b03d",
+		"roadShape": "cae98bc39ef447ab",
+		"kerbs": "b42c562212830797",
+		"sidewalks": "f3a48f0ad17c27da",
+		"redLines": "682721e9c64bf0ff",
+		"gutters": "5709350cb912a58c",
+		"trafficLights": "b3c3c9c9cc72bc50",
+		"pots": "1a750bb6df2954a8",
+		"trees": "64168ecc321d913e",
+		"roadside": "b13288f4061bf68f",
+		"weeds": "184823b67da91123",
+		"harbourScooters": "4930e78817f2ee7d",
+		"banks": "38526d608224e226",
+		"orchard": "dd053b1b2102e8fa",
+		"keepOffRoads": "b807721163417d38",
+		"builders": "d78ad82bccc2e6da",
+		"onFlatLand": "09a78524b0e885f5",
+		"onCutLand": "a643c308d4f64fee",
+		"appendArray": "87f39773a69b0892",
+		"counts": "32 kerbs, 283 painted, 591 paved, 22 lights, 50 pots, 405 trees, 490 at the roadside, 1136 weeds, 1358 scooters"
 	}
 }

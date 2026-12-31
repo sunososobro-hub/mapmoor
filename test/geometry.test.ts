@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 // @ts-ignore no types
-import {askMadeUpRoads, askMath, askTile, loadHere} from './geometry.mjs';
+import {askMadeUpRoads, askMath, askStreets, askTile, loadHere} from './geometry.mjs';
 // @ts-ignore no types
 import {readSkeletons} from './skeletons.mjs';
 
@@ -18,4 +18,5 @@ test('on the areas and roads of a real tile', async () => {
 	const api = new Function(`${read('../dist/mapmoor.js')}\nreturn Mapmoor;`)(), data = new Uint8Array(read('fixtures/54821_28082.pbf'));
 	const map = await api.createVectorTileReader(async () => data.slice().buffer).getCollection({x: 54821, y: 28082, zoom: 16});
 	assert.deepEqual(askTile(all, map), wanted.tile);
+	assert.deepEqual(await askStreets(all, map, {x: 54821, y: 28082}), wanted.streets);
 });
