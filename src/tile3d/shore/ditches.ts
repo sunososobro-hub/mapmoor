@@ -1,0 +1,510 @@
+import earcut from 'earcut';
+import {Clipper, ClipperOffset, ClipType, EndType, JoinType, Paths, PolyFillType, PolyType} from 'clipper-lib';
+import AABB3D from '../../math/AABB3D.ts';
+import Vec2 from '../../math/Vec2.ts';
+import Vec3 from '../../math/Vec3.ts';
+import VectorPolyline from '../../vector/features/VectorPolyline.ts';
+import {appendArrayInPlace} from '../arrays.ts';
+import {projectGeometryOnTerrain, projectLineOnTerrain} from '../builders/utils.ts';
+import type Tile3DHuggingGeometry from '../features/Tile3DHuggingGeometry.ts';
+import type Tile3DProjectedGeometry from '../features/Tile3DProjectedGeometry.ts';
+import {ZIndexMap} from '../features/Tile3DProjectedGeometry.ts';
+import RoadBuilder, {RoadSide} from '../builders/RoadBuilder.ts';
+import {Area, getDisc, getPieces, getRings, grow, unite} from '../taiwan/polygons.ts';
+import {TileSize} from '../tileGrid.ts';
+import {isDitchGround} from '../handlers/DitchHandler.ts';
+import type WaterFlow from './flow.ts';
+import {getShoreNumber, ShoreMaterialNumbers} from './materials.ts';
+
+// A ditch as a trench (tin-apocalypse#1156). The squares of the land are wider than a ditch, so the land keeps its height and gets an
+// opening instead: walls and a bed below it, a rim around it. All ditches of a tile are one outline, made by Clipper (Boost licence),
+// which mitres the bends and joins what meets. Heights count from the land, as those of a fence. Meters
+
+type Point = [number, number];
+
+export interface DitchSizes {
+	/** From the land to the bed */
+	depth: number;
+	/** Of the water on the bed */
+	waterDepth: number;
+	/** The rim on either side, and how far it stands out of the land */
+	rim: number;
+	lip: number;
+	/** Land beside other water that belongs to its bank: a ditch ends before it */
+	bank: number;
+}
+
+export const DefaultSizes: DitchSizes = {depth: 0.75, waterDepth: 0.12, rim: 0.3, lip: 0.04, bank: 1.6};
+/** The V of the water in a trench, where that of a flat ditch is `DitchFlag` */
+export const TrenchFlag = 3;
+/** V of the concrete of a trench is this, less its depth below the land in pictures. Below 0, so it is no `StripeMark` */
+export const TrenchMark = -64;
+/** One picture of concrete is so wide, as on a quay */
+const PictureSize = 4;
+/** Where a ditch ends it goes on in a pipe: how wide its mouth is, how far it is above the bed and before the wall */
+const PipeRadius = 0.24;
+const PipeAbove = 0.06;
+const PipeBefore = 0.015;
+/** Added to the depth in the V of the mouth: nothing is so deep, so it is black */
+export const PipeDepth = 128;
+/** What is left of a ditch between two banks has to be so long, or it stays flat */
+const Shortest = 1.5;
+/** The outside of the rim goes so far into the land, which is not level between its corners */
+const Foot = 0.12;
+/** The land ends below the middle of the rim: both may be a little off */
+const UnderRim = 0.5;
+/** Ends that meet are one ditch */
+const SamePlace = 0.05;
+/** A ditch that leaves the tile has no end there: it goes on so far */
+const Beyond = 3;
+
+/** Lines whose ends meet, one after the other: the bend between them is a bend like any other */
+export function joinLines(lines: Point[][]): Point[][] {
+	const isSame = (a: Point, b: Point): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) < SamePlace;
+	const rest = lines
+		.map(line => line.filter((p, i) => i === 0 || !isSame(p, line[i - 1])))
+		.filter(line => line.length > 1);
+	const joined: Point[][] = [];
+
+	while (rest.length > 0) {
+		let line = rest.shift();
+
+		// Once along it, once the other way round
+		for (let turn = 0; turn < 2; turn++) {
+			for (;;) {
+				const end = line[line.length - 1];
+				const next = isSame(end, line[0]) ? [] : rest.filter(other => isSame(other[0], end) || isSame(other[other.length - 1], end));
+
+				// Where three meet the first one ends
+				if (next.length !== 1) {
+					break;
+				}
+
+				rest.splice(rest.indexOf(next[0]), 1);
+				line = [...line, ...(isSame(next[0][0], end) ? next[0] : [...next[0]].reverse()).slice(1)];
+			}
+
+			line = [...line].reverse();
+		}
+
+		joined.push(line);
+	}
+
+	return joined;
+}
+
+/** @param size of the tile */
+function leaveTile(line: Point[], size: number): Point[] {
+	const isOut = ([x, z]: Point): boolean => Math.min(x, z, size - x, size - z) < SamePlace;
+	const extend = (from: Point, end: Point): Point[] => {
+		const length = Math.hypot(end[0] - from[0], end[1] - from[1]);
+
+		return isOut(end) ? [[end[0] + (end[0] - from[0]) / length * Beyond, end[1] + (end[1] - from[1]) / length * Beyond]] : [];
+	};
+
+	return [...extend(line[1], line[0]), ...line, ...extend(line[line.length - 2], line[line.length - 1])];
+}
+
+/** The part of a line that keeps clear of other water it runs into. Null where nothing is left */
+function keepOffWater(line: Point[], waters: {points: Point[]; reach: number}[]): Point[] | null {
+	const isIn = ([x, z]: Point): boolean => waters.some(({points, reach}) => points.some((b, i) => {
+		const a = points[Math.max(0, i - 1)];
+		const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+		const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+
+		return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < reach;
+	}));
+	const trim = (points: Point[]): Point[] => {
+		if (!isIn(points[0])) {
+			return points;
+		}
+
+		for (let i = 1; i < points.length; i++) {
+			const [a, b] = [points[i - 1], points[i]];
+			const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1);
+
+			for (let k = 1; k <= steps; k++) {
+				const at: Point = [a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps];
+
+				if (!isIn(at)) {
+					return k === steps ? points.slice(i) : [at, ...points.slice(i)];
+				}
+			}
+		}
+
+		return [];
+	};
+	const kept = trim(trim(line).reverse()).reverse();
+	const length = kept.reduce((sum, p, i) => i === 0 ? 0 : sum + Math.hypot(p[0] - kept[i - 1][0], p[1] - kept[i - 1][1]), 0);
+
+	return length < Shortest ? null : kept;
+}
+
+function getTrough(line: Point[], half: number): Area {
+	const offset = new ClipperOffset(3);
+	const result = new Paths();
+
+	offset.AddPath(line.map(([x, z]) => ({X: Math.round(x * 1000), Y: Math.round(z * 1000)})), JoinType.jtMiter, EndType.etOpenButt);
+	offset.Execute(result, half * 1000);
+
+	return result;
+}
+
+/** The ditches of one tile. Null without any */
+export default class Trench {
+	private readonly lines: {points: Point[]; half: number}[];
+	/** Between the walls, and with half of the rim: what the land has to leave out. In meters */
+	private readonly inside: Area;
+	private readonly opening: Area;
+
+	/** @param scale map units in a meter @param others streams and rivers that are no ditches */
+	public constructor(
+		ditches: VectorPolyline[], private readonly scale: number, private readonly flow: WaterFlow | null,
+		private readonly materialNumbers: Pick<ShoreMaterialNumbers, 'shore' | 'concrete'>, private readonly sizes: DitchSizes,
+		others: VectorPolyline[] = []
+	) {
+		getShoreNumber(materialNumbers, 'shore');
+		getShoreNumber(materialNumbers, 'concrete');
+
+		const byWidth = new Map<number, Point[][]>();
+
+		for (const {nodes, descriptor} of ditches) {
+			const points = nodes.map(({x, y}): Point => [x / scale, y / scale]);
+
+			byWidth.set(descriptor.width, [...(byWidth.get(descriptor.width) ?? []), points]);
+		}
+
+		const waters = others.map(({nodes, descriptor}) => ({
+			points: nodes.map(({x, y}): Point => [x / scale, y / scale]), reach: descriptor.width / 2 + sizes.bank
+		}));
+
+		this.lines = [...byWidth].flatMap(([width, lines]) => joinLines(lines)
+			.map(points => keepOffWater(points, waters))
+			.filter(points => points !== null)
+			.map(points => ({points: leaveTile(points, TileSize / scale), half: width / 2})));
+		this.inside = unite(
+			...this.lines.map(({points, half}) => getTrough(points, half)),
+			// Where one ends at another the corner between them is filled
+			...this.lines.flatMap(line => [line.points[0], line.points[line.points.length - 1]]
+				.filter(end => this.isAtOther(line, end))
+				.map(end => getDisc(end, line.half)))
+		);
+		this.opening = this.inside.length > 0 ? grow(this.inside, sizes.rim * UnderRim, false) : [];
+	}
+
+	/** Walls, bed and rim. Null where no ditch is on the tile */
+	public getConcrete(): Tile3DHuggingGeometry | null {
+		const {depth, rim, lip} = this.sizes;
+		const position: number[] = [];
+		const normal: number[] = [];
+		const uv: number[] = [];
+
+		if (this.inside.length === 0) {
+			return null;
+		}
+
+		// Of the outside only the part around the rim: where two ditches run side by side their rims are one
+		const outside = grow(this.inside, rim, false);
+
+		this.addLevel(this.inside, -depth, position, normal, uv);
+		this.addLevel(cut(outside, this.inside), lip, position, normal, uv);
+		this.addWalls(this.inside, -depth, lip, false, position, normal, uv);
+		this.addWalls(outside, -Foot, lip, true, position, normal, uv);
+		this.addPipes(position, normal, uv);
+
+		if (position.length === 0) {
+			return null;
+		}
+
+		return {
+			type: 'hugging',
+			boundingBox: getBox(position),
+			positionBuffer: new Float32Array(position),
+			normalBuffer: new Float32Array(normal),
+			uvBuffer: new Float32Array(uv),
+			textureIdBuffer: new Uint8Array(position.length / 3).fill(this.materialNumbers.concrete),
+			// In the distance nobody looks into it: the flat strip of `DitchHandler` is all there is
+			far: {positionBuffer: new Float32Array(), normalBuffer: new Float32Array(), uvBuffer: new Float32Array(), textureIdBuffer: new Uint8Array()}
+		};
+	}
+
+	/** U is the distance to the wall, V is `TrenchFlag` */
+	public getWater(): Tile3DProjectedGeometry | null {
+		const {depth, waterDepth} = this.sizes;
+		const position: number[] = [];
+		const uv: number[] = [];
+
+		for (const {points, half} of this.lines) {
+			for (const side of [RoadSide.Left, RoadSide.Right]) {
+				const strip = RoadBuilder.build({
+					vertices: points.map(([x, z]) => new Vec2(x * this.scale, z * this.scale)), width: half * 2 * this.scale, uvFollowRoad: true, side,
+					uvMinX: 0, uvMaxX: 1
+				});
+				// U runs from one wall to the other
+				const distances = strip.uv.map((value, i) => i % 2 ? TrenchFlag : (0.5 - Math.abs(value - 0.5)) * 2 * half);
+				const projected = projectGeometryOnTerrain({position: strip.position, uv: distances, height: (waterDepth - depth) * this.scale});
+
+				appendArrayInPlace(position, projected.position);
+				appendArrayInPlace(uv, projected.uv);
+			}
+		}
+
+		if (position.length === 0) {
+			return null;
+		}
+
+		const count = position.length / 3;
+		const positionBuffer = new Float32Array(position);
+
+		return {
+			type: 'projected',
+			zIndex: ZIndexMap.Waterway,
+			boundingBox: getBox(position),
+			positionBuffer,
+			normalBuffer: new Float32Array(count * 3).map((_, i) => i % 3 === 1 ? 1 : 0),
+			uvBuffer: new Float32Array(uv),
+			textureIdBuffer: new Uint8Array(count).fill(this.materialNumbers.shore),
+			...(this.flow && {flowBuffer: this.flow.getBuffer(positionBuffer)}),
+			far: {
+				positionBuffer: new Float32Array(), normalBuffer: new Float32Array(), uvBuffer: new Float32Array(), textureIdBuffer: new Uint8Array(),
+				...(this.flow && {flowBuffer: new Int8Array()})
+			}
+		};
+	}
+
+	/** Triangles x, z of what the land has to leave out, in map units */
+	public getOpening(): Float32Array {
+		return new Float32Array(getTriangles(this.opening).map(value => value * this.scale));
+	}
+
+	/**
+	 * Takes the opening out of what lies on the land under a ditch: grass, sand, a yard. What is drawn over it, as a road that crosses, stays, and so does open water.
+	 * Near by only: in the distance the flat strip covers it. Of the strip itself only what lies along a trench is left, none in the bank of a stream
+	 */
+	public cutGround<T extends Tile3DProjectedGeometry>(projected: T[]): T[] {
+		const boxes = this.lines.flatMap(({points, half}) => points.slice(1).map((b, i) => {
+			const a = points[i];
+			const margin = half * 2 + this.sizes.rim;
+
+			return [
+				(Math.min(a[0], b[0]) - margin) * this.scale, (Math.min(a[1], b[1]) - margin) * this.scale,
+				(Math.max(a[0], b[0]) + margin) * this.scale, (Math.max(a[1], b[1]) + margin) * this.scale
+			];
+		}));
+		const isNear = (x0: number, z0: number, x1: number, z1: number): boolean =>
+			boxes.some(box => x1 > box[0] && x0 < box[2] && z1 > box[1] && z0 < box[3]);
+
+		const size = TileSize / this.scale + 1;
+		const around: Area = [[[-1, -1], [size, -1], [size, size], [-1, size]].map(([x, z]) => ({X: Math.round(x * 1000), Y: Math.round(z * 1000)}))];
+		const beside = this.inside.length > 0 ? cut(around, grow(this.inside, this.sizes.rim + 0.02, false)) : around;
+
+		return projected.map(feature => {
+			if (isDitchGround(feature, this.materialNumbers)) {
+				return cutFeature(feature, beside, this.scale, () => true);
+			}
+
+			if (feature.zIndex >= ZIndexMap.Waterway || feature.zIndex <= ZIndexMap.River || !feature.positionBuffer.length ||
+				!isNear(feature.boundingBox.min.x, feature.boundingBox.min.z, feature.boundingBox.max.x, feature.boundingBox.max.z)) {
+				return feature;
+			}
+
+			return cutFeature(feature, this.opening, this.scale, isNear);
+		});
+	}
+
+	private addLevel(area: Area, height: number, position: number[], normal: number[], uv: number[]): void {
+		const flat = getTriangles(area).map(value => value * this.scale);
+		const corners: number[] = [];
+
+		for (let i = 0; i < flat.length; i += 2) {
+			corners.push(flat[i], 0, flat[i + 1]);
+		}
+
+		const projected = projectGeometryOnTerrain({position: corners, uv: new Array(flat.length).fill(0), height: height * this.scale});
+
+		appendArrayInPlace(position, projected.position);
+
+		for (let i = 0; i < projected.position.length; i += 3) {
+			normal.push(0, 1, 0);
+			uv.push(projected.position[i] / this.scale / PictureSize, toV(height));
+		}
+	}
+
+	/** The mouth of a pipe in the wall at each end, but where one ditch ends in another */
+	private addPipes(position: number[], normal: number[], uv: number[]): void {
+		for (const line of this.lines) {
+			for (const [end, before] of [[line.points[0], line.points[1]], [line.points[line.points.length - 1], line.points[line.points.length - 2]]]) {
+				const [x, z] = end.map(value => value * this.scale);
+
+				if (this.isAtOther(line, end) || Math.min(x, z, TileSize - x, TileSize - z) < 0) {
+					continue;
+				}
+
+				const length = Math.hypot(before[0] - end[0], before[1] - end[1]);
+				const [nx, nz] = [(before[0] - end[0]) / length, (before[1] - end[1]) / length];
+				const radius = Math.min(PipeRadius, line.half * 0.7);
+				const middle = PipeAbove + radius - this.sizes.depth;
+				const add = (across: number, up: number): void => {
+					position.push(
+						(end[0] + nx * PipeBefore - nz * across) * this.scale, (middle + up) * this.scale, (end[1] + nz * PipeBefore + nx * across) * this.scale
+					);
+					normal.push(nx, 0, nz);
+					uv.push(across / PictureSize, toV(middle + up - PipeDepth));
+				};
+
+				for (let i = 0; i < 12; i++) {
+					const [from, to] = [i, i + 1].map(k => k * Math.PI / 6);
+
+					add(0, 0);
+					add(Math.cos(from) * radius, Math.sin(from) * radius);
+					add(Math.cos(to) * radius, Math.sin(to) * radius);
+				}
+			}
+		}
+	}
+
+	private isAtOther(line: Trench['lines'][number], end: Point): boolean {
+		return this.lines.some(other => other !== line && other.points.some((b, i) => {
+			const a = other.points[Math.max(0, i - 1)];
+			const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+			const t = Math.min(1, Math.max(0, ((end[0] - a[0]) * dx + (end[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+
+			return Math.hypot(a[0] + dx * t - end[0], a[1] + dz * t - end[1]) < other.half;
+		}));
+	}
+
+	/** @param isOutside they look away from the area, else into it */
+	private addWalls(area: Area, bottom: number, top: number, isOutside: boolean, position: number[], normal: number[], uv: number[]): void {
+		for (const ring of getRings(area)) {
+			// Clipper turns holes the other way round, so the area is always on the same side
+			for (const {vertices, startProgress} of projectLineOnTerrain(ring.map(([x, z]) => new Vec2(x * this.scale, z * this.scale)))) {
+				let along = startProgress / this.scale;
+
+				for (let i = 1; i < vertices.length; i++) {
+					const [a, b] = [vertices[i - 1], vertices[i]];
+					const length = Math.hypot(b.x - a.x, b.y - a.y);
+
+					if (length < 1e-4) {
+						continue;
+					}
+
+					const way = isOutside ? 1 : -1;
+					const [nx, nz] = [(b.y - a.y) / length * way, -(b.x - a.x) / length * way];
+					const next = along + length / this.scale;
+					const [left, right] = [along / PictureSize, next / PictureSize];
+
+					position.push(
+						a.x, bottom * this.scale, a.y, b.x, bottom * this.scale, b.y, a.x, top * this.scale, a.y,
+						b.x, bottom * this.scale, b.y, b.x, top * this.scale, b.y, a.x, top * this.scale, a.y
+					);
+					uv.push(left, toV(bottom), right, toV(bottom), left, toV(top), right, toV(bottom), right, toV(top), left, toV(top));
+
+					for (let k = 0; k < 6; k++) {
+						normal.push(nx, 0, nz);
+					}
+
+					along = next;
+				}
+			}
+		}
+	}
+}
+
+const toV = (height: number): number => TrenchMark + height / PictureSize;
+
+function getBox(position: number[]): AABB3D {
+	const box = new AABB3D();
+
+	for (let i = 0; i < position.length; i += 3) {
+		box.includePoint(new Vec3(position[i], position[i + 1], position[i + 2]));
+	}
+
+	return box;
+}
+
+function cut(area: Area, other: Area): Area {
+	const clipper = new Clipper();
+	const result = new Paths();
+
+	clipper.AddPaths(area, PolyType.ptSubject, true);
+	clipper.AddPaths(other, PolyType.ptClip, true);
+	clipper.Execute(ClipType.ctDifference, result, PolyFillType.pftNonZero, PolyFillType.pftNonZero);
+
+	return result;
+}
+
+/** x, z of the corners */
+function getTriangles(area: Area): number[] {
+	return getPieces(area, 0).flatMap(({outer, holes}) => {
+		const corners = [...outer, ...holes.flat()];
+		const starts = holes.map((_, i) => outer.length + holes.slice(0, i).reduce((sum, hole) => sum + hole.length, 0));
+
+		return earcut(corners.flat(), starts).flatMap(i => corners[i]);
+	});
+}
+
+function cutFeature<T extends Tile3DProjectedGeometry>(
+	feature: T, opening: Area, scale: number, isNear: (x0: number, z0: number, x1: number, z1: number) => boolean
+): T {
+	const {positionBuffer: p, normalBuffer, uvBuffer, textureIdBuffer, flowBuffer} = feature;
+	const [position, normal, uv, ids, flow]: number[][] = [[], [], [], [], []];
+	let isCut = false;
+
+	for (let i = 0; i < textureIdBuffer.length; i += 3) {
+		const [ax, az, bx, bz, cx, cz] = [p[i * 3], p[i * 3 + 2], p[i * 3 + 3], p[i * 3 + 5], p[i * 3 + 6], p[i * 3 + 8]];
+		const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+		let left: number[] = null;
+
+		if (area !== 0 && isNear(Math.min(ax, bx, cx), Math.min(az, bz, cz), Math.max(ax, bx, cx), Math.max(az, bz, cz))) {
+			const triangle = [[ax, az], [bx, bz], [cx, cz]].map(([x, z]) => ({X: Math.round(x / scale * 1000), Y: Math.round(z / scale * 1000)}));
+			const size = Math.abs(Clipper.Area(triangle));
+			const rest = cut([triangle], opening);
+
+			// Untouched ones keep their exact corners
+			if (Math.abs(size - Math.abs(rest.reduce((sum, path) => sum + Clipper.Area(path), 0))) > Math.max(2000, size * 1e-3)) {
+				left = getTriangles(rest).map(value => value * scale);
+				isCut = true;
+			}
+		}
+
+		if (!left) {
+			for (let k = i; k < i + 3; k++) {
+				position.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]);
+				normal.push(normalBuffer[k * 3], normalBuffer[k * 3 + 1], normalBuffer[k * 3 + 2]);
+				uv.push(uvBuffer[k * 2], uvBuffer[k * 2 + 1]);
+				ids.push(textureIdBuffer[k]);
+				flowBuffer && flow.push(...flowBuffer.subarray(k * 4, k * 4 + 4));
+			}
+
+			continue;
+		}
+
+		for (let k = 0; k < left.length; k += 6) {
+			const corners = [[left[k], left[k + 1]], [left[k + 2], left[k + 3]], [left[k + 4], left[k + 5]]];
+			const turn = (corners[1][0] - corners[0][0]) * (corners[2][1] - corners[0][1]) - (corners[2][0] - corners[0][0]) * (corners[1][1] - corners[0][1]);
+
+			// Seen from the same side as the triangle they come from
+			for (const [x, z] of turn * area < 0 ? corners.reverse() : corners) {
+				const b = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area;
+				const c = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area;
+				const at = (values: ArrayLike<number>, numbers: number, n: number): number =>
+					values[i * numbers + n] * (1 - b - c) + values[(i + 1) * numbers + n] * b + values[(i + 2) * numbers + n] * c;
+
+				position.push(x, at(p, 3, 1), z);
+				normal.push(at(normalBuffer, 3, 0), at(normalBuffer, 3, 1), at(normalBuffer, 3, 2));
+				uv.push(at(uvBuffer, 2, 0), at(uvBuffer, 2, 1));
+				ids.push(textureIdBuffer[i]);
+				flowBuffer && flow.push(...[0, 1, 2, 3].map(n => at(flowBuffer, 4, n)));
+			}
+		}
+	}
+
+	return isCut ? {
+		...feature,
+		positionBuffer: new Float32Array(position),
+		normalBuffer: new Float32Array(normal),
+		uvBuffer: new Float32Array(uv),
+		textureIdBuffer: new Uint8Array(ids),
+		...(flowBuffer && {flowBuffer: new Int8Array(flow)})
+	} : feature;
+}
