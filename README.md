@@ -2,7 +2,23 @@
 
 把 OpenStreetMap 資料變成遊戲地圖的共用程式。
 
-## 目前狀態
+![同一塊真實圖磚：原始線條與解析後加上建物幾何的前後對照](docs/images/before-after.gif)
+
+<sub>楊梅車站一帶的一塊測試圖磚（`test/fixtures/54821_28082.pbf`）。線條解析與建物的牆、屋頂、外牆顏色規則用本庫程式（顏色值是測試用的 Tin 數值；建物幾何還沒有對外的函式）；道路、水面、綠地的平面色塊和打光是出圖時另外畫的，不是遊戲畫面。© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors；建物輪廓可能含 Overture Maps（ODbL；Shi et al., CC BY 4.0）。</sub>
+
+```mermaid
+flowchart LR
+  osm[OSM 圖磚] --> parse[解析＋材質分類<br>已有公開函式]
+  parse --> road[道路幾何<br>內部程式]
+  parse --> land[地形<br>高度與整地]
+  parse --> house[建物<br>內部程式，組裝還在 Tin]
+  road --> view[畫面<br>遊戲負責畫]
+  land --> view
+  house --> view
+```
+
+<details>
+<summary><b>目前狀態</b></summary>
 
 有套件骨架、載入方式。Tin 只接了材質分類，其他都還沒接。已經有的：
 
@@ -15,7 +31,10 @@
 
 其他地圖程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)）。
 
-## 材質分類
+</details>
+
+<details>
+<summary><b>材質分類</b></summary>
 
 `classifyGround({kind, tags, object, choices, pathMaterial, intersectionMaterial})` 回傳 `{material, basis}`。
 
@@ -30,7 +49,10 @@
 
 可以指定給單一物件的（`ChoiceNames`）：`paving_stones`、`concrete`、`asphalt`、`cobblestone`、`grass`、`soil`、`sand`、`rock`。
 
-## 四個 repo 的分工
+</details>
+
+<details>
+<summary><b>四個 repo 的分工</b></summary>
 
 | Repo | 負責 |
 |---|---|
@@ -43,11 +65,17 @@
 
 mapmoor 只決定「這塊是什麼材質」，輸出材質分類代號和幾何資料；貼圖、畫法和參數不放這裡。
 
-## 怎麼載入
+</details>
+
+<details>
+<summary><b>怎麼載入</b></summary>
 
 線上版本優先，載不到就用遊戲內的本地副本；主執行緒和 Worker 一定是同一版。用法、換版、退版見 [`docs/release.md`](docs/release.md)。
 
-## 開發
+</details>
+
+<details>
+<summary><b>開發</b></summary>
 
 ```
 npm ci
@@ -56,6 +84,8 @@ npm test               # 型別、dist/ 是否最新、發布檢查、單元測�
 npm run test:browser   # 真的 Chromium：主執行緒＋兩種 Worker，WebGPU 和 WebGL2
 npm run test:online    # 從真的 CDN 載入目前這個 commit（要先推上去）
 ```
+
+</details>
 
 ## 授權與出處
 
