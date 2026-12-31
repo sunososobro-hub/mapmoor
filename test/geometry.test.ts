@@ -4,9 +4,11 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 // @ts-ignore no types
 import {askMadeUpRoads, askMath, askTile, loadHere} from './geometry.mjs';
+// @ts-ignore no types
+import {readSkeletons} from './skeletons.mjs';
 
 const read = (f: string): Buffer => readFileSync(new URL(f, import.meta.url));
-const wanted = JSON.parse(read('fixtures/geometry.json').toString()), all = await loadHere();
+const wanted = JSON.parse(read('fixtures/geometry.json').toString()), all = await loadHere(readSkeletons('tile'));
 
 test('on made-up numbers', () => assert.deepEqual(askMath(all), wanted.math));
 

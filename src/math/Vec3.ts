@@ -1,4 +1,6 @@
 // Copied from streets.gl (MIT, (c) StrandedKitty), see NOTICE: only what the map code calls (docs/math.md)
+import Vec2 from './Vec2.ts';
+
 export default class Vec3 {
 	public x: number;
 	public y: number;
@@ -8,6 +10,10 @@ export default class Vec3 {
 		this.x = x;
 		this.y = y;
 		this.z = z;
+	}
+
+	public get xz(): Vec2 {
+		return new Vec2(this.x, this.z);
 	}
 
 	public set(x: number, y: number, z: number): void {
