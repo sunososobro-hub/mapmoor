@@ -1,6 +1,7 @@
 // Compares two cuts tile by tile, all of them (docs/e1-plan.md, step 1). For PMTiles files of the map and of the heights.
-//   node tools/map/compare.mjs old.pmtiles new.pmtiles [--again old-again.pmtiles] [--title text] [--out report.md]
+//   node tools/map/compare.mjs old.pmtiles new.pmtiles [--again old-again.pmtiles] [--title text] [--layer name] [--out report.md]
 //   --again: a second cut of the old tool. Shows which tiles differ from one run to the next without any change
+//   --layer: a layer the new cut must hold. Fails when no tile has anything in it
 // Fails when a tile is missing, added or different. Things in another order inside a tile are counted, not failed.
 import {appendFileSync, readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -127,6 +128,34 @@ export function compareArchives(a, b) {
 	return result;
 }
 
+/** Zoom -> how many tiles have something in this layer, and how many things (one that crosses a tile edge counts in each) */
+export function countLayer({header, tiles}, name) {
+	const zooms = new Map(), known = new Map();
+
+	for (const [id, tile] of tiles) {
+		if (!known.has(tile)) known.set(tile, thingsIn(unpack(tile, header.tileCompression), name));
+		const things = known.get(tile);
+		if (!things) continue;
+		const [zoom] = tileIdToZxy(id);
+		const count = zooms.get(zoom) ?? {tiles: 0, things: 0};
+		count.tiles++;
+		count.things += things;
+		zooms.set(zoom, count);
+	}
+	return zooms;
+}
+
+function thingsIn(tile, name) {
+	return new Pbf(tile).readFields((tag, sum, pbf) => {
+		if (tag !== 3) return;
+		const layer = pbf.readMessage((field, into, own) => {
+			if (field === 1) into.name = own.readString();
+			else if (field === 2) into.things++;
+		}, {name: '', things: 0});
+		if (layer.name === name) sum.things += layer.things;
+	}, {things: 0}).things;
+}
+
 const nameOf = id => tileIdToZxy(id).join('/');
 const some = ids => ids.slice(0, Shown).map(nameOf).join(', ') + (ids.length > Shown ? ` … (${ids.length})` : '');
 const isSame = ({different, missing, added}) => !different.length && !missing.length && !added.length;
@@ -181,6 +210,7 @@ function main(args) {
 	const unstable = again ? rows[1][1] : null;
 	const about = differencesOf(old, fresh);
 	const isVector = old.header.tileType === TileType.Mvt;
+	const layer = options.layer ? countLayer(fresh, options.layer) : null;
 	const isGood = isSame(result) && (!unstable || isSame(unstable));
 	const lines = [
 		`### ${options.title ?? paths.join(' → ')}：${isGood ? '零差異' : '有差異'}`,
@@ -210,10 +240,15 @@ function main(args) {
 		lines.push('', '```', ...result.different.slice(0, 5).map(id => detail(old, fresh, id)), '```');
 	}
 
+	if (layer) {
+		const found = [...layer].sort(([a], [b]) => a - b).map(([zoom, {tiles, things}]) => `第 ${zoom} 級 ${tiles} 格、${things} 個物件`);
+		lines.push('', `新圖磚的 \`${options.layer}\` 層：${found.join('；') || '**沒有**'}。`);
+	}
+
 	const text = lines.join('\n') + '\n';
 	console.log(text);
 	if (options.out) appendFileSync(options.out, text + '\n');
-	if (!isGood) process.exitCode = 1;
+	if (!isGood || layer?.size === 0) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));

@@ -2,7 +2,7 @@
 
 **現在線上的圖磚和高度檔還是由 Tin 切、由 Tin 上傳。** 這裡的是搬遷第 1 步抄來比對用的（[`e1-plan.md`](e1-plan.md)、#8），只切、不上傳。切換前要改製圖規則，仍改 Tin，再補抄過來重比。例外是寫入端 `worker.js` 和 `upload.py`：第 2 步起以本庫為準，見下面「寫入端」。
 
-抄自 tin-apocalypse `main` 的 `70a35d5b`。除了 `check.mjs` 的解碼檔改用本庫的 `src/vector/`，以及 `worker.js`、`upload.py`，其他檔位元組不變；`map-compare` 每次都會核對。
+抄自 tin-apocalypse `main` 的 `0121c741`（先抄 `70a35d5b`，再補抄 `profile.py`、`try.py` 的 `bridge` 層，sunososobro-hub/tin-apocalypse#686）。除了 `check.mjs` 的解碼檔改用本庫的 `src/vector/`，以及 `worker.js`、`upload.py`，其他檔位元組不變；`map-compare` 每次都會核對。
 
 | 檔 | 做什麼 |
 |---|---|
@@ -51,7 +51,7 @@ Tin 的 `upload.py` 不送 sha256，走原本的路：直接存成 `t/`，再讀
 
 Actions 的 `map-compare` 手動跑。只有讀取權限，不能寫 R2。同一台機器、同一份原始資料：舊工具切兩次、新工具切一次，結果在該次執行的摘要。
 
-每一格分四種：位元組相同、只有壓縮不同、只有順序不同、內容不同。內容不同、少一格、多一格都算失敗；舊工具自己兩次就不同的格子也算失敗，要查原因。
+每一格分四種：位元組相同、只有壓縮不同、只有順序不同、內容不同。內容不同、少一格、多一格都算失敗；舊工具自己兩次就不同的格子也算失敗，要查原因。新圖磚沒有 `bridge` 層也算失敗。
 
 ### 2026-12-31 的結果
 
