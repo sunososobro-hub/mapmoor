@@ -30,7 +30,7 @@ flowchart LR
 - 製圖工具：線上的全台圖磚由這裡切，換上線要 owner 核准，[`docs/map-tools.md`](docs/map-tools.md)
 - 建物和各種地面：牆、屋頂、騎樓、店面、連棟、工地、果園，以及用遊戲自己的零件屋排街：[`docs/d3.md`](docs/d3.md)
 
-其他地圖程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)）。
+[Tin](https://github.com/sunososobro-hub/tin-apocalypse) 的舊地圖程式和相容層已移除；還沒搬的是近海礫石（#66）、橋（#67）、樹林留白（#68）。
 
 </details>
 
