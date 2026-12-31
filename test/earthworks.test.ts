@@ -1,13 +1,11 @@
 import { describe, test } from 'node:test';
 import type { CalmLand, Earthworks, GetHeight as Height, RoadLine, Strip } from '../src/earthworks.d.ts';
-import { inside, load } from './built.ts';
+import { load } from './built.ts';
 import expect from './expect.ts';
 
 // Moved from tin-apocalypse with the code (#6). The built code, as a game runs it
-const { createBumps, createEarthworks, createEarthworksMap, getFirstCell, getGroundGrid, getRoadStrips, loadLandHeights } = load();
+const { cutInCell, isCellChanged, useEarthworks, createBumps, createEarthworks, createEarthworksMap, getFirstCell, getGroundGrid, getRoadStrips, loadLandHeights } = load();
 const { cellSize: CellSize, tileCells: TileCells, reach: Reach } = getGroundGrid();
-// The cutter is not public before the shores are here: it shares the tile being built with its caller
-const { cutInCell, isCellChanged, useEarthworks } = inside("export * from './earthworks/earthworksCutter.ts';");
 type Corner = [x: number, z: number, u: number, v: number];
 interface CutGeometry { position: number[]; uv: number[]; share: number[] }
 

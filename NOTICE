@@ -50,8 +50,6 @@ dist/mapmoor.js bundles these packages:
 - ieee754, Copyright (c) Feross Aboukhadijeh, BSD-3-Clause (used by pbf)
 - fflate, Copyright (c) Arjun Barrett, MIT (used by pmtiles)
 - polybooljs, Copyright (c) Sean Connelly, MIT
-
-src/tile3d and src/road-graph also use these, which are bundled as soon as a public function needs them:
 - clipper-lib, Copyright (c) Angus Johnson 2010-2017, translated to JavaScript by Timo, Boost Software License 1.0
   (https://www.boost.org/LICENSE_1_0.txt); it holds parts of JSBN, Copyright (c) 2003-2005 Tom Wu, BSD
 - earcut, Copyright (c) 2016 Mapbox, ISC

@@ -1,6 +1,7 @@
 // Whole tiles as tin-apocalypse makes them, and again with every file that has moved here in place of its own (shim/ where a call
 // has changed). Everything of a tile is compared. Run from this repo, with `npm ci` done in both:
 //   node docs/d1/tiles.mjs ../tin-apocalypse [--time]
+//   node docs/d1/tiles.mjs <tin before> --wired=<tin after> [--time]    each with the mapmoor.js of its own mapmoor/, as the game runs
 import {createHash} from 'node:crypto';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -8,6 +9,7 @@ import path from 'node:path';
 import {build} from 'esbuild';
 
 const root = path.resolve(import.meta.dirname, '../..'), args = process.argv.slice(2), tin = path.resolve(args.find(a => !a.startsWith('--')) ?? '../tin-apocalypse');
+const wired = args.find(a => a.startsWith('--wired='))?.slice(8), readCode = folder => new Function(`${readFileSync(path.join(folder, 'mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 const T = '~/lib/tile-processing/tile3d', Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 const Moved = /^~\/lib\/(?:tile-processing\/(tile3d\/(?:builders|handlers|taiwan)\/\w+|powerline-graph\/\w+)|(road-graph\/\w+))$/, used = new Set();
 // Compared in docs/d3
@@ -20,19 +22,19 @@ const here = {name: 'here', setup: ({onResolve}) => onResolve({filter: Moved}, (
 	return {path: target};
 })};
 
-async function load(isHere) {
+async function load(isHere, tin = wired && isHere ? path.resolve(wired) : path.resolve(args.find(a => !a.startsWith('--')) ?? '../tin-apocalypse')) {
 	const {outputFiles} = await build({
 		stdin: {contents: `export {default as Provider} from '${T}/providers/Tile3DFromVectorProvider'; export {setMapmoor} from '~/lib/mapmoor'; export {ProjectedTextures} from '${T}/textures';
 			export {setGroundChoices} from '${T}/groundMaterials'; export {GroundMaterialNames} from ${JSON.stringify(path.join(root, 'src/tile3d/groundMaterials.ts'))};`, resolveDir: tin, loader: 'ts'},
 		bundle: true, write: false, format: 'cjs', platform: 'node', external: ['straight-skeleton'], alias: {'~': path.join(tin, 'src')}, nodePaths: [path.join(root, 'node_modules')], logLevel: 'error',
 		tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}, define: {'process.env.NODE_ENV': '"production"'},
 		// the game calls this one as a namespace, which only its own bundler lets through
-		plugins: [...isHere ? [here] : [], {name: 'simplify', setup: ({onLoad}) => onLoad({filter: /VectorAreaHandler\.ts$/}, ({path: file}) => ({loader: 'ts', contents: readFileSync(file, 'utf8').replace('* as Simplify', 'Simplify')}))}]
+		plugins: [...isHere && !wired ? [here] : [], {name: 'simplify', setup: ({onLoad}) => onLoad({filter: /VectorAreaHandler\.ts$/}, ({path: file}) => ({loader: 'ts', contents: readFileSync(file, 'utf8').replace('* as Simplify', 'Simplify')}))}]
 	});
 	const made = {exports: {}};
 	// roofs that need a skeleton stay flat on both sides: they belong to #7
 	new Function('exports', 'module', 'require', outputFiles[0].text)(made.exports, made, name => name === 'straight-skeleton' ? {SkeletonBuilder: {buildFromPolygon: () => null}} : createRequire(import.meta.url)(name));
-	made.exports.setMapmoor(Mapmoor);
+	made.exports.setMapmoor(wired ? readCode(path.join(tin, 'mapmoor')) : Mapmoor);
 	return made.exports;
 }
 const sides = {tin: await load(false), here: await load(true)};
@@ -81,5 +83,5 @@ for (const [name, file] of [...tiles].sort()) {
 		console.log(`  middle of 12 on the slope: tin ${middle(ms.tin)} ms, here ${middle(ms.here)} ms`);
 	}
 }
-console.log(`in place of Tin's: ${[...used].sort().join(', ')}`);
+if (!wired) console.log(`in place of Tin's: ${[...used].sort().join(', ')}`);
 process.exit(bad ? 1 : 0);

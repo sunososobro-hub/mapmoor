@@ -20,12 +20,12 @@ flowchart LR
 <details>
 <summary><b>目前狀態</b></summary>
 
-有套件骨架、載入方式。Tin 接了材質分類、圖磚讀取、整地和高度，其他還沒接。已經有的：
+有套件骨架、載入方式。Tin 接了材質分類、圖磚讀取、整地和高度；道路可以接了，還沒接。已經有的：
 
 - 路面／地面材質分類（下一節）
 - 圖磚讀取與 OSM 解析：[`docs/vector.md`](docs/vector.md)
 - 地形高度的抓取與解碼、整地（路切進山坡、海岸和碼頭的高低）、外加一塊地：[`docs/ground.md`](docs/ground.md)
-- 道路、路口、人行道、標線、路邊物件的幾何，和共用底層：還沒有對外的函式，[`docs/geometry.md`](docs/geometry.md)
+- 道路、路口、人行道、標線、路邊物件、電線的幾何，和把東西鋪在地上的工具：[`docs/geometry.md`](docs/geometry.md)
 - 製圖工具：抄了一份來比對，線上的還是 Tin 切，[`docs/map-tools.md`](docs/map-tools.md)
 - 建物：牆、屋頂、圍籬的幾何、材質代號，以及高度、外牆、連棟、店面的規則，還沒有對外的函式；把它們組起來的程式還在 Tin，[`docs/d3.md`](docs/d3.md)
 
