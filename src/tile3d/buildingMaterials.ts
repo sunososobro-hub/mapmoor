@@ -12,5 +12,22 @@ export const BuildingMaterialNames = [
 ] as const;
 export type BuildingMaterial = typeof BuildingMaterialNames[number];
 
-/** The game's table: the number (0 to 255) each material gets in `textureIdBuffer`. Read with `getMaterialNumber` */
+/** The game's table: the number (0 to 255) each material gets in `textureIdBuffer` */
 export type BuildingMaterialNumbers = Readonly<Record<BuildingMaterial, number>>;
+
+const checked = new WeakSet<BuildingMaterialNumbers>();
+
+/** Throws if the table has a gap: that material would become 0 in the buffer and be drawn as another one without a word. Looks at each table once */
+export function checkMaterialNumbers(numbers: BuildingMaterialNumbers): void {
+	if (checked.has(numbers)) {
+		return;
+	}
+
+	const wrong = BuildingMaterialNames.filter(name => !(Number.isInteger(numbers[name]) && numbers[name] >= 0 && numbers[name] <= 255));
+
+	if (wrong.length > 0) {
+		throw new Error(`The game's table has no number from 0 to 255 for ${wrong.join(', ')}`);
+	}
+
+	checked.add(numbers);
+}

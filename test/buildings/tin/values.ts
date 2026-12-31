@@ -15,16 +15,10 @@ export const Colors: BuildingColors = {
 	shutter: [0x9DA3A6, 0xC9C7BF, 0x6F8F7C, 0x5C7794, 0x8C6A55],
 	templeWall: 0xA8362C,
 	templeRoof: 0xE08A1E,
-	// Tin tells these three apart when it opens a house (openBuilding): the values have to stay
-	templeRidge: 0xC8452F,
 	courtyardWall: 0xA34A36,
-	courtyardRoof: 0xB5452F,
-	arcadePillar: 0xCFC9BD,
-	arcadeCeiling: 0xCFC9BC
+	courtyardRoof: 0xB5452F
 };
 export const House: PartHouseSize = {width: 4.5, depth: 12, arcadeDepth: 3.2};
-/** Upper floors of the twelve recipes */
-export const HouseFloors = [1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3];
 export const Signs: ShopSignShape = {count: 16, boardBottom: 2.72, boardTop: 3.56};
 /** The first street of the game, styled whether it passes for busy or not */
 export const AlwaysBusy: LandBox[] = [{south: 25.0785, north: 25.0825, west: 121.4775, east: 121.4830}];

@@ -1,6 +1,6 @@
 {
   "name": "mapmoor",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Shared code that turns OpenStreetMap data into game maps",
   "license": "MIT",
   "type": "module",
@@ -25,8 +25,7 @@
     "pmtiles": "^4.5.0",
     "polybooljs": "^1.2.2",
     "polylabel": "1.1.0",
-    "rbush": "3.0.1",
-    "simplify-js": "1.2.4"
+    "rbush": "3.0.1"
   },
   "devDependencies": {
     "@types/earcut": "2.1.1",

@@ -14,14 +14,9 @@ export interface BuildingColors {
 	shutter: readonly number[];
 	templeWall: number;
 	templeRoof: number;
-	/** The ridge with its swallowtails */
-	templeRidge: number;
 	/** Old farmhouses around a yard (sanheyuan.ts) */
 	courtyardWall: number;
 	courtyardRoof: number;
-	/** Under the upper floors of a house with an arcade: the pillars, and the ceiling of the room behind them */
-	arcadePillar: number;
-	arcadeCeiling: number;
 }
 
 /** One house made of the game's parts, in meters. Its front wall faces the road */
@@ -43,7 +38,7 @@ export interface ShopSignShape {
 
 const isColor = (value: unknown): boolean => Number.isInteger(value) && <number>value >= 0 && <number>value <= 0xffffff;
 const Lists = ['iron', 'tile', 'brick', 'cement', 'factoryWall', 'schoolWall', 'shutter'] as const;
-const Singles = ['templeWall', 'templeRoof', 'templeRidge', 'courtyardWall', 'courtyardRoof', 'arcadePillar', 'arcadeCeiling'] as const;
+const Singles = ['templeWall', 'templeRoof', 'courtyardWall', 'courtyardRoof'] as const;
 const checked = new WeakSet<BuildingColors>();
 
 /** Throws if a color is missing: it would become black in the buffers without a word. Looks at each table once */

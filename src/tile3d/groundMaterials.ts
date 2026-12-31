@@ -29,7 +29,7 @@ export type GroundMaterialNumbers = Readonly<Record<GroundMaterial, number>>;
  * Throws if the game has none: it would become 0 in the buffer and be drawn as another material without a word. Only a material
  * that is used is asked for, so a game keeps running with a table from before a name was added
  */
-export function getMaterialNumber<Name extends string>(numbers: Readonly<Record<Name, number>>, material: Name): number {
+export function getMaterialNumber(numbers: GroundMaterialNumbers, material: GroundMaterial): number {
 	const number = numbers[material];
 
 	if (!(Number.isInteger(number) && number >= 0 && number <= 255)) {

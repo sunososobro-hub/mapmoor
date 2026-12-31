@@ -22,8 +22,7 @@ import OrientedGabledRoofBuilder from './roofs/OrientedGabledRoofBuilder.ts';
 import Vec3 from '../../math/Vec3.ts';
 import OnionRoofBuilder from './roofs/OnionRoofBuilder.ts';
 import DomeRoofBuilder from './roofs/DomeRoofBuilder.ts';
-import {BuildingMaterial, BuildingMaterialNumbers} from '../buildingMaterials.ts';
-import {getMaterialNumber} from '../groundMaterials.ts';
+import {BuildingMaterial, BuildingMaterialNumbers, checkMaterialNumbers} from '../buildingMaterials.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
 import Vec2 from '../../math/Vec2.ts';
 import GambrelRoofBuilder from './roofs/GambrelRoofBuilder.ts';
@@ -68,7 +67,7 @@ export default class Tile3DExtrudedGeometryBuilder {
 	private readonly boundingBox: AABB3D = new AABB3D();
 
 	/**
-	 * @param materialNumbers what goes into `textureIdBuffer` for each material, from the game. Throws when one that is used is missing
+	 * @param materialNumbers what goes into `textureIdBuffer` for each material, from the game. Throws if one is missing
 	 * @param smoothNormalsAngle walls that meet at less than this many degrees look round
 	 */
 	public constructor(
@@ -77,6 +76,8 @@ export default class Tile3DExtrudedGeometryBuilder {
 		private readonly materialNumbers: BuildingMaterialNumbers,
 		private readonly smoothNormalsAngle?: number
 	) {
+		checkMaterialNumbers(materialNumbers);
+
 		this.osmReference = osmReference;
 		this.multipolygon = multipolygon;
 	}
@@ -118,8 +119,8 @@ export default class Tile3DExtrudedGeometryBuilder {
 		}
 	): void {
 		const noWalls = minHeight >= height;
-		const textureIdWindow = getMaterialNumber(this.materialNumbers, windowMaterial);
-		const textureIdWall = getMaterialNumber(this.materialNumbers, wallMaterial);
+		const textureIdWindow = this.materialNumbers[windowMaterial];
+		const textureIdWall = this.materialNumbers[wallMaterial];
 
 		if (skirt) {
 			for (const {points, hasWindows} of skirt) {
@@ -218,7 +219,7 @@ export default class Tile3DExtrudedGeometryBuilder {
 				normal: roof.normal,
 				uv: roof.uv,
 				color,
-				textureId: getMaterialNumber(this.materialNumbers, 'roof_concrete'),
+				textureId: this.materialNumbers.roof_concrete,
 				heightOffset: terrainHeight
 			});
 		} else {
@@ -320,7 +321,7 @@ export default class Tile3DExtrudedGeometryBuilder {
 			normal,
 			uv: new Array(position.length / 3 * 2).fill(0),
 			color,
-			textureId: getMaterialNumber(this.materialNumbers, 'roof_concrete'),
+			textureId: this.materialNumbers.roof_concrete,
 			heightOffset: 0
 		});
 	}
@@ -539,7 +540,7 @@ export default class Tile3DExtrudedGeometryBuilder {
 			normal,
 			uv,
 			color,
-			textureId: getMaterialNumber(this.materialNumbers, 'facade_plaster_wall'),
+			textureId: this.materialNumbers.facade_plaster_wall,
 			heightOffset: 0
 		});
 	}
@@ -638,7 +639,7 @@ export default class Tile3DExtrudedGeometryBuilder {
 			normal: roof.normal,
 			uv: roof.uv,
 			color: params.color,
-			textureId: getMaterialNumber(this.materialNumbers, params.material),
+			textureId: this.materialNumbers[params.material],
 			heightOffset: params.terrainHeight
 		});
 
@@ -670,7 +671,7 @@ export default class Tile3DExtrudedGeometryBuilder {
 		}
 
 		this.addAndPaintGeometry({
-			position, normal: normals, uv, color, textureId: getMaterialNumber(this.materialNumbers, material), heightOffset: 0
+			position, normal: normals, uv, color, textureId: this.materialNumbers[material], heightOffset: 0
 		});
 	}
 

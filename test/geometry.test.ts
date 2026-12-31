@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 // @ts-ignore no types
-import {askMadeUpRoads, askMath, askStreets, askSurfaces, askTile, loadHere, makeHere} from './geometry.mjs';
+import {askMadeUpRoads, askMath, askPoints, askStreets, askSurfaces, askTile, loadHere, makeHere} from './geometry.mjs';
 // @ts-ignore no types
 import {readSkeletons} from './skeletons.mjs';
 
@@ -13,6 +13,8 @@ const wanted = JSON.parse(read('fixtures/geometry.json').toString()), all = awai
 test('on made-up numbers', () => assert.deepEqual(askMath(all), wanted.math));
 
 test('on made-up roads', () => assert.deepEqual(askMadeUpRoads(all), wanted.roads));
+
+test('on every kind of point and on wires', () => assert.deepEqual(askPoints(all), wanted.points));
 
 const api = new Function(`${read('../dist/mapmoor.js')}\nreturn Mapmoor;`)();
 const readTile = (x: number, y: number): Promise<any> => {

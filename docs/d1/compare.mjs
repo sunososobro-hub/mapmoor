@@ -4,7 +4,7 @@
 import {execFileSync} from 'node:child_process';
 import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {askMadeUpRoads, askMath, askStreets, askSurfaces, askTile, getMaterialNumbers, load, loadHere, makeHere, Modules} from '../../test/geometry.mjs';
+import {askMadeUpRoads, askMath, askPoints, askStreets, askSurfaces, askTile, getMaterialNumbers, load, loadHere, makeHere, Modules} from '../../test/geometry.mjs';
 import {loadSkeletonPackage, recordSkeletons} from '../../test/skeletons.mjs';
 
 const tin = path.resolve(process.argv[2] ?? '../tin-apocalypse'), root = path.resolve(import.meta.dirname, '../..');
@@ -33,6 +33,8 @@ wanted.math = askMath(old);
 compare('made-up numbers', wanted.math, askMath(here));
 wanted.roads = askMadeUpRoads(old);
 compare('made-up roads', wanted.roads, askMadeUpRoads(here));
+wanted.points = askPoints(old);
+compare('points and wires', wanted.points, askPoints(here));
 
 for (const file of readdirSync(folder).filter(f => f.endsWith('.pbf')).sort()) {
 	const [x, y] = file.match(/\d+/g).map(Number), data = new Uint8Array(readFileSync(path.join(folder, file)));
