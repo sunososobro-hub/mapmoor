@@ -1,6 +1,5 @@
-// Straight skeletons, for hipped roofs, come from a function the game hands over: `SkeletonBuilder.buildFromPolygon` of the
-// package straight-skeleton, once its `init()` is done. The package is a megabyte of WebAssembly made from CGAL, whose
-// straight skeletons are GPL, so it is not bundled here (docs/geometry.md)
+// Straight skeletons, for hipped roofs, come from a function the game hands over, so that no package for them has to be
+// bundled here (docs/geometry.md)
 
 export interface Skeleton {
 	/** x, y and time */

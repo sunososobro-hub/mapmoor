@@ -38,9 +38,9 @@
 - 骨架由遊戲傳入，見下一節。
 
 ## 斜屋頂的骨架要由遊戲傳入
-`straight-skeleton` 這個套件是 1 MB 的 WebAssembly，編自 CGAL；CGAL 的 straight skeleton 是 GPL。所以不打包進 `dist`，這裡也不安裝。測試讀存好的答案（`test/fixtures/skeletons.*.json`），`docs/` 的比對用 Tin 裝的那份（`test/skeletons.mjs` 的 `loadSkeletonPackage`）。
+骨架由遊戲算，這裡不打包也不安裝任何套件。Tin 用 `@proc-geo/core`（MIT，tin-apocalypse#1115），包在它的 `builders/straightSkeleton.ts`。以前的 `straight-skeleton` 編自 CGAL，那部分是 GPL，不要再用。測試讀存好的答案（`test/fixtures/skeletons.*.json`），`docs/` 的比對用 Tin 的那份（`test/skeletons.mjs` 的 `loadSkeletonBuilder`）。
 
-- 每個會蓋屋頂的 Worker 各設一次：`setSkeletonBuilder(rings => SkeletonBuilder.buildFromPolygon(rings))`，在套件的 `init()` 之後。
+- 每個會蓋屋頂的 Worker 各設一次：`setSkeletonBuilder(buildSkeleton)`。Tin 的 `buildSkeleton(rings)` 可以直接給，不用先初始化。
 - 沒設就跟「骨架算不出來」一樣：印一行錯誤，`getStraightSkeleton()` 回傳 `null`。
 - 對外要用什麼名字，由 #7 公開建物時決定。
 

@@ -61,8 +61,17 @@ test('every roof, with the walls under it, is what Tin made', t => {
   const errors = t.mock.method(console, 'error', () => {});
   const made = Object.fromEntries(getRoofCases().map((c: any) => { const b = buildRoof(c); return [c.name, hashGeometry(b.getGeometry(), b.getTerrainMaskGeometry())]; }));
   assert.deepEqual(made, kept.roofs);
-  // a roof whose skeleton cannot be built is flat and says so; nothing else goes wrong
-  assert.deepEqual([...new Set(errors.mock.calls.map(c => c.arguments[0]))], ['Straight skeleton is null']);
+  // every skeleton can be built, and nothing else goes wrong
+  assert.deepEqual(errors.mock.calls.map(c => c.arguments[0]), []);
+});
+
+test('a roof whose skeleton cannot be built is flat and says so', t => {
+  const errors = t.mock.method(console, 'error', () => {}), roof = getRoofCases().find((c: { name: string }) => c.name === 'round Hipped plain');
+  const heights = (): number => new Set(buildRoof(roof).getGeometry().positionBuffer.filter((_: number, i: number) => i % 3 === 1)).size, pointed = heights();
+  t.after(() => all.setSkeletonBuilder(readSkeletons('roofs')));
+  all.setSkeletonBuilder(() => null);
+  assert.ok(heights() < pointed);
+  assert.deepEqual(errors.mock.calls.map(c => c.arguments[0]), ['Straight skeleton is null']);
 });
 
 test('temple and school fronts, ridges, panels and fences are what Tin made', () => {

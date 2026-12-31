@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { getAddedCases, getFenceCases, getRoofCases, hashFence, hashGeometry, Types } from '../../test/roofCases.mjs';
 import { askAreas, Choices } from '../../test/areaCases.mjs';
-import { loadSkeletonPackage, recordSkeletons } from '../../test/skeletons.mjs';
+import { loadSkeletonBuilder, recordSkeletons } from '../../test/skeletons.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..'), args = process.argv.slice(2);
 const isHere = args.includes('--here');
@@ -45,29 +45,31 @@ const { metafile } = await build({
     export {setGroundChoices} from '${T}/groundMaterials';
     export {default as FenceBuilder} from '${T}/builders/FenceBuilder';
     export {setMapmoor} from '~/lib/mapmoor';
+    export {setSkeletons} from '${T}/builders/straightSkeleton';
     ${isHere ? `export {setSkeletonBuilder} from ${JSON.stringify(path.join(root, 'src/tile3d/builders/skeleton.ts'))};
     export {default as Own} from ${JSON.stringify(path.join(root, 'src/tile3d/builders/Tile3DExtrudedGeometryBuilder.ts'))};` : ''}`, resolveDir: tin, loader: 'ts' },
-  bundle: true, format: 'cjs', platform: 'node', outfile: out, external: ['straight-skeleton'], alias: { '~': path.join(tin, 'src') },
+  bundle: true, format: 'cjs', platform: 'node', outfile: out, alias: { '~': path.join(tin, 'src') },
   tsconfigRaw: { compilerOptions: { useDefineForClassFields: false } }, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'error',
   // the game calls this one as a namespace, which only its own bundler lets through
   plugins: [...isHere ? [{ name: 'here', setup: ({ onResolve }) => onResolve({ filter: /\/tile3d\/(builders|handlers|taiwan)\/\w+$/ }, ({ path: file }) => {
     const place = places.get(path.basename(file));
     return place && { path: place };
-  }) }] : [], { name: 'simplify', setup: ({ onLoad }) => onLoad({ filter: /VectorAreaHandler\.ts$/ }, ({ path: file }) => ({ loader: 'ts', contents: readFileSync(file, 'utf8').replace('* as Simplify', 'Simplify') })) }]
+  }) }] : [], { name: 'simplify', setup: ({ onLoad }) => onLoad({ filter: /VectorAreaHandler\.ts$/ }, ({ path: file }) => ({ loader: 'ts', contents: readFileSync(file, 'utf8').replace('* as Simplify', 'Simplify') })) },
+  // whatever is handed over below, so that what is asked can be kept
+  { name: 'skeletons', setup: ({ onLoad }) => onLoad({ filter: /builders\/straightSkeleton\.ts$/ }, () => ({ contents: 'export let buildSkeleton = null; export const setSkeletons = own => { buildSkeleton = own; };' })) }]
 });
 if (isHere) {
   const left = Object.keys(metafile.inputs).filter(file => path.resolve(file).startsWith(path.join(tin, 'src')) && [...places.keys(), 'factory', 'school', 'WallsBuilder'].includes(path.basename(file, '.ts')));
   if (left.length) throw new Error(`Still from Tin: ${left.join(', ')}`);
 }
-// One copy of the package for both sides, with an ear on what the roof cases ask of it
-const skeletons = await loadSkeletonPackage(tin), buildSkeleton = skeletons.SkeletonBuilder.buildFromPolygon.bind(skeletons.SkeletonBuilder);
-const made = { exports: {} };
-new Function('exports', 'module', 'require', readFileSync(out, 'utf8'))(made.exports, made, name => name === 'straight-skeleton' ? skeletons : createRequire(import.meta.url)(name));
+const buildSkeleton = await loadSkeletonBuilder(tin), made = { exports: {} };
+new Function('exports', 'module', 'require', readFileSync(out, 'utf8'))(made.exports, made, createRequire(import.meta.url));
 const game = made.exports;
 const Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 
 game.setMapmoor(Mapmoor);
-if (isHere) game.setSkeletonBuilder(buildSkeleton);
+const setSkeletons = own => { game.setSkeletons(own); if (isHere) game.setSkeletonBuilder(own); };
+setSkeletons(buildSkeleton);
 const seeded = () => { let s = 1; Math.random = () => (s = s * 16807 % 2147483647) / 2147483647; };
 const hash = s => createHash('sha256').update(s).digest('hex').slice(0, 12);
 
@@ -160,7 +162,7 @@ for (const [name, at] of Object.entries(Tiles)) {
   found.tiles[at.join('_')] = { name, slope, flat: { ...flat, rows: hash(rows.join('\n')) } };
 }
 const record = recordSkeletons(buildSkeleton);
-if (args.includes('--write')) skeletons.SkeletonBuilder.buildFromPolygon = record.build;
+setSkeletons(record.build);
 const getBuilder = rings => {
   const shape = new game.Multipolygon();
   rings.forEach((ring, i) => shape.addRing(new game.Ring(i ? game.RingType.Inner : game.RingType.Outer, ring.map(([x, y]) => new game.Vec2(x, y)))));
