@@ -35,8 +35,8 @@
    - `TP/vector/qualifiers/factories/vector-tile/helpers/getPathParams.ts`（執行時走這份）
    - `TP/vector/qualifiers/factories/osm/helpers/getPathParamsFromTags.ts`（Overpass 用，`CombinedVectorFeatureProvider` 目前不呼叫）
    - `surface` 對照相同；第一份多了 `defaultOnewayLanes`、`pedestrian` 寬 8、車道預設 1。
-2. `TP/tile3d/handlers/VectorPolylineHandler.ts` 的 `getPathParams`（295 行起）把 `pathMaterial` 換成貼圖編號。步道除了 `wood`、`asphalt`，都用路磚。
-3. `groundMaterials.ts` 再覆寫一次，順序是：單一物件指定（`way/123`）→ `surface` 標籤（只認 `paving_stones`、`concrete`、`asphalt`）→ 預設。套用處是 `VectorPolylineHandler.ts` 的 `chooseGround`（154 行起）和 `VectorAreaHandler.ts`（54、944 行起）。
+2. `TP/tile3d/handlers/VectorPolylineHandler.ts` 的 `getPathParams`（294 行起）把 `pathMaterial` 換成貼圖編號。步道除了 `wood`、`asphalt`，都用路磚。
+3. `groundMaterials.ts` 再覆寫一次，順序是：單一物件指定（`way/123`）→ `surface` 標籤（只認 `paving_stones`、`concrete`、`asphalt`）→ 預設。套用處是 `VectorPolylineHandler.ts` 的 `chooseGround`（154 行起）和 `VectorAreaHandler.ts`（54、943 行起）。
 4. `src/app/three/landCover.ts`（44 行起）再由貼圖編號反推地面分類。
 
 搬的時候容易漏的：
@@ -52,7 +52,8 @@
 | `TP/tile3d/handlers/VectorAreaHandler.ts:29` | households |
 | `TP/tile3d/providers/Tile3DFromVectorProvider.ts:53-70` | traffic、roadSpace、cars、landmarks |
 | `TP` 的 `taiwan`：`keepOffRoads`、`pots`、`streetTrees`、`TaiwanTownHandler`、`weeds` | roadSpace |
-| `TP` 多處 | `app/Config` |
+| `TP` 多處 | `app/Config`、`app/Utils` |
+| `TP` 數處 | `lib/game/shopPlacing`、`lib/game/shopKinds`、`app/three/ringGrid`（兩處）、`app/three/forestLand` |
 | `TP/vector/qualifiers/factories/osm/helpers/tagHelpers.ts:1-2` | 顏色表、Utils |
 | `src/app/terrain/TerrainHeightLoader.ts:5` | `three/engineChoice` |
 | `src/app/world/worker/MapWorker.ts:4` | `three/timing` |
@@ -64,7 +65,7 @@
 | 階段 | 單 | 內容 | 依賴 |
 |---|---|---|---|
 | A 準備 | A1 | 搬遷前的畫面與效能基準 | 無 |
-| | A2 | 套件骨架、發布、線上載入與本地 fallback | Tin #1022 |
+| | A2 | 套件骨架、發布、線上載入與本地 fallback | 無；載入部分先看 Tin #1022 |
 | B 路面材質（優先） | B1 | Tin 兩份路面表併成一份 | A1 |
 | | B2 | 材質分類模組 | A2、B1 |
 | | B3 | Tin 接上分類模組 | B2 |
@@ -75,7 +76,11 @@
 | | D2 | 地形高度、整地 | C1、C2 |
 | | D3 | 建物生成 | C1、C2 |
 | E 資料製作 | E1 | 圖磚與高度檔製作工具 | C1、owner 放行 |
-| F 收尾 | F1 | 移除 Tin 舊碼與相容層 | D1、D2、D3 |
+| F 收尾 | F1 | 移除 Tin 舊碼與相容層 | B4、D1、D2、D3 |
+
+C、D 段每張都包含 Tin 端的接線 PR，接好並驗收完才算完成。
+
+`ringGrid` 屬於留在 Tin 的地形環；地圖程式引用它的兩處要在 C2 改成傳入。
 
 ## 怎麼量
 
@@ -88,8 +93,8 @@
 
 - 搬入的程式源自 streets.gl：MIT，Copyright (c) 2020-2023 StrandedKitty，聲明已放在 `NOTICE`。
 - OpenStreetMap、Overture 房子輪廓：ODbL，畫面上的標示不能拿掉。
-- 東亞房子資料：CC BY 4.0。內政部 20 m DTM：政府資料開放授權第 1 版。Terrain Tiles：依各來源標示。
-- 套件：clipper-lib（Boost 1.0）、pmtiles（BSD-3-Clause）、rbush（MIT）。搬到用它們的程式時補進 `NOTICE`。
+- Shi 等人的東亞房子資料：CC BY 4.0。內政部 20 m DTM：政府資料開放授權第 1 版。Terrain Tiles：依各來源標示。
+- 套件：clipper-lib（Boost 1.0）、pmtiles（BSD-3-Clause）、rbush（MIT）等，以 Tin `docs/licenses.md` 為準。搬到用它們的程式時補進 `NOTICE`。
 - 完整盤點見 Tin `docs/licenses.md`。
 
 ## 還沒確認
