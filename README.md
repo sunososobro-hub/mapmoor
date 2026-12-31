@@ -4,7 +4,22 @@
 
 ## 目前狀態
 
-**只有套件骨架、載入方式和一個示範函式（`mapmoorInfo`）。地圖程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)），還沒有遊戲接上。**
+**有套件骨架、載入方式，和路面／地面材質分類。其他地圖程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)），還沒有遊戲接上。**
+
+## 材質分類
+
+`classifyGround({kind, tags, object, choices, pathMaterial, intersectionMaterial})` 回傳 `{material, basis}`。
+
+- 順序：呼叫端指定的單一物件（`object` 如 `way/123`，`basis: 'object'`）→ `surface` 標籤（只認 `paving_stones`、`concrete`、`asphalt`，`'surface'`）→ 該類別的預設（`'default'`）。
+- 水面和鐵軌不吃指定；`material: null` 表示這類東西沒有地面。
+- 步道除了 `wood`、`asphalt` 都是 `paving_stones`；車道只有 `paving_stones` 會改材質；面只有 `pavement`、`asphalt`、`roadwayArea`、`roadwayIntersection` 吃 `surface`。
+- 車道的材質從 `tags` 的道路類別讀；呼叫端已經算好就傳 `pathMaterial`（沒有材質傳 `null`）。步道只有 `pathMaterial` 傳 `wood`／`asphalt` 才不是路磚：向量圖磚的步道不帶材質，光有 `surface=wood` 仍是路磚（照 Tin 現況）。
+- 指定表每次傳入，模組不記任何東西；原始設定先用 `parseGroundChoices` 濾過。
+- `getPathParams`（向量圖磚標籤）和 `getPathParamsFromTags`（Overpass 標籤）回傳路面類別、材質、車道、寬度。
+
+材質代號（只增不改）：`asphalt`、`concrete`、`paving_stones`、`cobblestone`、`dirt`、`sand`、`gravel`、`wood`、`rock`、`grass`、`soil`、`manicured_grass`、`garden`、`forest_floor`、`farmland`、`water`、`pitch`、`cycleway`、`helipad`。
+
+可以指定給單一物件的（`ChoiceNames`）：`paving_stones`、`concrete`、`asphalt`、`cobblestone`、`grass`、`soil`、`sand`、`rock`。
 
 ## 四個 repo 的分工
 

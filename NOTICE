@@ -4,7 +4,7 @@ Copyright 2026 sunososobro-hub
 Map data: (c) OpenStreetMap contributors, available under the Open Database License (ODbL).
 https://www.openstreetmap.org/copyright
 
-Code moved into this repository later derives from streets.gl
+Code moved into this repository (src/materials.ts and what follows) derives from streets.gl
 (https://github.com/StrandedKitty/streets-gl), under the following license:
 
 MIT License

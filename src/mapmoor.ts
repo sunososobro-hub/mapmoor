@@ -3,6 +3,8 @@
 /** Set by scripts/build.mjs. `build` changes with every change of content, so two copies with the same build are the same code. */
 declare const __VERSION__: string, __BUILD__: string;
 
+export * from './materials.ts';
+
 export const version: string = __VERSION__;
 export const build: string = __BUILD__;
 

@@ -16,10 +16,11 @@ if (!out['loader.js'].includes('webpackIgnore')) throw new Error('loader.js lost
 const types = mkdtempSync(path.join(tmpdir(), 'mapmoor-'));
 try {
   execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', path.join(root, 'tsconfig.types.json'), '--outDir', types], { stdio: 'inherit' });
-  for (const f of FILES.filter(f => f.endsWith('.d.ts'))) out[f] = readFileSync(path.join(types, f), 'utf8').replace(/(from\s+'\.\/[\w/-]+)\.ts'/g, "$1'");   // games may use an older TypeScript
+  // materials.d.ts is not in FILES, so releases made before it can still be locked; the manifest keeps it checked
+  for (const f of [...FILES.filter(f => f.endsWith('.d.ts')), 'materials.d.ts']) out[f] = readFileSync(path.join(types, f), 'utf8').replace(/(from\s+'\.\/[\w/-]+)\.ts'/g, "$1'");   // games may use an older TypeScript
 } finally { rmSync(types, { recursive: true, force: true }); }
 const api = vm.runInNewContext(`${out['mapmoor.js']};Mapmoor`);
-out['manifest.json'] = JSON.stringify({ version, build: id, exports: Object.keys(api).sort(), files: Object.fromEntries(FILES.map(f => [f, { bytes: Buffer.byteLength(out[f]), gzip: gzipSync(out[f], { level: 9 }).length, sha256: sha256(out[f]) }])) }, null, 2) + '\n';
+out['manifest.json'] = JSON.stringify({ version, build: id, exports: Object.keys(api).sort(), files: Object.fromEntries(Object.keys(out).map(f => [f, { bytes: Buffer.byteLength(out[f]), gzip: gzipSync(out[f], { level: 9 }).length, sha256: sha256(out[f]) }])) }, null, 2) + '\n';
 if (check) {
   let have = []; try { have = readdirSync(dist); } catch { /* none */ }
   const read = f => { try { return readFileSync(path.join(dist, f), 'utf8'); } catch { return null; } };

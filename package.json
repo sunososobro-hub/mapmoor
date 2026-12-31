@@ -13,7 +13,7 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.pure.json",
     "test": "npm run typecheck && node scripts/build.mjs --check && node scripts/check-release.mjs && node --test test/*.test.ts",
     "test:browser": "node test/browser.mjs",
     "test:online": "node test/online.mjs"

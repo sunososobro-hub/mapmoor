@@ -5,12 +5,13 @@ export const manifest = JSON.parse(await dist('manifest.json'));
 const loader = await dist('loader.js');
 // the game's bundler turns the loader into a plain script for a classic worker; this does the same
 const classic = loader.replace(/^export \{[^}]*\};?\s*$/m, ''); if (classic === loader || /^export /m.test(classic)) throw new Error('loader.js: exports not found');
-const after = `addEventListener('message', e => heard.push(e.data)); const heard = [];
-  ready.then(r => postMessage({ source: r.source, commit: r.commit, build: r.build, info: r.api.mapmoorInfo(), left: Object.keys(globalThis).filter(k => /mapmoor/i.test(k)), heard }), e => postMessage({ error: e.message }));`;
+export const ask = { kind: 'footway', tags: { pathType: 'footway' }, object: 'way/1', choices: { 'way/1': 'grass' } };
+const after = `const ask = ${JSON.stringify(ask)}; addEventListener('message', e => heard.push(e.data)); const heard = [];
+  ready.then(r => postMessage({ source: r.source, commit: r.commit, build: r.build, info: r.api.mapmoorInfo(), ground: r.api.classifyGround(ask), left: Object.keys(globalThis).filter(k => /mapmoor/i.test(k)), heard }), e => postMessage({ error: e.message }));`;
 const files = {
   '/loader.js': loader, '/local.js': await dist('mapmoor.js'),
-  '/classic.js': `const { ready } = (() => { ${classic}\nreturn { ready: receiveMapmoor({ needs: ['mapmoorInfo'] }) }; })(); ${after}`,
-  '/module.js': `import { receiveMapmoor } from '/loader.js'; const ready = receiveMapmoor({ needs: ['mapmoorInfo'] }); ${after}`,
+  '/classic.js': `const { ready } = (() => { ${classic}\nreturn { ready: receiveMapmoor({ needs: ['mapmoorInfo', 'classifyGround'] }) }; })(); ${after}`,
+  '/module.js': `import { receiveMapmoor } from '/loader.js'; const ready = receiveMapmoor({ needs: ['mapmoorInfo', 'classifyGround'] }); ${after}`,
   '/odd.js': `import { receiveMapmoor } from '/loader.js'; const ready = receiveMapmoor({ evaluate: async () => ({ version: '0', build: 'f'.repeat(16), mapmoorInfo() {} }) }); ${after}`,
   '/': `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><canvas width="64" height="64"></canvas><script type="module">
 import { loadMapmoor } from '/loader.js';
@@ -34,8 +35,8 @@ window.run = async ({ mode, workers = ['classic', 'module'], ...options }) => {
   const said = made.map(w => new Promise((ok, bad) => { w.onmessage = e => ok(e.data); w.onerror = e => bad(new Error(e.message || 'worker failed')); }));
   const local = await (await fetch('/local.js')).text(), out = {};
   try {
-    const m = await loadMapmoor({ needs: ['mapmoorInfo'], local, workers: made, ...options });
-    Object.assign(out, { source: m.source, commit: m.commit, build: m.build, onlineError: m.onlineError, times: m.times, info: m.api.mapmoorInfo() });
+    const m = await loadMapmoor({ needs: ['mapmoorInfo', 'classifyGround'], local, workers: made, ...options });
+    Object.assign(out, { source: m.source, commit: m.commit, build: m.build, onlineError: m.onlineError, times: m.times, info: m.api.mapmoorInfo(), ground: m.api.classifyGround(${JSON.stringify(ask)}) });
   } catch (e) { out.error = e.message; }
   out.workers = await Promise.all(said); out.left = Object.keys(window).filter(k => /mapmoor/i.test(k)); await g.frame(); on = false; await drawing; made.forEach(w => w.terminate());
   return { ...out, frames, wrong, graphics: g.name };
