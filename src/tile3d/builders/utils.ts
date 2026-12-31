@@ -5,7 +5,7 @@ import {OMBBResult} from './Tile3DMultipolygon.ts';
 import MathUtils from '../../math/MathUtils.ts';
 import {Corner, CutGeometry, cutInCell, isCellChanged} from '../../earthworks/earthworksCutter.ts';
 import {CellSize, LevelSquares} from '../../earthworks/grid.ts';
-import {appendArrayInPlace} from '../appendArray.ts';
+import {appendArrayInPlace} from '../arrays.ts';
 
 export function colorToComponents(color: number): [number, number, number] {
 	return [

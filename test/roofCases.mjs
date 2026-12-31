@@ -1,4 +1,4 @@
-// Every kind of roof on every kind of outline, with the walls under it. The answers of tin-apocalypse are in fixtures/buildings.json (docs/d3.md)
+// Every kind of roof on every kind of outline, with the walls under it, and what is put on a building besides. The answers of tin-apocalypse are in fixtures/buildings.json (docs/d3.md)
 import { createHash } from 'node:crypto';
 
 const circle = (n, r) => Array.from({ length: n }, (_, i) => [50 + r * Math.cos(i / n * 2 * Math.PI), 50 + r * Math.sin(i / n * 2 * Math.PI)]);
@@ -29,6 +29,23 @@ export function getRoofCases() {
     walls: { terrainHeight: 3.5, minHeight: way === 'across' ? 2 : 0, height: 10, levels: 3, windowWidth: 4, color: 0xCCBBAA, textureIdWall: 1, textureIdWindow: 2, windowSeed: 1234 + i }
   }))));
 }
+
+/** What the map calls beside walls and a roof, on every outline: the name of the method and what it is given */
+export function getAddedCases() {
+  const calls = {
+    ridge: ['addSwallowtailRidge', { height: 9, unit: 1.1, color: 0x7E241C }],
+    temple: ['addTempleFront', { bottom: 4, ground: 3.2, wallHeight: 5, unit: 1.1 }],
+    school: ['addSchoolCorridors', { bottom: 4, ground: 3.2, height: 12, levels: 3, unit: 1.1 }],
+    panel: ['addPanel', { position: [0, 1, 0, 3, 1, 0, 3, 4, 0], normal: [0, 0, -1], uv: [0, 0, 1, 0, 1, 1], color: 0x667788, textureId: 15 }]
+  };
+  return Object.entries(Outlines).flatMap(([outline, rings]) => Object.entries(calls).map(([what, [method, params]]) => ({ name: `${outline} ${what}`, rings, method, params })));
+}
+
+/** A fence along each outline */
+export const getFenceCases = () => Object.entries(Outlines).map(([outline, [vertices]], i) => ({
+  name: `${outline} fence`, vertices, params: { minHeight: 2, height: 1.5, uvWidth: 3, uvHeight: 1, ...i % 2 ? { uvHorizontalOffset: 0.7 } : {} }
+}));
+export const hashFence = ({ position, uv, normal }) => createHash('sha256').update(JSON.stringify([position, uv, normal])).digest('hex').slice(0, 12);
 
 /** The numbers of a building as they are drawn, in 12 characters */
 export function hashGeometry(geometry, mask) {

@@ -1,8 +1,6 @@
 // The shared geometry code, run on made-up numbers and on real map tiles. The same recipe goes through the code of
 // tin-apocalypse (docs/d1/compare.mjs) and through src/ (geometry.test.ts): the answers have to be equal to the last digit.
 import {createHash} from 'node:crypto';
-import {readFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 
@@ -13,27 +11,21 @@ export const Modules = {
 	utils: 'tile3d/utils', tileGrid: 'tile3d/tileGrid', typedArrays: 'tile3d/typedArrays', projected: 'tile3d/features/Tile3DProjectedGeometry',
 	Grid: 'tile3d/taiwan/Grid', geometry: 'tile3d/taiwan/geometry', polygons: 'tile3d/taiwan/polygons', region: 'tile3d/taiwan/region', earthGrid: 'earthworks/grid',
 	RoadGraph: 'road-graph/RoadGraph', Earthworks: 'earthworks/Earthworks', roadStrips: 'earthworks/roadStrips', cutter: 'earthworks/earthworksCutter',
-	RoadBuilder: 'tile3d/builders/RoadBuilder', SurfaceBuilder: 'tile3d/builders/SurfaceBuilder', FenceBuilder: 'tile3d/builders/FenceBuilder', appendArray: 'tile3d/appendArray',
+	RoadBuilder: 'tile3d/builders/RoadBuilder', SurfaceBuilder: 'tile3d/builders/SurfaceBuilder', FenceBuilder: 'tile3d/builders/FenceBuilder', arrays: 'tile3d/arrays',
 	...Object.fromEntries(['roadNetwork', 'roadShape', 'kerbs', 'redLines', 'dividers', 'gutters', 'sidewalks', 'forecourts', 'bayPad', 'roadSpace', 'keepOffRoads', 'trafficLights',
 		'roadside', 'streetTrees', 'pots', 'weeds', 'harbourScooters', 'banks', 'orchard'].map(name => [name, `tile3d/taiwan/${name}`]))
 };
 
-// Both sides get this one copy of the package. It runs in a page or a worker, not in Node: this looks like a worker to it
-const file = createRequire(import.meta.url).resolve('straight-skeleton'), made = {exports: {}};
-new Function('exports', 'module', 'process', 'self', 'importScripts', readFileSync(file, 'utf8'))(
-	made.exports, made, undefined, {location: {href: 'https://map.test/'}}, () => {});
-const skeletons = made.exports;
-await skeletons.SkeletonBuilder.init();
-
-/** Bundles the modules and runs them; `where` turns a name above into what is imported */
-export async function load(where, options = {}, modules = Modules) {
+/** Bundles the modules and runs them; `where` turns a name above into what is imported, `skeletons` is the package of that name */
+export async function load(where, options = {}, modules = Modules, skeletons = null) {
 	const contents = Object.entries(modules).map(([name, path]) => `export * as ${name} from ${JSON.stringify(where(path))};`).join('\n');
 	const {outputFiles} = await build({stdin: {contents, resolveDir: fileURLToPath(new URL('../', import.meta.url)), loader: 'ts'}, bundle: true, external: ['straight-skeleton'], write: false, format: 'iife', globalName: 'All', target: 'es2020', logLevel: 'error', ...options});
 	return new Function('require', `${outputFiles[0].text}\nreturn All;`)(() => skeletons);
 }
-export async function loadHere() {
+/** `buildSkeleton`: what a game hands over, see skeletons.mjs */
+export async function loadHere(buildSkeleton) {
 	const all = await load(path => `./src/${path}.${path === 'math/OMBB' ? 'js' : 'ts'}`, {}, {...Modules, skeleton: 'tile3d/builders/skeleton'});
-	all.skeleton.setSkeletonBuilder(rings => skeletons.SkeletonBuilder.buildFromPolygon(rings));
+	all.skeleton.setSkeletonBuilder(buildSkeleton);
 	return all;
 }
 
@@ -59,7 +51,7 @@ export function askMath(all) {
 	const ask = (name, f) => { out[name] = digest(times(f)); };
 
 	ask('Vec2', () => { const [a, b, t] = [v2(), v2(), next()]; return [Vec2.add(a, b), Vec2.sub(a, b), Vec2.multiplyScalar(a, t), Vec2.normalize(a), Vec2.getLength(a), Vec2.dot(a, b), Vec2.dot(Vec2.normalize(a), Vec2.normalize(b)), Vec2.distance(a, b), Vec2.angleClockwise(a, b), a.getAngle(), Vec2.rotate(a, t), Vec2.rotateLeft(a), Vec2.rotateRight(a), Vec2.lerp(a, b, t), Vec2.clone(a), Vec2.toArray(a), a.equals(b), a.equals(Vec2.clone(a))]; });
-	ask('Vec3', () => { const [a, b, t] = [v3(), v3(), next()]; return [Vec3.add(a, b), Vec3.sub(a, b), Vec3.multiplyScalar(a, t), Vec3.multiplyPerComponent(a, b), Vec3.normalize(a), Vec3.getLength(a), Vec3.cross(a, b), Vec3.dot(a, b), Vec3.distance(a, b), Vec3.lerp(a, b, t), Vec3.rotateAroundAxis(a, Vec3.normalize(b), t), Vec3.toArray(a), a.equals(b), Vec3.clone(a).normalize()]; });
+	ask('Vec3', () => { const [a, b, t] = [v3(), v3(), next()]; return [Vec3.add(a, b), Vec3.sub(a, b), Vec3.multiplyScalar(a, t), Vec3.multiplyPerComponent(a, b), Vec3.normalize(a), Vec3.getLength(a), Vec3.cross(a, b), Vec3.dot(a, b), Vec3.distance(a, b), Vec3.lerp(a, b, t), Vec3.rotateAroundAxis(a, Vec3.normalize(b), t), Vec3.toArray(a), a.equals(b), Vec3.clone(a).normalize(), a.xz]; });
 	ask('AABB2D', () => { const a = new A2(), b = new A2(); for (let i = 0; i < 3; i++) { a.includePoint(v2()); b.includePoint(v2()); } const c = a.clone(), p = v2(); c.includeAABB(b); return [a, b, c, a.intersectsAABB(b), a.includesPoint(p), a.getCenter(), new A2().intersectsAABB(a)]; });
 	ask('AABB3D', () => { const a = new A3(), b = new A3(); for (let i = 0; i < 3; i++) { a.includePoint(v3()); b.includePoint(v3()); } const c = a.clone(), p = v3(), t = next(); c.includeAABB(b); return [a, b, c, a.intersectsAABB(b), a.includesPoint(p), a.getCenter(), a.move(p.x, p.y, p.z), a.scaleScalar(t), a.scale(p.x, p.y, p.z), a.rotate2D(t), a.rotateEuler(p.x, p.y, p.z), a.getCornerPoints()]; });
 	ask('MathUtils numbers', () => { const [a, b, t] = [n(), n(), next()]; return [U.clamp(a, -20, 30), U.lerp(a, b, t), U.toRad(a), U.toDeg(a), U.normalizeAngle(a), U.shiftLeft(Math.floor(a), 3), U.shiftRight(Math.floor(a), 3)]; });
@@ -200,7 +192,7 @@ export async function askStreets(all, map, {x, y}) {
 	const cut = () => digest([[...drawn, ...surfaces].map((g, i) => project({position: g.position, uv: g.uv, height: i % 4, isSoft: i % 2 === 0, isWater: i % 7 === 0})), lines.map(l => [line(l), line(l, true)].map(parts => parts.map(p => [p, all.FenceBuilder.default.build({vertices: p.vertices, minHeight: 1, height: 2, uvWidth: 3, uvHeight: 1, uvHorizontalOffset: p.startProgress})])))]);
 	out.onFlatLand = cut();
 	out.onCutLand = all.cutter.useEarthworks(works, cut);
-	out.appendArray = digest(all.appendArray.appendArrayInPlace([1], Array.from({length: 50001}, (_, i) => i)));
+	out.appendArray = digest(all.arrays.appendArrayInPlace([1], Array.from({length: 50001}, (_, i) => i)));
 	out.counts = `${kerbs.length} kerbs, ${shape.paint.length} painted, ${paved.length} paved, ${lights.length} lights, ${pots.length} pots, ${trees.length} trees, ${roadside.length} at the roadside, ${weeds.length} weeds, ${scooters.length} scooters`;
 	return out;
 }
