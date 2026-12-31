@@ -16,6 +16,8 @@ test('a map tile reads as the parser in tin-apocalypse read it', async () => {
 	Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 	try {
 		const c = await api.createVectorTileReader(async () => tile.slice().buffer).getCollection({ x: 54821, y: 28082, zoom: 16 });
+		// said since then: what the neighbour rules go by (#43)
+		for (const { descriptor } of c.polylines) for (const name of ['pathClass', 'waterwayType', 'hasMappedWidth']) delete descriptor[name];
 		assert.equal(createHash('sha256').update(JSON.stringify(c)).digest('hex').slice(0, 16), '7ef844128c1166a1');
 	} finally {
 		Math.random = random;

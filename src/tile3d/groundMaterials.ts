@@ -85,20 +85,24 @@ export interface Ground {
 	kind: VectorAreaDescriptor['type'] | VectorPolylineDescriptor['pathType'];
 	surface?: string;
 	pathMaterial?: VectorPolylineDescriptor['pathMaterial'];
+	/** What its neighbours say it is made of (`typeLines`): counts where neither the game nor a tag says */
+	judged?: string;
 	intersectionMaterial?: VectorAreaDescriptor['intersectionMaterial'];
 }
 
 /** `chosen` takes the place of the usual material of this ground; null leaves it as it is */
 export function chooseGround(
-	reference: OSMReference | null, {kind, surface, pathMaterial, intersectionMaterial}: Ground, mercatorScale: number, choices: GroundChoices = {}
+	reference: OSMReference | null, {kind, surface, pathMaterial, judged, intersectionMaterial}: Ground, mercatorScale: number, choices: GroundChoices = {}
 ): {chosen: ChosenGround | null; source: GroundSource} {
 	const object = getObject(reference);
-	const {material, basis} = classifyGround({
+	const {material: own, basis} = classifyGround({
 		// a sea barrier is no ground and never comes here: it is kept apart from the lines and areas
 		kind: <Exclude<Ground['kind'], 'seaBarrier'>>kind, tags: {surface}, object, choices, pathMaterial: pathMaterial ?? null, intersectionMaterial
 	});
+	const isJudged = basis === 'default' && judged !== undefined;
+	const material = isJudged ? judged : own;
 	// A road of asphalt or concrete has its own material already, with the lanes
-	const isChosen = basis === 'object' || basis === 'surface' && (kind !== 'roadway' || material === 'paving_stones');
+	const isChosen = isJudged || basis === 'object' || basis === 'surface' && (kind !== 'roadway' || material === 'paving_stones');
 	const repeat = Repeats[<ChoiceName>material];
 
 	return {
