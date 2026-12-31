@@ -1,5 +1,5 @@
 // Whole tiles built by two tin-apocalypse checkouts, the first from before its earthworks and terrain code moved here (a126801a, or
-// 347a677b for the day it was connected; 28f85104 for the shore, a5050e0b for the armour of breakwaters and ditches), the second after that, on the real map and heights. Both need their packages:
+// 347a677b for the day it was connected; 28f85104 for the shore, a5050e0b for the armour of breakwaters and ditches, 91a26abd for the day the shore was connected), the second after that, on the real map and heights. Both need their packages:
 //   NODE_USE_ENV_PROXY=1 node docs/d2/compare.mjs ../tin-before ../tin-apocalypse [repeats]
 import {build} from 'esbuild';
 import {createHash} from 'node:crypto';
@@ -66,18 +66,18 @@ const Places = {
 	'基隆港': tileAt(25.1320, 121.7420), '阿里山': tileAt(23.5100, 120.8030), '淡水河口': tileAt(25.1745, 121.4180), '富士河口湖（高度為假圖）': tileAt(35.5000, 138.7640), '自製島碼頭': tileAt(22.3515, 120.4405),
 	'新竹南寮漁港': tileAt(24.8485, 120.9270), '烏石港': tileAt(24.8710, 121.8370), '愛河口': tileAt(22.6190, 120.2880), '日月潭': tileAt(23.8640, 120.9120), '關渡（河口溼地）': tileAt(25.1170, 121.4640),
 	'安平外堤（消波塊）': tileAt(22.98336, 120.14538), '烏石港線狀堤（消波塊）': tileAt(24.8645, 121.8440), '烏石港北側突堤（消波塊）': tileAt(24.8680, 121.8435), '台北港北堤（消波塊）': tileAt(25.1717, 121.3740),
-	'豐原（水溝）': tileAt(24.2520, 120.7230)
+	'豐原（水溝）': tileAt(24.2520, 120.7230), '碧潭（步道橋）': tileAt(24.9560, 121.5360)
 };
 const Size = 40075016.68 / 65536;
 
 /** As TerrainSystem, TileSystem and MapWorkerSystem put it together */
-function game(code) {
+function game(code, tin) {
 	const elevation = new code.OwnElevationFetcher(`${code.Config.OwnMapEndpoint}/${code.Config.OwnHeightFile}`, code.addIsland);
 	const heights = new code.TerrainHeightProvider(12, 13, {fetchHeights: elevation.fetch, keepsFullSize: true});
 	heights.setFallbackState(false);
-	return {code, elevation, heights};
+	return {code, elevation, heights, footbridges: JSON.parse(readFileSync(path.join(tin, 'src/resources/config.json'), 'utf8')).bridges?.foot};
 }
-async function buildTile({code, heights}, x, y, isIsland) {
+async function buildTile({code, heights, footbridges}, x, y, isIsland) {
 	code.showIsland(isIsland);
 	const around = new Set([-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => `${x + i >> 4},${y + j >> 4}`)));
 	const wanted = Promise.all([...around].map(k => heights.heightLoader.getOrLoadTile(...k.split(',').map(Number), 12, 'compare')));
@@ -86,7 +86,7 @@ async function buildTile({code, heights}, x, y, isIsland) {
 	if (isIsland) await code.loadIslandLand();
 	const [ox, oz] = [Size * (32768 - y - 1), Size * (x - 32768)];
 	const ask = get => async p => Float64Array.from({length: p.length / 2}, (_, i) => get(p[i * 2] + ox, p[i * 2 + 1] + oz));
-	const params = {overpassEndpoint: '', hasEarthworks: true, isForestDense: true, heightPromise: ask((a, b) => heights.getLandHeight(a, b, false)),
+	const params = {overpassEndpoint: '', hasEarthworks: true, isForestDense: true, footbridges, heightPromise: ask((a, b) => heights.getLandHeight(a, b, false)),
 		...(isIsland && {finePromise: ask((a, b) => code.getIslandLand(a, b) ?? NaN)})};
 	const t = performance.now(), tile = await new code.Tile3DFromVectorProvider(params).getCollection({x, y, zoom: 16}), ms = performance.now() - t;
 	// what people, cars and things ask for
@@ -111,7 +111,7 @@ function digest(value) {
 	return hash.digest('hex').slice(0, 12);
 }
 
-const [one, two] = [game(before), game(after)], rows = [], times = [0, 0];
+const [one, two] = [game(before, tinBefore), game(after, tinAfter)], rows = [], times = [0, 0];
 let bad = 0;
 for (const [name, [x, y]] of Object.entries(Places)) {
 	const isIsland = name.startsWith('自製島'), a = await buildTile(one, x, y, isIsland), b = await buildTile(two, x, y, isIsland);
