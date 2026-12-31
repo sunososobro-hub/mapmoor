@@ -16,6 +16,8 @@ export const Modules = {
 		'roadside', 'streetTrees', 'pots', 'weeds', 'harbourScooters', 'banks', 'orchard'].map(name => [name, `tile3d/taiwan/${name}`])),
 	ProjectedBuilder: 'tile3d/builders/Tile3DProjectedGeometryBuilder', PolylineHandler: 'tile3d/handlers/VectorPolylineHandler', BankHandler: 'tile3d/handlers/BankHandler', RoadSurface: 'tile3d/taiwan/RoadSurfaceHandler'
 };
+/** What has another name here than in Tin */
+const OnlyHere = {skeleton: 'tile3d/builders/skeleton', ground: 'tile3d/groundMaterials', Streets: 'tile3d/taiwan/StreetHandler'};
 
 /** Bundles the modules and runs them; `where` turns a name above into what is imported, `skeletons` is the package of that name */
 export async function load(where, options = {}, modules = Modules, skeletons = null) {
@@ -25,7 +27,7 @@ export async function load(where, options = {}, modules = Modules, skeletons = n
 }
 /** `buildSkeleton`: what a game hands over, see skeletons.mjs */
 export async function loadHere(buildSkeleton) {
-	const all = await load(path => `./src/${path}.${path === 'math/OMBB' ? 'js' : 'ts'}`, {}, {...Modules, skeleton: 'tile3d/builders/skeleton', ground: 'tile3d/groundMaterials'});
+	const all = await load(path => `./src/${path}.${path === 'math/OMBB' ? 'js' : 'ts'}`, {}, {...Modules, ...OnlyHere});
 	all.skeleton.setSkeletonBuilder(buildSkeleton);
 	return all;
 }
@@ -230,6 +232,18 @@ export function askSurfaces(all, map, {x, y}, make) {
 		if (fringe) builder.addFringe({...look, width: 4});
 		return [builder.getGeometry(), builder.getTerrainMaskGeometry()];
 	})));
+	// the whole street: every tenth house as a shop with scooters before it, the whole tile a harbour, uneven ground under it all
+	const lots = map.areas.filter(a => a.descriptor.type === 'building').filter((_, i) => i % 10 === 0).map(({rings: [{nodes: [a, b]}]}, i) => {
+		const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+		return {id: i, x: a.x / scale, z: a.y / scale, fx: (b.y - a.y) / length, fz: (a.x - b.x) / length, strip: i % 3 ? 3 : undefined};
+	});
+	const port = [[{points: [[0, 0], [size, 0], [size, size], [0, size], [0, 0]], isHole: false}]], town = make.town(map, x, y, lots, surface, {water: [], basins: [], ports: port}, choices);
+	town.handler.setMercatorScale(scale);
+	const {positions, callback} = town.handler.getRequestedHeightPositions();
+	callback(positions.reduce((heights, _, i) => (i % 2 || (heights[i / 2] = 60 + positions[i] * 0.02 + Math.sin(positions[i + 1] / 40)), heights), new Float64Array(positions.length / 2)));
+	const things = all.cutter.useEarthworks(works, () => town.handler.getFeatures()).filter(town.isStreet), kindsOfThings = things.map(t => t.instanceType ?? t.type).reduce((sum, t) => ({...sum, [t]: (sum[t] ?? 0) + 1}), {});
+	out.street = digest(things);
+	out.onStreet = Object.entries(kindsOfThings).sort(([a], [b]) => a < b ? -1 : 1).map(([k, n]) => `${n} ${k}`).join(', ');
 	banks.setMercatorScale(scale);
 	banks.getRequestedHeightPositions()?.callback(new Float64Array(9999).fill(90));
 	out.banks = digest(banks.getFeatures());
@@ -240,5 +254,7 @@ export const getMaterialNumbers = names => Object.fromEntries(names.map((name, i
 export function makeHere(all) {
 	const materialNumbers = getMaterialNumbers(all.ground.GroundMaterialNames);
 	return {line: (line, choices) => new all.PolylineHandler.default(line, {materialNumbers, choices}), surface: (map, scale) => new all.RoadSurface.default(map, scale, materialNumbers),
+		town: (map, x, y, lots, surface, shore, choices) => ({
+			handler: new all.Streets.default(map, x, y, {ground: {materialNumbers, choices}, scooterColors: 6, houseWidth: 4.5}, lots, surface.shape, () => surface.getKerbLines(), shore), isStreet: () => true}),
 		area: (shape, material) => ({builder: new all.ProjectedBuilder.default(materialNumbers, shape), look: {material}, fringe: material !== 'shore'})};
 }

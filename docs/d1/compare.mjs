@@ -11,12 +11,16 @@ const tin = path.resolve(process.argv[2] ?? '../tin-apocalypse'), root = path.re
 const Elsewhere = {'earthworks/earthworksCutter': 'tile-processing/tile3d/builders/earthworksCutter', 'tile3d/arrays': 'tile-processing/utils'};
 const inTin = p => `~/lib/${Elsewhere[p] ?? p.replace(/^tile3d\/typedArrays$/, 'tile-processing/typedArrays').replace(/^tile3d\//, 'tile-processing/tile3d/')}`;
 const skeletons = await loadSkeletonPackage(tin), build = rings => skeletons.SkeletonBuilder.buildFromPolygon(rings);
-const old = await load(inTin, {alias: {'~': path.join(tin, 'src')}, tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}}, {...Modules, mapmoor: 'mapmoor', ground: 'tile3d/groundMaterials'}, skeletons), here = await loadHere(build);
+const old = await load(inTin, {alias: {'~': path.join(tin, 'src')}, tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}}, {...Modules, mapmoor: 'mapmoor', ground: 'tile3d/groundMaterials', Town: 'tile3d/taiwan/TaiwanTownHandler'}, skeletons), here = await loadHere(build);
 const Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 const folder = path.join(tin, 'src/lib/tile-processing/tile3d/roadScan'), wanted = {}, rows = [];
 let bad = 0;
 old.mapmoor.setMapmoor(Mapmoor);
 const numbers = getMaterialNumbers(here.ground.GroundMaterialNames), makeInTin = {line: (line, choices) => (old.ground.setGroundChoices(choices), new old.PolylineHandler.default(line)), surface: (map, scale) => new old.RoadSurface.default(map, scale),
+	// the concrete under the houses comes first, its mask after those of the paving
+	town: (map, x, y, lots, surface, shore) => ({
+		handler: new old.Town.default(map, x, y, false, lots, surface.shape, () => surface.getKerbLines(), shore),
+		isStreet: ({type, instanceType}, i, list) => i >= lots.length && !/^(house|shopSign)/.test(instanceType) && !(type === 'mask' && list[i + 1]?.type === 'instance')}),
 	area: (shape, material) => ({builder: new old.ProjectedBuilder.default(shape), look: {textureId: numbers[material]}, fringe: material !== 'shore'})};
 
 function compare(what, before, after) {
