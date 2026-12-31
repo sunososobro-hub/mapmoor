@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gunzipSync, gzipSync} from 'node:zlib';
 import {createRequire} from 'node:module';
-import {compareArchives, compareTiles, countLayer, differentBeyond, readArchive} from '../tools/map/compare.mjs';
+import {compareArchives, compareTiles, countLayer, differentBeyond, hasKey, readArchive} from '../tools/map/compare.mjs';
 
 type Pbf = {finish(): Uint8Array; writeVarint(value: number): void};
 const require = createRequire(import.meta.url);
@@ -101,4 +101,33 @@ test('a layer that may differ hides nothing of the others', () => {
 	assert.deepEqual(different, [1, 2, 3]);
 	assert.deepEqual(differentBeyond(old, fresh, different, 'water'), [2]);
 	assert.deepEqual(differentBeyond(old, fresh, different, 'highways'), [1, 2, 3]);
+});
+
+test('a tag that is new hides nothing but itself', () => {
+	const bridge = (id: number, tags: Record<string, object> = {}, more: Partial<Road> = {}): Road => road(id, {tags: {...road(id).tags, ...tags}, ...more});
+	const hung = {'bridge:structure': {string_value: 'suspension'}};
+	const [name, added] = [{name: 'bridge'}, ['bridge', 'bridge:structure'] as [string, string]];
+	const own = tile([bridge(1), bridge(2)], name);
+	const cuts: [string, Buffer, boolean][] = [
+		['only the tag', tile([bridge(1, hung), bridge(2)], name), true],
+		['and in another order', tile([bridge(2, hung), bridge(1, hung)], name), true],
+		['and another width', tile([bridge(1, {...hung, width: {double_value: 5}}), bridge(2)], name), false],
+		['and moved', tile([bridge(1, hung, {geometry: [9, 2, 2, 10, 3, 20]}), bridge(2)], name), false],
+		['and one is gone', tile([bridge(1, hung)], name), false],
+		['another tag', tile([bridge(1, {material: {string_value: 'steel'}}), bridge(2)], name), false],
+		['the tag in another layer', tile([road(1, {tags: {...road(1).tags, ...hung}}), road(2)]), false]
+	];
+
+	for (const [what, other, isFine] of cuts) {
+		const [old, fresh] = [own, other].map(bytes => readArchive(archive([[1, 1, bytes]])));
+		assert.deepEqual(differentBeyond(old, fresh, [1], null, added), isFine ? [] : [1], what);
+		assert.deepEqual(differentBeyond(old, fresh, [1], null), [1], what);
+	}
+});
+
+test('once the file itself says that it has the tag, it is not new any more', () => {
+	const about = (fields: object): any => ({header: {}, tiles: new Map(), metadata: {vector_layers: [{id: 'water', fields: {'bridge:structure': 'String'}}, {id: 'bridge', fields}]}});
+	assert.equal(hasKey(about({width: 'Number'}), 'bridge', 'bridge:structure'), false);
+	assert.equal(hasKey(about({width: 'Number', 'bridge:structure': 'String'}), 'bridge', 'bridge:structure'), true);
+	assert.equal(hasKey({header: {}, tiles: new Map(), metadata: {}}, 'bridge', 'bridge:structure'), false);
 });
