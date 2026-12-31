@@ -4,6 +4,11 @@ Copyright 2026 sunososobro-hub
 Map data: (c) OpenStreetMap contributors, available under the Open Database License (ODbL).
 https://www.openstreetmap.org/copyright
 
+The files the tools in tools/map and tools/dem make also hold, and have to name wherever they are shown:
+- Building outlines from Overture Maps (ODbL), of which: Shi et al., buildings of East Asia, CC BY 4.0, https://doi.org/10.5281/zenodo.8174931
+- Heights: 20 m digital terrain model of Taiwan, Department of Land Administration, Ministry of the Interior (內政部地政司),
+  Open Government Data License, version 1.0, https://data.gov.tw/dataset/178729
+
 Code moved into this repository (src/materials.ts and what follows) derives from streets.gl
 (https://github.com/StrandedKitty/streets-gl), under the following license:
 
@@ -38,3 +43,7 @@ dist/mapmoor.js bundles these packages:
 - ieee754, Copyright (c) Feross Aboukhadijeh, BSD-3-Clause (used by pbf)
 - fflate, Copyright (c) Arjun Barrett, MIT (used by pmtiles)
 - polybooljs, Copyright (c) Sean Connelly, MIT
+
+tools/map and tools/dem come from tin-apocalypse at 70a35d5b. tools/map/profile.py holds changes to StreetsProfile.java of
+https://github.com/StrandedKitty/planetiler, a fork of planetiler, Copyright 2021 Michael Barry and Planetiler Contributors,
+Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Planetiler itself is not in this repository.
