@@ -4,14 +4,14 @@
 
 ![同一塊真實圖磚：原始線條與解析後加上建物幾何的前後對照](docs/images/before-after.gif)
 
-<sub>楊梅車站一帶的一塊測試圖磚（`test/fixtures/54821_28082.pbf`）。線條解析與建物的牆、屋頂、外牆顏色規則用本庫程式（顏色值是測試用的 Tin 數值；建物幾何還沒有對外的函式）；道路、水面、綠地的平面色塊和打光是出圖時另外畫的，不是遊戲畫面。© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors；建物輪廓可能含 Overture Maps（ODbL；Shi et al., CC BY 4.0）。</sub>
+<sub>楊梅車站一帶的一塊測試圖磚（`test/fixtures/54821_28082.pbf`）。線條解析與建物的牆、屋頂、外牆顏色規則用本庫程式（顏色值是測試用的 Tin 數值）；道路、水面、綠地的平面色塊和打光是出圖時另外畫的，不是遊戲畫面。© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors；建物輪廓可能含 Overture Maps（ODbL；Shi et al., CC BY 4.0）。</sub>
 
 ```mermaid
 flowchart LR
   osm[OSM 圖磚] --> parse[解析＋材質分類<br>已有公開函式]
-  parse --> road[道路幾何<br>內部程式]
+  parse --> road[道路幾何]
   parse --> land[地形<br>高度與整地]
-  parse --> house[建物<br>內部程式]
+  parse --> house[建物]
   road --> view[畫面<br>遊戲負責畫]
   land --> view
   house --> view
@@ -20,7 +20,7 @@ flowchart LR
 <details>
 <summary><b>目前狀態</b></summary>
 
-有套件骨架、載入方式。Tin 接了材質分類、圖磚讀取、整地和高度；道路可以接了，還沒接。已經有的：
+有套件骨架、載入方式。Tin 接了材質分類、圖磚讀取、整地和高度；道路和建物可以接了，還沒接。已經有的：
 
 - 路面／地面材質分類（下一節）
 - 圖磚讀取與 OSM 解析：[`docs/vector.md`](docs/vector.md)
@@ -28,7 +28,7 @@ flowchart LR
 - 地形高度的抓取與解碼、整地（路切進山坡、海岸和碼頭的高低）、外加一塊地；岸邊（岸、碼頭、岸壁、水流、海面、哪裡有水，Tin 還沒接）：[`docs/ground.md`](docs/ground.md)
 - 道路、路口、人行道、標線、路邊物件、電線的幾何，和把東西鋪在地上的工具：[`docs/geometry.md`](docs/geometry.md)
 - 製圖工具：抄了一份來比對，線上的還是 Tin 切，[`docs/map-tools.md`](docs/map-tools.md)
-- 建物：牆、屋頂、圍籬的幾何、材質代號，以及高度、外牆、連棟、店面的規則，和把它們組起來的程式，還沒有對外的函式，[`docs/d3.md`](docs/d3.md)
+- 建物和各種地面：牆、屋頂、騎樓、店面、連棟、工地、果園，以及用遊戲自己的零件屋排街：[`docs/d3.md`](docs/d3.md)
 
 其他地圖程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)）。
 

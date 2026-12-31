@@ -12,4 +12,6 @@ export default class VectorAreaHandler extends Handler {
 			buildings: {materialNumbers, colors: Colors, houseWidth: House.width, signShape: Signs, smoothNormalsAngle, flagBuilding}
 		});
 	}
+
+	public isFor(area: {rings: unknown}): boolean { return this.rings === area.rings; }
 }

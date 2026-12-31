@@ -42,24 +42,39 @@ export interface ShopSignShape {
 }
 
 const isColor = (value: unknown): boolean => Number.isInteger(value) && <number>value >= 0 && <number>value <= 0xffffff;
-const Lists = ['iron', 'tile', 'brick', 'cement', 'factoryWall', 'schoolWall', 'shutter'] as const;
-const Singles = ['templeWall', 'templeRoof', 'templeRidge', 'courtyardWall', 'courtyardRoof', 'arcadePillar', 'arcadeCeiling'] as const;
-const checked = new WeakSet<BuildingColors>();
+const Lists: string[] = ['iron', 'tile', 'brick', 'cement', 'factoryWall', 'schoolWall', 'shutter'] satisfies (keyof BuildingColors)[];
+const Singles: string[] = [
+	'templeWall', 'templeRoof', 'templeRidge', 'courtyardWall', 'courtyardRoof', 'arcadePillar', 'arcadeCeiling'
+] satisfies (keyof BuildingColors)[];
 
-/** Throws if a color is missing: it would become black in the buffers without a word. Looks at each table once */
-export function checkBuildingColors(colors: BuildingColors): void {
-	if (checked.has(colors)) {
-		return;
+/**
+ * Colors added after the first public release. Tables from before have none, so each needs an older one to stand in: the game that has not
+ * heard of it keeps the look it had. Add the field to `BuildingColors` with a `?`, here and in buildings.d.ts
+ */
+const Added: Readonly<Record<string, string>> = {};
+
+/**
+ * The table with every color in it. Throws if one of the first release is missing, or any is no color: it would become black in the
+ * buffers without a word
+ */
+export function completeBuildingColors(colors: BuildingColors, added: Readonly<Record<string, string>> = Added): BuildingColors {
+	const all: Record<string, unknown> = {...colors};
+	const kinds = new Map([...Lists.map((name): [string, boolean] => [name, true]), ...Singles.map((name): [string, boolean] => [name, false])]);
+
+	for (const [name, older] of Object.entries(added)) {
+		all[name] ??= all[older];
+		kinds.set(name, kinds.get(older));
 	}
 
-	const wrong = [
-		...Lists.filter(name => !(colors[name]?.length > 0 && Array.from(colors[name]).every(isColor))),
-		...Singles.filter(name => !isColor(colors[name]))
-	];
+	const wrong = [...kinds].filter(([name, isList]) => {
+		const value = all[name];
+
+		return isList ? !(Array.isArray(value) && value.length > 0 && Array.from(value).every(isColor)) : !isColor(value);
+	});
 
 	if (wrong.length > 0) {
-		throw new Error(`The game's building colors lack ${wrong.join(', ')}`);
+		throw new Error(`The game's building colors lack ${wrong.map(([name]) => name).join(', ')}`);
 	}
 
-	checked.add(colors);
+	return <BuildingColors><unknown>all;
 }

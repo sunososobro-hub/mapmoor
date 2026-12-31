@@ -1,6 +1,6 @@
 import {VectorAreaDescriptor} from '../../vector/qualifiers/descriptors.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
-import {type BuildingColors, checkBuildingColors, type ShopSignShape} from './gameValues.ts';
+import type {BuildingColors, ShopSignShape} from './gameValues.ts';
 
 // Ground floor fronts of townhouses: rolling shutters on the wall which faces the road. Only in the test area
 // (docs/test-area.md) for now. Sizes are in meters; x and z of points are in map units (meters times the Mercator scale)
@@ -97,8 +97,6 @@ export default function getShopFront(
 		colors: BuildingColors;
 	}
 ): ShutterPanel[] {
-	checkBuildingColors(colors);
-
 	const edges = ring.map((a, i) => {
 		const b = ring[(i + 1) % ring.length];
 		const length = Math.hypot(b[0] - a[0], b[1] - a[1]) / scale;

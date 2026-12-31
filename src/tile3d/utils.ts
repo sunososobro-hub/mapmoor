@@ -6,12 +6,16 @@ export function applyMercatorFactorToExtrudedFeatures(extruded: Tile3DExtrudedGe
 	const scale = MathUtils.getMercatorScaleFactorForTile(x, y, zoom);
 
 	for (const geometry of extruded) {
-		geometry.boundingBox.min.y *= scale;
-		geometry.boundingBox.max.y *= scale;
+		scaleHeights(geometry, scale);
+	}
+}
 
-		for (let i = 1; i < geometry.positionBuffer.length; i += 3) {
-			geometry.positionBuffer[i] *= scale;
-		}
+export function scaleHeights({boundingBox, positionBuffer}: Tile3DExtrudedGeometry, scale: number): void {
+	boundingBox.min.y *= scale;
+	boundingBox.max.y *= scale;
+
+	for (let i = 1; i < positionBuffer.length; i += 3) {
+		positionBuffer[i] *= scale;
 	}
 }
 
