@@ -1,8 +1,13 @@
-# Only asks the writer (tools/map/worker.js) whether this workflow has the rights it should have, and no more. Writes nothing.
-# Cutting and uploading come here with step 3 of docs/e1-plan.md. The writer knows this file by its name: do not rename it.
+# Cuts Taiwan, compares it with the live map, stores it in R2 and names it in v/map-test.json, which no game reads (docs/map-tools.md).
+# The live map, v/map.json, is not touched: the writer (tools/map/worker.js) refuses it. The writer knows this file by its name: do not rename it.
+# By hand only: every cut leaves another 0.4 GB in R2, nothing there is ever deleted.
 name: map
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      cut: {description: 'Cut and store a map. Without: only ask the writer whether the rights are as they should be, writes nothing', type: boolean, default: false}
 permissions: {}
+concurrency: {group: map, cancel-in-progress: false}
 jobs:
   rights:
     if: github.ref == 'refs/heads/main'
@@ -13,3 +18,46 @@ jobs:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - run: python3 tools/map/rights.py
+  cut:
+    needs: rights
+    if: github.ref == 'refs/heads/main' && inputs.cut
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 21}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci --ignore-scripts
+      - name: The live map before
+        run: |
+          curl -fsSL https://map.jovenven.com/v/map.json -o live.json
+          { echo "mapmoor $(git rev-parse HEAD)"; echo; echo "線上指標 \`$(cat live.json)\`"; echo; } | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -fsSL -o live.pmtiles "https://map.jovenven.com/$(jq -r .file live.json)"
+      - name: Build planetiler
+        run: tools/map/planetiler.sh
+      - name: Cut                     # with the outlines of the coast of today: nothing is kept from one run to the next
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y osmium-tool >/dev/null
+          pip install -q duckdb osmium shapely
+          tools/map/cut.sh taiwan
+          rm -rf data map.mbtiles merged.osm.pbf water
+      - name: Compare with the tiles of Streets GL
+        run: node tools/map/check.mjs map.pmtiles
+      - name: Compare every tile with the live map
+        run: |
+          if [ "$(jq -r .timestamp live.json)" = "$(cat timestamp.txt)" ]; then
+            node --max-old-space-size=8000 tools/map/compare.mjs live.pmtiles map.pmtiles --title '線上版 → 這次切的' --layer bridge --may-differ water:500 --out "$GITHUB_STEP_SUMMARY"
+          else        # other data, so other tiles: only to know
+            echo "資料日期不同（線上 $(jq -r .timestamp live.json)，這次 $(cat timestamp.txt)），下面的差異只供參考，不擋。" >> "$GITHUB_STEP_SUMMARY"
+            node --max-old-space-size=8000 tools/map/compare.mjs live.pmtiles map.pmtiles --title '線上版 → 這次切的（參考）' --out "$GITHUB_STEP_SUMMARY" || true
+          fi
+      - name: Put it in R2 and name it in v/map-test.json
+        run: python3 tools/map/upload.py map.pmtiles "$(jq -r .name tools/map/area.json)" "$(cat timestamp.txt)" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash                   # with pipefail
+      - name: The live map is what it was
+        if: always()
+        run: curl -fsSL "https://map.jovenven.com/v/map.json" | cmp - live.json

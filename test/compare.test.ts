@@ -1,9 +1,9 @@
 // The comparison of two cuts of the map (tools/map/compare.mjs) has to see what is wrong with a cut, and only that.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gzipSync} from 'node:zlib';
+import {gunzipSync, gzipSync} from 'node:zlib';
 import {createRequire} from 'node:module';
-import {compareArchives, compareTiles, countLayer, readArchive} from '../tools/map/compare.mjs';
+import {compareArchives, compareTiles, countLayer, differentBeyond, readArchive} from '../tools/map/compare.mjs';
 
 type Pbf = {finish(): Uint8Array; writeVarint(value: number): void};
 const require = createRequire(import.meta.url);
@@ -91,4 +91,14 @@ test('a layer is counted per zoom, and one that is not there shows', () => {
 	const own = readArchive(archive([[100, 3, tile([road(1), road(2)], {name: 'bridge'})], [200, 1, tile([road(1)])], [400, 1, tile([road(1)], {name: 'bridge'})]]));
 	assert.deepEqual([...countLayer(own, 'bridge')], [[4, {tiles: 3, things: 6}], [5, {tiles: 1, things: 1}]]);
 	assert.equal(countLayer(own, 'water').size, 0);
+});
+
+test('a layer that may differ hides nothing of the others', () => {
+	const pair = (roads: Road[], water: Road[]): Buffer => gzipSync(Buffer.concat([gunzipSync(tile(roads)), gunzipSync(tile(water, {name: 'water'}))]));
+	const old = readArchive(archive([[1, 1, pair([road(1)], [road(5)])], [2, 1, pair([road(1)], [road(5)])], [3, 1, pair([road(1)], [road(5)])]]));
+	const fresh = readArchive(archive([[1, 1, pair([road(1)], [road(6)])], [2, 1, pair([road(2)], [road(6)])], [3, 1, tile([road(1)])]]));
+	const {different} = compareArchives(old, fresh);
+	assert.deepEqual(different, [1, 2, 3]);
+	assert.deepEqual(differentBeyond(old, fresh, different, 'water'), [2]);
+	assert.deepEqual(differentBeyond(old, fresh, different, 'highways'), [1, 2, 3]);
 });

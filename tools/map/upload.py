@@ -40,7 +40,8 @@ def main(path, area=None, timestamp=None):
         digest = sha256(f)
     key = f't/{digest[:40]}.pmtiles'
     start = call('POST', f'{key}?sha256={digest}')
-    if not start.get('there'):
+    is_there = bool(start.get('there'))
+    if not is_there:
         upload, parts = start['uploadId'], []
         with open(path, 'rb') as f:
             while chunk := f.read(PART_BYTES):
@@ -51,7 +52,7 @@ def main(path, area=None, timestamp=None):
             sys.exit(f'FAIL {key} is not the same in R2')
     if area:                                    # without an area the file is only stored (tools/dem)
         call('PUT', 'v/map-test.json', json.dumps({'file': key, 'area': area, 'timestamp': timestamp}).encode())
-    print('test:' if area else 'stored:', key, os.path.getsize(path), 'bytes')
+    print('test:' if area else 'stored:', key, os.path.getsize(path), 'bytes', '(was there already, nothing written)' if is_there else '')
 
 
 if __name__ == '__main__':
