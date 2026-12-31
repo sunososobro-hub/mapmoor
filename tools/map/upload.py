@@ -1,6 +1,6 @@
-"""Put one cut of the map into R2 and make it the live one (run by .github/workflows/map.yml).
+"""Put one cut of the map into R2 and name it in v/map-test.json, which no game reads. The live map, v/map.json, is not touched.
   python3 tools/map/upload.py map.pmtiles <area> <timestamp of the OpenStreetMap data>
-The file is read back and compared before the live pointer moves, so a broken upload never reaches the map."""
+R2 compares the contents with the name before the file gets it (worker.js); it is also read back before the pointer moves."""
 import hashlib, json, os, sys, time, urllib.error, urllib.request
 
 URL = os.environ.get('MAP_URL', 'https://tiecuo-map.sunososobro.workers.dev')
@@ -39,19 +39,20 @@ def main(path, area=None, timestamp=None):
     with open(path, 'rb') as f:
         digest = sha256(f)
     key = f't/{digest[:40]}.pmtiles'
-    start = call('POST', key)
+    start = call('POST', f'{key}?sha256={digest}')
     if not start.get('there'):
         upload, parts = start['uploadId'], []
         with open(path, 'rb') as f:
             while chunk := f.read(PART_BYTES):
-                parts.append(call('PUT', f'{key}?uploadId={upload}&part={len(parts) + 1}', chunk))
-        call('POST', f'{key}?uploadId={upload}', json.dumps(parts).encode())
+                parts.append(call('PUT', f'{key}?sha256={digest}&uploadId={upload}&part={len(parts) + 1}', chunk))
+        call('POST', f'{key}?sha256={digest}&uploadId={upload}', json.dumps(parts).encode())
     with urllib.request.urlopen(urllib.request.Request(f'{URL}/{key}', headers={'User-Agent': AGENT}), timeout=TIMEOUT_S) as r:
         if sha256(r) != digest:
             sys.exit(f'FAIL {key} is not the same in R2')
     if area:                                    # without an area the file is only stored (tools/dem)
-        call('PUT', 'v/map.json', json.dumps({'file': key, 'area': area, 'timestamp': timestamp}).encode())
-    print('live:' if area else 'stored:', key, os.path.getsize(path), 'bytes')
+        call('PUT', 'v/map-test.json', json.dumps({'file': key, 'area': area, 'timestamp': timestamp}).encode())
+    print('test:' if area else 'stored:', key, os.path.getsize(path), 'bytes')
 
 
-main(*sys.argv[1:])
+if __name__ == '__main__':
+    main(*sys.argv[1:])
