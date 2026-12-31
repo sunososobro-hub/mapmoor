@@ -69,7 +69,7 @@ jobs:
             ../new/tools/map/old-steps.sh ".github/workflows/$WORKFLOW" ${PREPARE:+"$PREPARE"} 'Buildings OpenStreetMap does not have' ${WALLS:+"$WALLS"} Cut 'One PMTiles file'
             mkdir "../old-$n" && mv map.pmtiles merged.osm.pbf "../old-$n/"
             if [ -e seawalls.txt ]; then mv seawalls.txt "../old-$n/"; fi
-            rm -rf data map.mbtiles area.osm.pbf area.poly
+            rm -rf data map.mbtiles area.* drawn.* extra.osm.pbf footprints-japan.py       # map-japan leaves them, osmium does not write over them
           done
       - name: Cut with the new tools
         working-directory: new
