@@ -21,7 +21,19 @@
 		"region": "b9af84827c033f6e",
 		"grids": "f5d7a074172f6fd4"
 	},
+	"roads": {
+		"junctions": "53 junctions",
+		"junctionShapes": "7ce319d562176db9",
+		"roadEnds": "5e37bdf24470e10d",
+		"skipped": "a4aecd6f0deaade4",
+		"nearest": "c01c2b8fabf97ab2"
+	},
 	"tile": {
+		"junctions": "60 junctions",
+		"junctionShapes": "922ebfc8fd41ce5c",
+		"roadEnds": "8c88af7f5b3b2a40",
+		"skipped": "327d59d07d01b27d",
+		"nearest": "7d70dab4f91fb3f4",
 		"counts": "191 areas, 172 buildings, 69 roads",
 		"footprints": "8f3b3444a1a5df21",
 		"boxes": "aea02adbcf787206",
