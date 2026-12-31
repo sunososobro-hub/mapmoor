@@ -1,6 +1,6 @@
 {
   "version": "0.5.0",
-  "build": "2212404796959844",
+  "build": "6ae9ad7f2f1bbe1c",
   "exports": [
     "ChoiceNames",
     "MaterialNames",
@@ -46,14 +46,18 @@
     "getFirstCell",
     "getGroundGrid",
     "getGroundMaterials",
+    "getNeighbourTileTypes",
     "getPathParams",
     "getPathParamsFromTags",
     "getPolygonTools",
     "getQuayFittings",
     "getQuayWalls",
+    "getReach",
     "getRoadStrips",
     "getShoreMarks",
     "getShoreOnTile",
+    "getSurroundings",
+    "getTilesToAsk",
     "getWaterMap",
     "isCellChanged",
     "isInTaiwan",
@@ -65,19 +69,23 @@
     "mapmoorInfo",
     "movePolesOffRoads",
     "moveShore",
+    "neighbourRules",
     "parseGroundChoices",
+    "pathRule",
     "readVectorTileLayers",
     "readWallWater",
     "readWaterMap",
+    "typeLines",
     "useEarthworks",
     "vectorTileTagTypes",
-    "version"
+    "version",
+    "waterwayRule"
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 398571,
-      "gzip": 130236,
-      "sha256": "e52052f7a5c61ca0766c6b02337e5f94193876a8729eba106b388f6668542969"
+      "bytes": 409094,
+      "gzip": 134477,
+      "sha256": "5cfbfdf6b3ee42d13b7fa673515d7b3338b73c679bb76421c8aa2bb8d3788cab"
     },
     "loader.js": {
       "bytes": 8946,
@@ -85,9 +93,9 @@
       "sha256": "76c1c0d3cdb658819e1bfca94e368ec68187db173b07462b9057f95f129abcdb"
     },
     "vector.d.ts": {
-      "bytes": 7706,
-      "gzip": 2568,
-      "sha256": "4fd401c7b1fd803f5cc86230e0c1e0e6bdf52275451d9aad405ac0fbe3c38a45"
+      "bytes": 8150,
+      "gzip": 2733,
+      "sha256": "ed0039ae8e13f213a1bbefad1ece0e22a156b23f206dd7352efc07dd4dd3bd98"
     },
     "earthworks.d.ts": {
       "bytes": 7554,
@@ -110,9 +118,9 @@
       "sha256": "23eb067b7a733d0dfc7ca824a03478822a1f47973f64b49d75dfb32b30071e14"
     },
     "mapmoor.d.ts": {
-      "bytes": 538,
-      "gzip": 256,
-      "sha256": "b2e486df7c215911719d5e546dff75d17127bd5d9abf3278b646bf26317132d0"
+      "bytes": 568,
+      "gzip": 263,
+      "sha256": "f4764dd96be975706e1bc6ba435f6f81375712dd4fa3a0a64ed89c5926953404"
     },
     "loader.d.ts": {
       "bytes": 3503,
@@ -123,6 +131,11 @@
       "bytes": 3586,
       "gzip": 1354,
       "sha256": "53a684b00f3e8f777ba85b5c2f60adec2e6b40f6df0c43722eb3e0747cf44aae"
+    },
+    "neighbours.d.ts": {
+      "bytes": 4549,
+      "gzip": 1801,
+      "sha256": "296dbade39a2b058b8edf6a6bfa6bcaa0eed2d6b5bc3042e56df7b9d12908960"
     }
   }
 }

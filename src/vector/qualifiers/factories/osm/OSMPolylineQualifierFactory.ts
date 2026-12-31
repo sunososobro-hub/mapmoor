@@ -83,6 +83,7 @@ export default class OSMPolylineQualifierFactory extends AbstractQualifierFactor
 				}
 				case 'footway': {
 					descriptor.pathType = 'footway';
+					descriptor.pathClass = tags.highway;
 					descriptor.width = parseMeters(tags.width) ?? 2;
 					break;
 				}
@@ -277,7 +278,9 @@ export default class OSMPolylineQualifierFactory extends AbstractQualifierFactor
 					type: QualifierType.Descriptor,
 					data: {
 						type: 'waterway',
-						width: params.width
+						width: params.width,
+						waterwayType: tags.waterway,
+						...(tags.width !== undefined && {hasMappedWidth: true})
 					}
 				}];
 			}
