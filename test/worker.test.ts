@@ -194,7 +194,7 @@ test('a pointer only names a file that is there; what is not checked yet cannot 
 	assert.equal((await ask(own, 'GET', name.replace('t/', 'u/'), null)).status, 404);
 });
 
-test('no workflow takes more than step 2 gives', () => {
+test('no workflow takes more than it is given: no map-live, tokens only for map and dem, and only when somebody starts them', () => {
 	const folder = new URL('../.github/workflows/', import.meta.url);
 	for (const file of readdirSync(folder)) {
 		const text = readFileSync(new URL(file, folder), 'utf8').replace(/^\s*#.*$/gm, '');
@@ -202,5 +202,6 @@ test('no workflow takes more than step 2 gives', () => {
 		assert.doesNotMatch(text, /^\s*(- )?environment:/m, `${file} names an environment`);
 		assert.doesNotMatch(text, /pull_request_target/, file);
 		if (!['map.yml', 'dem.yml'].includes(file)) assert.doesNotMatch(text, /id-token/, `${file} asks for a token`);
+		else assert.match(text, /^on:\s+workflow_dispatch(:|$)(?![\s\S]*^  (push|schedule|pull_request)\b)/m, `${file} starts by itself`);
 	}
 });

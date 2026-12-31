@@ -1,7 +1,8 @@
 // Compares two cuts tile by tile, all of them (docs/e1-plan.md, step 1). For PMTiles files of the map and of the heights.
-//   node tools/map/compare.mjs old.pmtiles new.pmtiles [--again old-again.pmtiles] [--title text] [--layer name] [--out report.md]
+//   node tools/map/compare.mjs old.pmtiles new.pmtiles [--again old-again.pmtiles] [--title text] [--layer name] [--may-differ layer:tiles] [--out report.md]
 //   --again: a second cut of the old tool. Shows which tiles differ from one run to the next without any change
 //   --layer: a layer the new cut must hold. Fails when no tile has anything in it
+//   --may-differ: a layer that may be another in so many of the tiles both have, for cuts that were not made of the same outlines of the coast
 // Fails when a tile is missing, added or different. Things in another order inside a tile are counted, not failed.
 import {appendFileSync, readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -188,6 +189,14 @@ function layersOf(a, b, ids) {
 	return Object.entries(counts).map(([layer, count]) => `${layer} ${count}`).join('、');
 }
 
+/** Those of the tiles `ids` that are not the same without the layer `name` */
+export function differentBeyond(a, b, ids, name) {
+	return ids.filter(id => {
+		const [x, y] = [a, b].map(({header, tiles}) => contentOf(unpack(tiles.get(id), header.tileCompression)).filter(text => JSON.parse(text)[0] !== name));
+		return x.length !== y.length || x.some((text, i) => text !== y[i]);
+	});
+}
+
 /** The first things that only one of two different tiles has */
 function detail(a, b, id) {
 	const read = archive => new Set(contentOf(unpack(archive.tiles.get(id), archive.header.tileCompression)));
@@ -211,9 +220,12 @@ function main(args) {
 	const about = differencesOf(old, fresh);
 	const isVector = old.header.tileType === TileType.Mvt;
 	const layer = options.layer ? countLayer(fresh, options.layer) : null;
-	const isGood = isSame(result) && (!unstable || isSame(unstable));
+	const [allowed, most] = options['may-differ']?.split(':') ?? [];
+	const beyond = allowed && isVector ? differentBeyond(old, fresh, result.different, allowed) : result.different;
+	const isGood = isSame({...result, different: beyond}) && !(result.different.length > most) && (!unstable || isSame(unstable));
+	const verdict = !isGood ? '有差異' : result.different.length ? `只差 \`${allowed}\` 層` : '零差異';
 	const lines = [
-		`### ${options.title ?? paths.join(' → ')}：${isGood ? '零差異' : '有差異'}`,
+		`### ${options.title ?? paths.join(' → ')}：${verdict}`,
 		'',
 		`舊 ${old.tiles.size} 格，新 ${fresh.tiles.size} 格。`,
 		'',
@@ -229,6 +241,8 @@ function main(args) {
 			if (ids.length) lines.push('', `${name}，${what}：${some(ids)}`);
 		}
 	}
+
+	if (allowed) lines.push('', `不算 \`${allowed}\` 層，內容不同的格子：${beyond.length}${beyond.length ? `（${some(beyond)}）` : ''}。這一層最多容許 ${most} 格不同。`);
 
 	if (unstable) {
 		const own = new Set(unstable.different);
