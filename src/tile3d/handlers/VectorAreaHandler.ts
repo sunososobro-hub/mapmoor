@@ -71,7 +71,8 @@ export interface AreaSettings {
 export default class VectorAreaHandler implements Handler {
 	private readonly osmReference: OSMReference;
 	private descriptor: VectorAreaDescriptor;
-	private readonly rings: VectorAreaRing[];
+	/** Those of the area it was made for: told apart by them */
+	public readonly rings: VectorAreaRing[];
 	private mercatorScale: number = 1;
 	private terrainMinHeight: number = 0;
 	private terrainMaxHeight: number = 0;
@@ -123,7 +124,7 @@ export default class VectorAreaHandler implements Handler {
 	}
 
 	/** Must be called after the mercator scale is set */
-	public applyTaiwanStyle(tileOrigin: Vec2): void {
+	public applyTaiwanStyle(): void {
 		this.isInTaiwan = true;
 
 		if (this.descriptor.type !== 'building') {
@@ -150,10 +151,6 @@ export default class VectorAreaHandler implements Handler {
 	/** Orchards on farmland leave out the plants which would stand in a house */
 	public keepClearOfHouses(isHouse: (x: number, y: number) => boolean): void {
 		this.isHouse = isHouse;
-	}
-
-	public isFor(area: VectorArea): boolean {
-		return this.rings === area.rings;
 	}
 
 	/** Gives this house a shutter front towards these roads, if it is that kind of house */

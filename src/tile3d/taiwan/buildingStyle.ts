@@ -5,7 +5,7 @@ import getSanheyuanStyle from './sanheyuan.ts';
 import getSchoolStyle from './school.ts';
 import {isPlain} from './rowHouses.ts';
 import getTempleStyle from './temple.ts';
-import {type BuildingColors, checkBuildingColors} from './gameValues.ts';
+import type {BuildingColors} from './gameValues.ts';
 
 // All sizes are in meters or square meters
 const HouseMinArea = 25;
@@ -54,8 +54,6 @@ export default function getTaiwanBuildingStyle(
 	{id, area, rectangularity, isCourtyard}: {id: number; area: number; rectangularity: number; isCourtyard?: boolean},
 	colors: BuildingColors
 ): TaiwanBuildingStyle {
-	checkBuildingColors(colors);
-
 	const result: VectorAreaDescriptor = {...descriptor};
 
 	if (descriptor.type !== 'building' || !descriptor.buildingWindows) {

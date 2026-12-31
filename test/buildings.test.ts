@@ -109,9 +109,8 @@ test('a material without a number is refused where it is used, not drawn as some
 });
 
 test('a color the game lacks is refused', () => {
-
   const { check, colors } = inside(`
-    export {checkBuildingColors as check} from './tile3d/taiwan/gameValues.ts';
+    export {completeBuildingColors as check} from './tile3d/taiwan/gameValues.ts';
     export {Colors as colors} from '../test/buildings/tin/values.ts';`);
   check(colors);
   for (const name of Object.keys(colors)) {
