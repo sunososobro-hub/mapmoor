@@ -37,6 +37,6 @@
 - 街道（Tin `bbac54ef`）：同樣六塊圖磚，每塊 19 項，一個檔一項：分隔島、路面外形和標線、路緣、紅線、水溝蓋、人行道和門前鋪面、號誌、路燈和雜物、行道樹、盆栽、雜草、港邊機車、溪邊、果園、不壓到路，以及路和面切到平地、切到挖過的坡地。全部相同。
 - 建立時間相當，差距在量測誤差內（雲端容器，非手機）。
 
-Tin 原有的測試放在 `test/roads/`，內容不改，由 `test/roads.test.ts` 執行。
+Tin 原有的測試放在 `test/roads/`，內容不改，由 `test/moved.test.ts` 執行。
 `test/geometry.test.ts` 用同一份題目，答案是 Tin 原版算的（`--write` 寫進 `test/fixtures/geometry.json`）。
 要再搬用到新函式的程式時，把函式補進 `src/math/` 和 `test/geometry.mjs` 的題目，再跑一次比對。

@@ -3,7 +3,8 @@
 //   node docs/d3/baseline.mjs ../tin-apocalypse           compares with test/fixtures/buildings.json, exit 1 on any difference
 //   node docs/d3/baseline.mjs ../tin-apocalypse --write   writes that file
 //   node docs/d3/baseline.mjs ../tin-apocalypse --time    how long the tiles take
-// With --here the walls, the roofs and the outlines are those of src/ in place of Tin's own (docs/d3/shim); the rest stays Tin's
+//   node docs/d3/baseline.mjs ../tin-apocalypse --all     one hash per tile of all that comes out, streets too: run it with and without --here
+// With --here what has moved is that of src/ in place of Tin's own (docs/d3/shim, test/buildings/tin); the rest stays Tin's
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -20,8 +21,18 @@ const tin = path.resolve(args.find(a => !a.startsWith('--')) ?? '../tin-apocalyp
 const File = path.join(root, 'test/fixtures/buildings.json');
 const Tiles = { '中壢': [54821, 28082], '蘆洲': [54882, 28049], '台北市區': [54894, 28055], '斗六': [54735, 28238], '富士河口湖（台灣以外）': [58029, 25847] };
 
+/** Moved: the files of these names in Tin have to stay out of the bundle of --here. Those of `tin/` hand over the values of the game */
+const Moved = {
+  builders: { from: 'src/tile3d/builders', names: ['Tile3DMultipolygon', 'Tile3DRing', 'FenceBuilder'] },
+  shim: { from: 'docs/d3/shim', names: ['Tile3DExtrudedGeometryBuilder'] },
+  taiwan: { from: 'src/tile3d/taiwan', names: ['separate', 'rowHouses', 'roofPosts', 'constructionSite', 'sanheyuan'] },
+  tin: { from: 'test/buildings/tin', names: ['buildingStyle', 'temple', 'arcade', 'shopFront', 'mappedHouses', 'streetRows'] }
+};
+const places = new Map(Object.values(Moved).flatMap(({ from, names }) => names.map(name => [name, path.join(root, from, name + '.ts')])));
+
 const T = '~/lib/tile-processing/tile3d', out = path.join(mkdtempSync(path.join(tmpdir(), 'd3-')), 'tin.cjs');
-await build({
+const { metafile } = await build({
+  metafile: true,
   stdin: { contents: `
     export {default as Provider} from '${T}/providers/Tile3DFromVectorProvider';
     export {default as Builder} from '${T}/builders/Tile3DExtrudedGeometryBuilder';
@@ -34,11 +45,15 @@ await build({
   bundle: true, format: 'cjs', platform: 'node', outfile: out, external: ['straight-skeleton'], alias: { '~': path.join(tin, 'src') },
   tsconfigRaw: { compilerOptions: { useDefineForClassFields: false } }, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'error',
   // the game calls this one as a namespace, which only its own bundler lets through
-  plugins: [...isHere ? [{ name: 'here', setup: ({ onResolve }) => onResolve({ filter: /^~\/.*\/builders\/(Tile3DExtrudedGeometryBuilder|Tile3DMultipolygon|Tile3DRing|FenceBuilder)$/ }, ({ path: file }) => {
-    const name = path.basename(file) + '.ts';
-    return { path: path.join(root, name.startsWith('Tile3DExtruded') ? 'docs/d3/shim' : 'src/tile3d/builders', name) };
+  plugins: [...isHere ? [{ name: 'here', setup: ({ onResolve }) => onResolve({ filter: /\/tile3d\/(builders|taiwan)\/\w+$/ }, ({ path: file }) => {
+    const place = places.get(path.basename(file));
+    return place && { path: place };
   }) }] : [], { name: 'simplify', setup: ({ onLoad }) => onLoad({ filter: /VectorAreaHandler\.ts$/ }, ({ path: file }) => ({ loader: 'ts', contents: readFileSync(file, 'utf8').replace('* as Simplify', 'Simplify') })) }]
 });
+if (isHere) {
+  const left = Object.keys(metafile.inputs).filter(file => path.resolve(file).startsWith(path.join(tin, 'src')) && [...places.keys(), 'factory', 'school', 'WallsBuilder'].includes(path.basename(file, '.ts')));
+  if (left.length) throw new Error(`Still from Tin: ${left.join(', ')}`);
+}
 // One copy of the package for both sides, with an ear on what the roof cases ask of it
 const skeletons = await loadSkeletonPackage(tin), buildSkeleton = skeletons.SkeletonBuilder.buildFromPolygon.bind(skeletons.SkeletonBuilder);
 const made = { exports: {} };
@@ -120,6 +135,16 @@ if (args.includes('--time')) {
     for (let i = 0; i < 14; i++) { seeded(); const provider = getProvider(at, Lands.slope), t = performance.now(); await provider.getCollection({ x: at[0], y: at[1], zoom: 16 }); if (i >= 5) times.push(performance.now() - t); }
     times.sort((a, b) => a - b);
     own.log(`${name} ${at.join('/')}: 中位數 ${times[4].toFixed(1)} ms，最快 ${times[0].toFixed(1)} ms`);
+  }
+  process.exit(0);
+}
+
+if (args.includes('--all')) {
+  const plain = v => ArrayBuffer.isView(v) ? hash(Buffer.from(v.buffer, v.byteOffset, v.byteLength)) : v && typeof v === 'object' ? Array.isArray(v) ? v.map(plain) : Object.fromEntries(Object.entries(v).map(([k, one]) => [k, plain(one)])) : v;
+  for (const [name, at] of Object.entries(Tiles)) {
+    seeded();
+    const all = await getProvider(at, Lands.slope).getCollection({ x: at[0], y: at[1], zoom: 16 });
+    own.log(at.join('_'), name, Object.entries(all).filter(([, v]) => v && typeof v === 'object').map(([k, v]) => `${k} ${v.length ?? ''} ${hash(JSON.stringify(plain(v)) ?? '')}`).join('，'));
   }
   process.exit(0);
 }
