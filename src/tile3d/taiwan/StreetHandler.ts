@@ -145,7 +145,7 @@ export default class StreetHandler implements Handler {
 		/** Houses along a street, with their front to it */
 		private readonly lots: StreetLot[] = [],
 		/** Nothing stands on it */
-		private readonly roadShape: RoadShape = null,
+		private readonly roadShape: Pick<RoadShape, 'getDepth'> = null,
 		private readonly getKerbLines: () => [number, number][][] = (): [number, number][][] => [],
 		/** Water and harbours, for the scooters along them (harbourScooters.ts) */
 		private readonly shore: HarbourShore = null

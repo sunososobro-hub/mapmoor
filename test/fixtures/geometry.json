@@ -28,6 +28,23 @@
 		"skipped": "a4aecd6f0deaade4",
 		"nearest": "c01c2b8fabf97ab2"
 	},
+	"points": {
+		"tree": "d41b5f185a0dcce7",
+		"rock": "14ec2169c2e31468",
+		"hydrant": "fc2f08e69a47c43b",
+		"transmissionTower": "14ec2169c2e31468",
+		"artwork": "14ec2169c2e31468",
+		"adColumn": "587baa242bacaafb",
+		"windTurbine": "98bfd20824130325",
+		"bench": "e1786c5462b79aae",
+		"picnicTable": "45ba3b8d7c7b8c1c",
+		"busStop": "77c1dccc6d6caa46",
+		"memorial": "173f6cd814b723a8",
+		"statue": "d186dec14fb8e156",
+		"sculpture": "15158a6acf8ec016",
+		"nothing": "7df14e7bfb17fc22",
+		"wires": "0e381d0e82c6957b"
+	},
 	"dividedRoads": {
 		"linesOverJunctions": "e6b1dab55a3875bc",
 		"linesUpToJunctions": "e6b1dab55a3875bc",
