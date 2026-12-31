@@ -1,7 +1,7 @@
 import VectorArea, {VectorAreaRing, VectorAreaRingType} from './features/VectorArea.ts';
 import type {GeoJSON} from "geojson";
-import AABB2D from './math/AABB2D.ts';
-import Vec2 from './math/Vec2.ts';
+import AABB2D from '../math/AABB2D.ts';
+import Vec2 from '../math/Vec2.ts';
 // @ts-ignore
 import PolyBool from "polybooljs";
 

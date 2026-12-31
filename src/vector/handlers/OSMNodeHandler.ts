@@ -4,7 +4,7 @@ import {VectorAreaRing, VectorAreaRingType} from '../features/VectorArea.ts';
 import OSMHandler from './OSMHandler.ts';
 import OSMReference, {OSMReferenceType} from '../features/OSMReference.ts';
 import {cleanupTags} from '../utils.ts';
-import Vec2 from '../math/Vec2.ts';
+import Vec2 from '../../math/Vec2.ts';
 import OSMNodeQualifierFactory from '../qualifiers/factories/osm/OSMNodeQualifierFactory.ts';
 import {VectorFeature} from '../features/VectorFeature.ts';
 import {QualifierType} from '../qualifiers/Qualifier.ts';

@@ -1,8 +1,8 @@
-import MathUtils from '../math/MathUtils.ts';
+import MathUtils from '../../math/MathUtils.ts';
 import OverpassDataObject, {NodeElement, RelationElement, RelationMember, WayElement} from './OverpassDataObject.ts';
 import VectorFeatureProvider from './VectorFeatureProvider.ts';
 import VectorFeatureCollection from '../features/VectorFeatureCollection.ts';
-import Vec2 from '../math/Vec2.ts';
+import Vec2 from '../../math/Vec2.ts';
 import OSMNodeHandler from '../handlers/OSMNodeHandler.ts';
 import OSMWayHandler from '../handlers/OSMWayHandler.ts';
 import OSMRelationHandler from '../handlers/OSMRelationHandler.ts';

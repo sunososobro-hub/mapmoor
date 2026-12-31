@@ -1,6 +1,6 @@
 {
   "name": "mapmoor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shared code that turns OpenStreetMap data into game maps",
   "license": "MIT",
   "type": "module",
@@ -13,21 +13,27 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit && tsc -p src/vector/tsconfig.json && tsc -p tsconfig.pure.json",
+    "typecheck": "tsc --noEmit && tsc -p src/vector/tsconfig.json && tsc -p src/tile3d/tsconfig.json && tsc -p tsconfig.pure.json",
     "test": "npm run typecheck && node scripts/build.mjs --check && node scripts/check-release.mjs && node --test test/*.test.ts",
     "test:browser": "node test/browser.mjs",
     "test:online": "node test/online.mjs"
   },
   "dependencies": {
+    "clipper-lib": "6.4.2",
+    "earcut": "2.2.2",
     "pbf": "^3.3.0",
     "pmtiles": "^4.5.0",
-    "polybooljs": "^1.2.2"
+    "polybooljs": "^1.2.2",
+    "polylabel": "1.1.0"
   },
   "devDependencies": {
+    "@types/earcut": "2.1.1",
     "@types/geojson": "^7946.0.16",
     "@types/node": "22.19.1",
+    "@types/polylabel": "1.0.5",
     "esbuild": "0.28.2",
     "playwright": "1.63.0",
+    "straight-skeleton": "2.0.1",
     "typescript": "5.9.3"
   }
 }

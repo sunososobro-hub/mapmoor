@@ -3,11 +3,11 @@ import {VectorAreaDescriptor} from '../../descriptors.ts';
 import {Qualifier, QualifierType} from '../../Qualifier.ts';
 import {VectorTile} from '../../../providers/pbf/VectorTile.ts';
 import type {OMBBResult} from '../../../types.ts';
-import Vec2 from '../../../math/Vec2.ts';
+import Vec2 from '../../../../math/Vec2.ts';
 import getPitchType from './helpers/getPitchType.ts';
 import getBuildingParams from './helpers/getBuildingParams.ts';
 import getTreeType from './helpers/getTreeType.ts';
-import Vec3 from '../../../math/Vec3.ts';
+import Vec3 from '../../../../math/Vec3.ts';
 import getSeaBarrier from './helpers/getSeaBarrier.ts';
 
 export default class VectorTileAreaQualifierFactory extends AbstractQualifierFactory<VectorAreaDescriptor, VectorTile.FeatureTags> {

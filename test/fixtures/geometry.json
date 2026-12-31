@@ -1,0 +1,35 @@
+{
+	"math": {
+		"Vec2": "34731689334683d8",
+		"Vec3": "3e56c5cd4044c4e0",
+		"AABB2D": "0a7656d0d94b019e",
+		"AABB3D": "2480087430cf26e2",
+		"MathUtils numbers": "384de97b6eff5b16",
+		"MathUtils map": "83f266415d02c86c",
+		"MathUtils triangles": "79190563d0e9d610",
+		"MathUtils lines": "994256091ec18dec",
+		"MathUtils polygons": "d1cfdee2a5bb646a",
+		"SeededRandom": "5036cb9ea4821725",
+		"OMBB": "24cdd1a93c91176b",
+		"builders/utils": "0b5b4f179f17d1be",
+		"getRoadUV": "98dd573e03c7e8f9",
+		"applyMercatorFactor": "163dc1398fc77a52",
+		"trees": "5a9866db26c8e61a",
+		"typedArrays": "3ce1f3e310ffda0c",
+		"Grid": "c7358cfa169c4dad",
+		"geometry": "7717ae087108853b",
+		"region": "b9af84827c033f6e",
+		"grids": "f5d7a074172f6fd4"
+	},
+	"tile": {
+		"counts": "191 areas, 172 buildings, 69 roads",
+		"footprints": "8f3b3444a1a5df21",
+		"boxes": "aea02adbcf787206",
+		"poles": "fd145188f04f07bb",
+		"rings": "f779ab9ab51044c4",
+		"points": "cae5492dcfddb66f",
+		"skeletons": "a814b5c3ac26ea4a",
+		"built": "172 skeletons",
+		"polygons": "6bba2d52e5f97888"
+	}
+}

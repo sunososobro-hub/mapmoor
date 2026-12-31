@@ -1,0 +1,5 @@
+{
+  "//": "The same settings as the moved code that uses it. esbuild reads the file nearest to each source",
+  "extends": "../vector/tsconfig.json",
+  "include": ["."]
+}

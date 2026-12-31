@@ -1,5 +1,5 @@
 import type {OMBBResult} from '../types.ts';
-import Vec3 from '../math/Vec3.ts';
+import Vec3 from '../../math/Vec3.ts';
 
 export type SeaBarrierKind = 'breakwater' | 'groyne' | 'seawall';
 type TreeType = 'genericBroadleaved' | 'genericNeedleleaved' | 'beech' | 'fir' | 'linden' | 'oak';

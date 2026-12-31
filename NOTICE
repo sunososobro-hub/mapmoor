@@ -34,8 +34,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-src/vector/ (map tile reading and OSM tag parsing, including vector/math/ and vector/colors.json) comes from
+src/vector/ (map tile reading and OSM tag parsing, including vector/colors.json) comes from
 tin-apocalypse at e055b13a and derives from streets.gl under the MIT license above.
+src/math/, src/tile3d/ and src/earthworks/ (geometry) come from tin-apocalypse at a126801a and derive from streets.gl
+under the MIT license above.
 
 dist/mapmoor.js bundles these packages:
 - pmtiles, Copyright (c) Protomaps LLC, BSD-3-Clause
@@ -43,6 +45,15 @@ dist/mapmoor.js bundles these packages:
 - ieee754, Copyright (c) Feross Aboukhadijeh, BSD-3-Clause (used by pbf)
 - fflate, Copyright (c) Arjun Barrett, MIT (used by pmtiles)
 - polybooljs, Copyright (c) Sean Connelly, MIT
+
+src/tile3d also uses these, which are bundled as soon as a public function needs them:
+- clipper-lib, Copyright (c) Angus Johnson 2010-2017, translated to JavaScript by Timo, Boost Software License 1.0
+  (https://www.boost.org/LICENSE_1_0.txt); it holds parts of JSBN, Copyright (c) 2003-2005 Tom Wu, BSD
+- earcut, Copyright (c) 2016 Mapbox, ISC
+- polylabel, Copyright (c) 2016 Mapbox, ISC
+- tinyqueue, Copyright (c) 2017 Vladimir Agafonkin, ISC (used by polylabel)
+straight-skeleton (MIT, Copyright (c) 2021-2023 StrandedKitty, made from CGAL, whose straight skeletons are GPL) is used
+by the tests only and is not part of dist/.
 
 tools/map and tools/dem come from tin-apocalypse at 70a35d5b. tools/map/profile.py holds changes to StreetsProfile.java of
 https://github.com/StrandedKitty/planetiler, a fork of planetiler, Copyright 2021 Michael Barry and Planetiler Contributors,
