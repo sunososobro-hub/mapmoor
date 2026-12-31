@@ -37,6 +37,8 @@ SOFTWARE.
 src/vector/ (map tile reading and OSM tag parsing, including vector/math/ and vector/colors.json) comes from
 tin-apocalypse at e055b13a and derives from streets.gl under the MIT license above.
 
+src/earthworks/ (roads cut into slopes, quays and shores) comes from tin-apocalypse at a126801a.
+
 dist/mapmoor.js bundles these packages:
 - pmtiles, Copyright (c) Protomaps LLC, BSD-3-Clause
 - pbf, Copyright (c) Mapbox, BSD-3-Clause
