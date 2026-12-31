@@ -3,6 +3,7 @@
 import DitchHandler, {DitchFlag, isDitchGround as isDitch} from './tile3d/handlers/DitchHandler.ts';
 import ShoreHandler from './tile3d/handlers/ShoreHandler.ts';
 import getCoast, {BarrierTypes} from './tile3d/shore/coastSource.ts';
+import Trench, {DefaultSizes, PipeDepth, TrenchFlag, TrenchMark} from './tile3d/shore/ditches.ts';
 import WaterFlow from './tile3d/shore/flow.ts';
 import buildFittings from './tile3d/shore/quayFittings.ts';
 import lay from './tile3d/shore/quays.ts';
@@ -24,7 +25,7 @@ const toPlain = feature => {
 	return {...feature, boundingBox: isEmpty ? null : {min: toCorner(min), max: toCorner(max)}};
 };
 
-export const getShoreMarks = () => ({seaLevel: SeaLevelFlag, stripe: StripeMark, waterCells: WaterCells, ditch: DitchFlag});
+export const getShoreMarks = () => ({seaLevel: SeaLevelFlag, stripe: StripeMark, waterCells: WaterCells, ditch: DitchFlag, trench: TrenchFlag, trenchWall: TrenchMark, pipe: PipeDepth});
 export const getBarrierTypes = () => [...BarrierTypes];
 export const layQuays = ({map, scale}) => lay(map, scale);
 export const createTileCoast = ({map, own, around, getNatural, scale}) => getCoast(map, own, around, getNatural, scale);
@@ -44,6 +45,13 @@ export function createDitches({lines, flow = null, scale, materialNumbers}) {
 	handler.setMercatorScale(scale);
 
 	return {getRequestedHeightPositions: () => null, getFeatures: () => handler.getFeatures().map(toPlain)};
+}
+
+export function digDitches({lines, flow = null, scale, materialNumbers, sizes = {}, others = []}) {
+	const trench = new Trench(lines, scale, flow, materialNumbers, {...DefaultSizes, ...sizes}, others);
+	const ground = [trench.getWater()].filter(Boolean).map(toPlain), concrete = trench.getConcrete();
+
+	return {ground, concrete: concrete && toPlain(concrete), opening: trench.getOpening(), cutGround: projected => trench.cutGround(projected)};
 }
 
 export const isDitchGround = ({ground, materialNumbers}) => isDitch(ground, materialNumbers);

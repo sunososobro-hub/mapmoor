@@ -53,16 +53,22 @@
 | `createWaterFlow({own, loadAround, getHeights, scale})` | `WaterFlow.create`：水往哪流、多陡 |
 | `createShoreGround({map, flow, scale, materialNumbers})` | `ShoreHandler`：溪、岸、河心的面 |
 | `createDitches({lines, flow, scale, materialNumbers})`、`isDitchGround({ground, materialNumbers})` | `DitchHandler`、`isDitchGround`：水泥水溝（#43 判成 `ditch` 的線） |
+| `digDitches({lines, flow, scale, materialNumbers, sizes})` | 沒有舊名（tin-apocalypse#1156）：同一批水溝的立體版，近看用。見下面「水溝的立體版」 |
 | `getQuayWalls`、`getQuayFittings` | 同名：岸壁和路緣、繫船柱和輪胎 |
 | `levelSea`、`extendSeaToWalls` | `levelSea`、`reachWalls`：海面拉平、水延伸到岸壁後面。直接改傳入的陣列 |
 | `getWaterMap`、`readWaterMap`、`readWallWater` | 同名：哪裡看得到水 |
 | `stackArmour(input, rules)` | 同名（`breakwaterArmour`）：防波堤外海側的消波塊，每顆的位置、方向、大小 |
 | `stampArmour(map, pieces, tileSize)` | 同名（`armourMap`）：消波塊蓋到的水格標成「牆下的水」，直接改水圖 |
-| `getShoreMarks()` | `SeaLevelFlag`、`StripeMark`、`WaterCells`、`DitchFlag` 四個數字，shader 要對得上 |
+| `getShoreMarks()` | `SeaLevelFlag`、`StripeMark`、`WaterCells`、`DitchFlag`、`TrenchFlag`、`TrenchMark`、`PipeDepth` 七個數字，shader 要對得上 |
 
 - **材質**：遊戲傳入 `water`、`shore`、`concrete` 的編號（給整張地面的表也可以）。用到的代號沒有編號會直接報錯並寫出是哪個。
 - **順序**：`getShoreOnTile` → `layQuays` → `createTileCoast` → 整地 → 在 `useEarthworks` 裡取 `createShoreGround` 的面 → `levelSea` → `stackArmour` → `getWaterMap` → `stampArmour` → `extendSeaToWalls`。
 - **水溝**：判成水溝的線不要給 `createShoreGround`，它的面也不要給 `levelSea`（水溝一路貼著地面）；`getWaterMap` 要給。
+- **水溝的立體版**（`digDitches`，`src/tile3d/shore/ditches.ts`）：地面網格最細 2.4 公尺，挖不出 1.2 公尺的溝，所以地形高度不動，改成讓地面開洞。
+  - `concrete`：內壁、溝底、溝緣、兩端的端牆，像圍牆一樣站在地上（高度從地面算，往下是負的）。整塊圖磚的溝先用 Clipper 併成一個外框再長出來，所以轉彎斜接、分岔相通、並排共用溝緣。離開圖磚的那一端不做端牆，其他端牆有涵管口。`others` 給天然的溪：溝在溪岸外（`bank`）收頭，剩下那截照平的畫。
+  - `ground`：溝底的水面，V 是 `trench`。`opening`：地形不能畫的範圍（三角形的 x、z），邊緣藏在溝緣底下。`cutGround(projected)`：把草地、空地這些先畫的面在溝口剪掉；橫過去的路後畫，不剪。
+  - 遠看沒有立體的，要跟 `createDitches` 一起用：遠處畫平的那條，地形開了洞的地方不畫它。
+  - 找過現成的：沒有能沿線生出溝、又管接頭和圖磚接縫的套件；外框的偏移和合併用已經在用的 Clipper（Boost 授權）。
 - 外框是一般物件；沒有頂點的面（溪整條在圖磚外）外框是 `null`。遊戲要當成「空的」，不能當成原點上的一個點，不然整塊圖磚的外框會被拉到原點。
 - **消波塊**（#52）：全台同一套規則，不寫地點，數字全由 `rules` 傳入；參數照 Tin 原樣，不是一個物件。堤形是 `getShoreOnTile` 的 `breakwaters`（有牆的面）和 `barriers`（轉成 `mounds`）。相鄰圖磚各算各的，接縫不重複也不漏。用哪個模型、多大、線狀堤沒標寬度時多寬、陸地高過堤頂就不放，都由遊戲決定（Tin 的 `armourOnTile.ts`）。
 - `stampArmour` 要在 `getWaterMap` 給了 `isBelowWall` 時才有用；只標水格，陸地和堤頂不變。

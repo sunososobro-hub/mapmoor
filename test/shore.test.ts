@@ -37,6 +37,7 @@ test('a material the game has no number for is an error that names it, not the p
 	expect(fails(() => api.extendSeaToWalls({ projected: water, coast, materialNumbers: noShore }))).toContain('shore');
 	expect(fails(() => api.getQuayWalls({ coast, scale: 1, materialNumbers: noConcrete }))).toContain('concrete');
 	expect(fails(() => api.createDitches({ lines: [], scale: 1, materialNumbers: noShore }))).toContain('shore');
+	expect(fails(() => api.digDitches({ lines: [], scale: 1, materialNumbers: noConcrete }))).toContain('concrete');
 	expect(fails(() => get(Numbers))).toBe('no error');
 });
 
@@ -48,4 +49,17 @@ test('the box of a piece is a plain object, and none at all where there is no co
 	expect(outside.boundingBox).toBe(null);
 	expect(Object.getPrototypeOf(shore.boundingBox) === Object.prototype).toBe(true);
 	expect(shore.boundingBox!.min.x > 80 && shore.boundingBox!.max.x < 220).toBe(true);
+});
+
+test('a ditch can be dug through the public door, and is told apart by its marks', () => {
+	const lines: any[] = [{ type: 'polyline', descriptor: { type: 'waterway', width: 1.2 }, nodes: [{ x: 100, y: 100 }, { x: 100, y: 130 }] }];
+	const { ground: [water], concrete, opening, cutGround } = api.digDitches({ lines, scale: 1, materialNumbers: Numbers, sizes: { depth: 1 } });
+	const marks = api.getShoreMarks();
+
+	expect(water.uvBuffer[1]).toBe(marks.trench);
+	expect(concrete!.uvBuffer[1]).toBe(marks.trenchWall - 1 / 4);
+	expect(Object.getPrototypeOf(concrete!.boundingBox) === Object.prototype).toBe(true);
+	expect(opening.length > 0 && opening.length % 6 === 0).toBe(true);
+	expect(cutGround([])).toEqual([]);
+	expect(api.digDitches({ lines: [], scale: 1, materialNumbers: Numbers }).concrete).toBe(null);
 });
