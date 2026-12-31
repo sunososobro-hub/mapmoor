@@ -1,27 +1,30 @@
-// The houses are still Tin's, the streets around them come from here; in the order Tin has them, so that the tiles can be compared
-import Houses from '~/lib/tile-processing/tile3d/taiwan/TaiwanTownHandler';
+// The houses and the streets around them, in the order Tin has them, so that the tiles can be compared
+import type Own from '~/lib/tile-processing/tile3d/taiwan/TaiwanTownHandler';
 import {getGroundChoices} from '~/lib/tile-processing/tile3d/groundMaterials';
-import {HouseWidth} from '~/lib/tile-processing/tile3d/taiwan/houseRecipes';
+import {HouseDepth, HouseRecipes, HouseWidth, ArcadeDepth} from '~/lib/tile-processing/tile3d/taiwan/houseRecipes';
+import {ShopSignCount} from '~/lib/tile-processing/tile3d/taiwan/shopSigns';
 import {ScooterColors} from '~/lib/tile-processing/tile3d/taiwan/scooterColors';
 import type {RequestedHeightParams} from '../../../src/tile3d/handlers/Handler.ts';
 import type Tile3DFeature from '../../../src/tile3d/features/Tile3DFeature.ts';
+import HouseHandler from '../../../src/tile3d/taiwan/HouseHandler.ts';
 import StreetHandler from '../../../src/tile3d/taiwan/StreetHandler.ts';
 import {materialNumbers} from './numbers.ts';
 
-type Args = ConstructorParameters<typeof Houses>;
+type Args = ConstructorParameters<typeof Own>;
 
 export default class TaiwanTownHandler {
-	private readonly houses: Houses;
+	private readonly houses: HouseHandler;
 	private readonly streets: StreetHandler;
 
 	public constructor(...args: Args) {
-		const [collection, x, y, , lots, shape, getKerbLines, shore] = args;
+		const [collection, x, y, makeUpHouses, lots, shape, getKerbLines, shore] = args;
+		const ground = {materialNumbers, choices: getGroundChoices()};
 
-		this.houses = Object.assign(new Houses(...args), {
-			createHouses: () => [], createRedLines: () => [], parkBeforeShops: () => {}, parkAtHarbour: () => {}
-		});
+		this.houses = new HouseHandler(<any>collection, x, y, {
+			ground, size: {width: HouseWidth, depth: HouseDepth, arcadeDepth: ArcadeDepth}, floors: HouseRecipes.map(({floors}) => floors.length), signs: ShopSignCount
+		}, lots, makeUpHouses);
 		this.streets = new StreetHandler(
-			<any>collection, x, y, {ground: {materialNumbers, choices: getGroundChoices()}, scooterColors: ScooterColors.length, houseWidth: HouseWidth}, lots, <any>shape, getKerbLines, shore
+			<any>collection, x, y, {ground, scooterColors: ScooterColors.length, houseWidth: HouseWidth}, lots, <any>shape, getKerbLines, shore
 		);
 	}
 
@@ -47,6 +50,7 @@ export default class TaiwanTownHandler {
 		};
 	}
 
+	/** With made-up houses the streets are not those of Tin, which has only drains then */
 	public getFeatures(): Tile3DFeature[] {
 		const [houses, streets] = [this.houses, this.streets].map(part => <Tile3DFeature[]>part.getFeatures());
 		const are = (list: Tile3DFeature[], ...types: string[]): Tile3DFeature[] => list.filter(({type}) => types.includes(type));

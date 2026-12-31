@@ -4,7 +4,7 @@
 //   node docs/d3/baseline.mjs ../tin-apocalypse --write   writes that file
 //   node docs/d3/baseline.mjs ../tin-apocalypse --time    how long the tiles take
 //   node docs/d3/baseline.mjs ../tin-apocalypse --all     one hash per tile of all that comes out, streets too: run it with and without --here
-// With --here what has moved is that of src/ in place of Tin's own (docs/d3/shim, test/buildings/tin); the rest stays Tin's
+// With --here what has moved is that of src/ in place of Tin's own (docs/d3/shim, docs/d1/shim, test/buildings/tin); the rest stays Tin's
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { getAddedCases, getFenceCases, getRoofCases, hashFence, hashGeometry, Types } from '../../test/roofCases.mjs';
+import { askAreas, Choices } from '../../test/areaCases.mjs';
 import { loadSkeletonPackage, recordSkeletons } from '../../test/skeletons.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..'), args = process.argv.slice(2);
@@ -24,7 +25,8 @@ const Tiles = { '中壢': [54821, 28082], '蘆洲': [54882, 28049], '台北市�
 /** Moved: the files of these names in Tin have to stay out of the bundle of --here. Those of `tin/` hand over the values of the game */
 const Moved = {
   builders: { from: 'src/tile3d/builders', names: ['Tile3DMultipolygon', 'Tile3DRing', 'FenceBuilder'] },
-  shim: { from: 'docs/d3/shim', names: ['Tile3DExtrudedGeometryBuilder'] },
+  shim: { from: 'docs/d3/shim', names: ['Tile3DExtrudedGeometryBuilder', 'VectorAreaHandler'] },
+  streets: { from: 'docs/d1/shim', names: ['TaiwanTownHandler'] },
   taiwan: { from: 'src/tile3d/taiwan', names: ['separate', 'rowHouses', 'roofPosts', 'constructionSite', 'sanheyuan'] },
   tin: { from: 'test/buildings/tin', names: ['buildingStyle', 'temple', 'arcade', 'shopFront', 'mappedHouses', 'streetRows'] }
 };
@@ -39,13 +41,16 @@ const { metafile } = await build({
     export {default as Multipolygon} from '${T}/builders/Tile3DMultipolygon';
     export {default as Ring, Tile3DRingType as RingType} from '${T}/builders/Tile3DRing';
     export {default as Vec2} from '~/lib/math/Vec2';
+    export {default as AreaHandler} from '${T}/handlers/VectorAreaHandler';
+    export {setGroundChoices} from '${T}/groundMaterials';
     export {default as FenceBuilder} from '${T}/builders/FenceBuilder';
     export {setMapmoor} from '~/lib/mapmoor';
-    ${isHere ? `export {setSkeletonBuilder} from ${JSON.stringify(path.join(root, 'src/tile3d/builders/skeleton.ts'))};` : ''}`, resolveDir: tin, loader: 'ts' },
+    ${isHere ? `export {setSkeletonBuilder} from ${JSON.stringify(path.join(root, 'src/tile3d/builders/skeleton.ts'))};
+    export {default as Own} from ${JSON.stringify(path.join(root, 'src/tile3d/builders/Tile3DExtrudedGeometryBuilder.ts'))};` : ''}`, resolveDir: tin, loader: 'ts' },
   bundle: true, format: 'cjs', platform: 'node', outfile: out, external: ['straight-skeleton'], alias: { '~': path.join(tin, 'src') },
   tsconfigRaw: { compilerOptions: { useDefineForClassFields: false } }, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'error',
   // the game calls this one as a namespace, which only its own bundler lets through
-  plugins: [...isHere ? [{ name: 'here', setup: ({ onResolve }) => onResolve({ filter: /\/tile3d\/(builders|taiwan)\/\w+$/ }, ({ path: file }) => {
+  plugins: [...isHere ? [{ name: 'here', setup: ({ onResolve }) => onResolve({ filter: /\/tile3d\/(builders|handlers|taiwan)\/\w+$/ }, ({ path: file }) => {
     const place = places.get(path.basename(file));
     return place && { path: place };
   }) }] : [], { name: 'simplify', setup: ({ onLoad }) => onLoad({ filter: /VectorAreaHandler\.ts$/ }, ({ path: file }) => ({ loader: 'ts', contents: readFileSync(file, 'utf8').replace('* as Simplify', 'Simplify') })) }]
@@ -66,12 +71,12 @@ if (isHere) game.setSkeletonBuilder(buildSkeleton);
 const seeded = () => { let s = 1; Math.random = () => (s = s * 16807 % 2147483647) / 2147483647; };
 const hash = s => createHash('sha256').update(s).digest('hex').slice(0, 12);
 
-// What the builder is asked for, while it is still the game's own: after the move only what comes out can be seen
+// What the builder is asked for: the game's own, or the one of src/ that the area handler makes there
 const asked = [];
 let current = null;
 for (const name of ['addRoof', 'addWalls', 'addPanel', 'addTempleFront', 'addSchoolCorridors', 'getGeometry']) {
-  const own = game.Builder.prototype[name];
-  game.Builder.prototype[name] = function (params) {
+  const watched = (game.Own ?? game.Builder).prototype, own = watched[name];
+  watched[name] = function (params) {
     if (current?.builder !== this) current = { builder: this, roofs: [], calls: {} };
     current.calls[name] = (current.calls[name] ?? 0) + 1;
     if (name === 'addRoof') current.roofs.push(Types[params.type]);
@@ -149,7 +154,7 @@ if (args.includes('--all')) {
   process.exit(0);
 }
 
-const found = { tin: execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { cwd: tin, encoding: 'utf8' }).trim(), node: process.version, tiles: {}, roofs: {}, added: {} };
+const found = { tin: execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { cwd: tin, encoding: 'utf8' }).trim(), node: process.version, tiles: {}, roofs: {}, added: {}, areas: {} };
 for (const [name, at] of Object.entries(Tiles)) {
   const slope = await readTile(at, Lands.slope), { rows, ...flat } = await readTile(at, Lands.flat);
   found.tiles[at.join('_')] = { name, slope, flat: { ...flat, rows: hash(rows.join('\n')) } };
@@ -173,6 +178,8 @@ for (const { name, rings, method, params } of getAddedCases()) {
   found.added[name] = hashGeometry(builder.getGeometry());
 }
 for (const { name, vertices, params } of getFenceCases()) found.added[name] = hashFence(game.FenceBuilder.build({ vertices: vertices.map(([x, y]) => new game.Vec2(x, y)), ...params }));
+game.setGroundChoices(Choices);
+found.areas = askAreas(area => new game.AreaHandler(area, 30, kind => kind === 'school'));
 console.error = realError;
 
 for (const [at, { name, slope: { rows, ...slope } }] of Object.entries(found.tiles)) own.log(at, name, JSON.stringify(slope));
@@ -193,6 +200,7 @@ if (args.includes('--write')) {
   compare(kept.tiles, found.tiles, 'tiles');
   compare(kept.roofs, found.roofs, 'roofs');
   compare(kept.added, found.added, 'added');
+  compare(kept.areas, found.areas, 'areas');
   own.log(bad.length ? `跟基準（${kept.tin}）不同 ${bad.length} 處：\n${bad.slice(0, 30).join('\n')}` : `跟基準（${kept.tin}）全部相同`);
   process.exit(bad.length ? 1 : 0);
 }
