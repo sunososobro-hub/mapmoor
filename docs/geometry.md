@@ -4,7 +4,7 @@
 
 | 位置 | 內容 |
 |---|---|
-| `src/math/` | 向量、包圍盒、`MathUtils`、`SeededRandom`、`OMBB`。只留地圖程式用到的函式，全庫只有這一份（`docs/math.md`） |
+| `src/math/` | 向量、包圍盒、`MathUtils`、`SeededRandom`、`OMBB`。只留地圖程式用到的函式（`docs/math.md`） |
 | `src/tile3d/features/` | 圖磚裡各種東西的型別、地面的疊放順序 `ZIndexMap` |
 | `src/tile3d/builders/` | `Tile3DRing`、`Tile3DMultipolygon`、`utils`、`skeleton` |
 | `src/tile3d/taiwan/` | `Grid`、`geometry`、`polygons`（clipper-lib）、`region` |

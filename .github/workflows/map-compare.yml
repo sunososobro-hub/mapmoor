@@ -87,7 +87,7 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: new
       - name: Every tile, old and new
-        run: node --max-old-space-size=8000 new/tools/map/compare.mjs old-1/map.pmtiles new-1/map.pmtiles --again old-2/map.pmtiles --title "${{ matrix.title }}" --out "$GITHUB_STEP_SUMMARY"
+        run: node --max-old-space-size=8000 new/tools/map/compare.mjs old-1/map.pmtiles new-1/map.pmtiles --again old-2/map.pmtiles --title "${{ matrix.title }}" --layer bridge --out "$GITHUB_STEP_SUMMARY"
       - name: The check before an upload says the same
         if: '!cancelled()'
         env: {CONFIG: '${{ matrix.config }}'}

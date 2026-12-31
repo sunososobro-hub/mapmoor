@@ -1,6 +1,6 @@
 {
-  "version": "0.2.1",
-  "build": "e53b8a2e5ed0cf8e",
+  "version": "0.3.1",
+  "build": "47437e535a1ef429",
   "exports": [
     "ChoiceNames",
     "MaterialNames",
@@ -13,11 +13,18 @@
     "createCoast",
     "createEarthworks",
     "createEarthworksMap",
+    "createExtraLand",
+    "createHeightLoader",
+    "createHeightProvider",
+    "createHeightSource",
     "createKeptSource",
     "createMapboxReader",
     "createOverpassReader",
+    "createTerrariumSource",
     "createVectorTileReader",
     "createVectorTileSource",
+    "decodeHeightTile",
+    "decodeTerrarium",
     "decodeVectorTile",
     "decodeVectorTileLayers",
     "getAreaQualifiers",
@@ -38,14 +45,14 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 134369,
-      "gzip": 45548,
-      "sha256": "702e4393f69a86a8d1a38de4bec5b577a54c2ab7da38b0a0f39259a89d97aec9"
+      "bytes": 143553,
+      "gzip": 48916,
+      "sha256": "599a45270fcc24c9794d24eb14ad4e632c264d7b737861cb18247eca07244ba5"
     },
     "loader.js": {
       "bytes": 8946,
       "gzip": 3108,
-      "sha256": "fd13cdae8e500399a0172d5140306abb09860aad72396ed885876349c57de10b"
+      "sha256": "9c57357ed3b3e9e7d1db51eb597d64e0f52e146aec9c3057de3b46c9f5260405"
     },
     "vector.d.ts": {
       "bytes": 7644,
@@ -57,10 +64,15 @@
       "gzip": 2522,
       "sha256": "010c5e3bc865de00038492e6f7819695f1b5c4f04115c4d681314bdc43903da9"
     },
+    "terrain.d.ts": {
+      "bytes": 5830,
+      "gzip": 2045,
+      "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
+    },
     "mapmoor.d.ts": {
-      "bytes": 452,
-      "gzip": 241,
-      "sha256": "6df7424a3bfaf08f6609b86ba0a6d33e5c20bb69a5439e4a71455c96dbf3214a"
+      "bytes": 482,
+      "gzip": 247,
+      "sha256": "56cba88abeabedad8021b750f6f87841d6fde5c36bd8f54b4004b1f3eddf8871"
     },
     "loader.d.ts": {
       "bytes": 3503,

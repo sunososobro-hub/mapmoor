@@ -1,6 +1,6 @@
 {
   "name": "mapmoor",
-  "version": "0.2.1",
+  "version": "0.3.1",
   "description": "Shared code that turns OpenStreetMap data into game maps",
   "license": "MIT",
   "type": "module",
@@ -13,9 +13,9 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit && tsc -p src/vector/tsconfig.json && tsc -p src/earthworks/tsconfig.json && tsc -p src/tile3d/tsconfig.json && tsc -p tsconfig.pure.json",
+    "typecheck": "tsc --noEmit && tsc -p src/vector/tsconfig.json && tsc -p src/earthworks/tsconfig.json && tsc -p src/terrain/tsconfig.json && tsc -p src/tile3d/tsconfig.json && tsc -p tsconfig.pure.json",
     "test": "npm run typecheck && node scripts/build.mjs --check && node scripts/check-release.mjs && node --test test/*.test.ts",
-    "test:browser": "node test/browser.mjs",
+    "test:browser": "node test/browser.mjs && node test/terrain.browser.mjs",
     "test:online": "node test/online.mjs"
   },
   "dependencies": {
