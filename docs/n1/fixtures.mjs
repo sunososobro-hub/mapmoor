@@ -20,7 +20,7 @@ for (const [x, y] of Tiles) {
 		const features = layer.features.flatMap(({tags, ...feature}) => {
 			const all = tags.flatMap((tag, i) => i % 2 ? [] : [[layer.keys[tag], layer.values[tags[i + 1]]]]);
 			const type = all.find(([key]) => key === 'type')?.[1].string_value;
-			if (!Mapmoor.neighbourTileTypes.includes(type)) return [];
+			if (!Mapmoor.getNeighbourTileTypes().includes(type)) return [];
 			return [{...feature, tags: all.filter(([key]) => ['type', 'osmId', 'osmType', 'pathType', 'waterwayType', 'width', 'surface'].includes(key)).flatMap(([key, value]) => {
 				const text = JSON.stringify(value);
 				if (!keys.includes(key)) keys.push(key);

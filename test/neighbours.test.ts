@@ -222,7 +222,7 @@ const read = async (x: number, y: number, types?: string[]) => {
 async function judgeReal(x: number, y: number): Promise<VectorPolyline[]> {
 	const map = (await read(x, y))!, around: NeighbourTile[] = [];
 	for (const [dx, dy] of api.getTilesToAsk(api.getSurroundings(map), y)) {
-		const next = await read(x + dx, y + dy, api.neighbourTileTypes);
+		const next = await read(x + dx, y + dy, api.getNeighbourTileTypes());
 		if (next) around.push({ dx, dy, surroundings: api.getSurroundings(next) });
 	}
 	return api.typeLines(map, y, around);
@@ -248,6 +248,6 @@ test('a tile asked for as a neighbour has all that counts of the whole tile', as
 		const [x, y] = name.split('_').map(Number), data = readFileSync(new URL(`fixtures/${name}.pbf`, import.meta.url));
 		const reader = api.createVectorTileReader(async () => new Uint8Array(data).buffer);
 		const strip = ({ shapes }: any) => JSON.stringify({ lines: shapes.lines.map(({ index, ...line }: any) => line), areas: shapes.areas });
-		assert.equal(strip(api.getSurroundings(await reader.getFeaturesOfTypes(x, y, 16, api.neighbourTileTypes))), strip(api.getSurroundings(await reader.getCollection({ x, y, zoom: 16 }))), name);
+		assert.equal(strip(api.getSurroundings(await reader.getFeaturesOfTypes(x, y, 16, api.getNeighbourTileTypes()))), strip(api.getSurroundings(await reader.getCollection({ x, y, zoom: 16 }))), name);
 	}
 });

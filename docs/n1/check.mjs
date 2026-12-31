@@ -22,7 +22,7 @@ const keep = (store, key, make) => { if (!store.has(key)) store.set(key, make())
 const getMap = (x, y) => keep(full, `${x}/${y}`, () => reader.getCollection({x, y, zoom: 16}).then(move));
 const getAround = (x, y) => keep(light, `${x}/${y}`, async () => {
 	await fetchTile(x, y);
-	const start = performance.now(), map = move(await reader.getFeaturesOfTypes(x, y, 16, [...Mapmoor.neighbourTileTypes])), out = Mapmoor.getSurroundings(map);
+	const start = performance.now(), map = move(await reader.getFeaturesOfTypes(x, y, 16, Mapmoor.getNeighbourTileTypes())), out = Mapmoor.getSurroundings(map);
 	spent.around.push(performance.now() - start);
 	return out;
 });

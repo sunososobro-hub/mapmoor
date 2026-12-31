@@ -100,9 +100,12 @@ export const pathRule: NeighbourRule = {
 export const neighbourRules: readonly NeighbourRule[] = Object.freeze([waterwayRule, pathRule]);
 
 /** The `type` tags to read of a tile that is only a neighbour, for `getFeaturesOfTypes`: everything a `NeighbourKind` is made of */
-export const neighbourTileTypes: readonly string[] = Object.freeze([
-	'building', 'path', 'waterway', 'water', 'forest', 'scrub', 'farmland', 'garden', 'fairway', 'pitch', 'playground', 'dogPark', 'parking', 'bridge', 'apron', 'pier'
-]);
+export function getNeighbourTileTypes(): string[] {
+	return [
+		'building', 'path', 'waterway', 'water', 'forest', 'scrub', 'farmland', 'garden', 'fairway', 'pitch', 'playground', 'dogPark', 'parking', 'bridge',
+		'apron', 'pier'
+	];
+}
 
 /** `map`: a tile of zoom 16 as a `VectorReader` gives it, with its nodes moved to Mercator meters, x to the north, y to the east */
 export function getSurroundings(map: Pick<VectorFeatureCollection, 'polylines' | 'areas'>): Surroundings {

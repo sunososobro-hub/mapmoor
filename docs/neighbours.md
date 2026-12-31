@@ -7,7 +7,7 @@
 // map：一塊圖磚（zoom 16），節點已換成 x 北、y 東的公尺（同 docs/geometry.md）
 const own = getSurroundings(map);
 const around = await Promise.all(getTilesToAsk(own, tileY).map(async ([dx, dy]) => ({
-  dx, dy, surroundings: getSurroundings(await read(x + dx, y + dy, neighbourTileTypes))   // getFeaturesOfTypes
+  dx, dy, surroundings: getSurroundings(await read(x + dx, y + dy, getNeighbourTileTypes()))   // getFeaturesOfTypes
 })));
 const polylines = typeLines(map, tileY, around, {own});
 ```

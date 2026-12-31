@@ -1,6 +1,6 @@
 {
   "version": "0.4.0",
-  "build": "f89542c722e76931",
+  "build": "d6fc4a4ed3c2f09e",
   "exports": [
     "ChoiceNames",
     "MaterialNames",
@@ -32,6 +32,7 @@
     "getCornerWeights",
     "getFirstCell",
     "getGroundGrid",
+    "getNeighbourTileTypes",
     "getPathParams",
     "getPathParamsFromTags",
     "getReach",
@@ -42,7 +43,6 @@
     "loadLandHeights",
     "mapmoorInfo",
     "neighbourRules",
-    "neighbourTileTypes",
     "parseGroundChoices",
     "pathRule",
     "readVectorTileLayers",
@@ -53,9 +53,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 154257,
-      "gzip": 53201,
-      "sha256": "242af5423f76b5c02a7ae4252a84e87a2d187af7c5bfdbc31b0d81f3a1e918f6"
+      "bytes": 154262,
+      "gzip": 53204,
+      "sha256": "9debe997982dc270fe85ff10f41de02862013d5c5b9fa00dcf4c7012f40875dc"
     },
     "loader.js": {
       "bytes": 8946,
@@ -93,9 +93,9 @@
       "sha256": "53a684b00f3e8f777ba85b5c2f60adec2e6b40f6df0c43722eb3e0747cf44aae"
     },
     "neighbours.d.ts": {
-      "bytes": 4550,
-      "gzip": 1797,
-      "sha256": "8c2eb7f32b356ee1d27ff677ab591e1592bbc8b0c412ae01b9a78d19e24ac244"
+      "bytes": 4549,
+      "gzip": 1801,
+      "sha256": "296dbade39a2b058b8edf6a6bfa6bcaa0eed2d6b5bc3042e56df7b9d12908960"
     }
   }
 }

@@ -72,7 +72,7 @@ export declare const pathRule: NeighbourRule;
 /** All the rules there are. More can come: a game that wants certain ones names them */
 export declare const neighbourRules: readonly NeighbourRule[];
 /** The `type` tags to read of a tile that is only a neighbour, for `getFeaturesOfTypes`: everything a `NeighbourKind` is made of */
-export declare const neighbourTileTypes: readonly string[];
+export declare function getNeighbourTileTypes(): string[];
 /** `map`: a tile of zoom 16 as a `VectorReader` gives it, with its nodes moved to Mercator meters, x to the north, y to the east */
 export declare function getSurroundings(map: Pick<VectorFeatureCollection, 'polylines' | 'areas'>): Surroundings;
 /** How far a rule looks, in meters */
