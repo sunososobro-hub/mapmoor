@@ -20,7 +20,7 @@ flowchart LR
 <details>
 <summary><b>目前狀態</b></summary>
 
-有套件骨架、載入方式。Tin 只接了材質分類，其他都還沒接。已經有的：
+有套件骨架、載入方式。Tin 接了材質分類、圖磚讀取、整地和高度，其他還沒接。已經有的：
 
 - 路面／地面材質分類（下一節）
 - 圖磚讀取與 OSM 解析：[`docs/vector.md`](docs/vector.md)

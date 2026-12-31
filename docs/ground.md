@@ -2,7 +2,7 @@
 
 ## 整地
 
-`src/earthworks/` 是從 Tin `a126801a` 的 `src/lib/earthworks`（和 `tile3d/builders/earthworksCutter.ts`）原樣搬來的，只改了引入路徑。Tin 還沒接上。
+`src/earthworks/` 是從 Tin `a126801a` 的 `src/lib/earthworks`（和 `tile3d/builders/earthworksCutter.ts`）原樣搬來的，只改了引入路徑。Tin 的整地和高度都已經用這裡的程式，那邊只剩相容層（`docs/mapmoor-release.md` 的「整地和高度」）。
 
 公開的函式（型別在 `src/earthworks.d.ts`）：
 
@@ -40,22 +40,23 @@
 - `addTo` 接 `createHeightSource` 的 `addOwn`；`getMapFile` 接 `createVectorTileSource` 的 `smallMapFile`；`loadFine` 後用 `getLand`、`getFloor` 問細的高度。
 - 要不要顯示、廟前的地要不要整平，由遊戲決定。
 
-## 接 Tin 時要注意
+## 遊戲接上時要注意
 
-- **Tin 要傳 `cacheName: 'tiecuo-map'`**，不然玩家已下載的高度檔會重抓。
-- 替換檔的寫法照 `docs/d2/shim/`。但 `grid.ts`、`coast.ts`、`Earthworks.ts` 的常數在 Tin 是檔案一載入就讀，那時 mapmoor 還沒載完：Tin 要留常數本體，另加一個測試跟 `getGroundGrid()` 比對。
-- `TerrainSystem` 建構時就做出高度的物件，同樣早於載入完成：改成載完才做，或晚一步取用。
-- `MapmoorNeeds` 要加用到的函式；主執行緒和 Worker 都會用到整地。
-- 先換版（`release.mjs`）再接。
+- `cacheName` 是玩家瀏覽器裡的快取名，換名字會讓玩家重抓。Tin 傳 `tiecuo-map`。
+- 程式一載入就要用的常數（格子大小、碼頭高度），那時 mapmoor 還沒載完：遊戲自己留一份，用測試跟 `getGroundGrid()` 比對。外加一塊地的座標換算也一樣。
+- 遊戲從第一格就會問高度：載完前先照「還沒有高度」回答，載完再換成 `createHeightProvider` 的物件。
+- `MapmoorNeeds` 要列出用到的函式；主執行緒和 Worker 都會用到整地。先換版（`release.mjs`）再接。
 
 ## 比對
 
-`NODE_USE_ENV_PROXY=1 node docs/d2/compare.mjs ../tin-apocalypse`：用 Tin 的程式蓋整塊圖磚，一次用它自己的整地和高度，一次換成 `dist/mapmoor.js`（替換檔在 `docs/d2/shim/`），比對全部輸出、地面高度（每塊 101×101 點）、遠近兩級高度檔，必須逐位元相同。
+`NODE_USE_ENV_PROXY=1 node docs/d2/compare.mjs ../tin-before ../tin-apocalypse`：用搬走前、後的兩份 Tin 各蓋整塊圖磚，比對全部輸出、地面高度（每塊 101×101 點）、遠近兩級高度檔，必須逐位元相同。
 
-2026-12-31，Tin `a126801a`、build `efab14e77a716cfc`，9 塊全部相同：台北101、綠島南寮漁港、中壢、高雄港、基隆港、阿里山、淡水河口、富士河口湖、自製島碼頭。
-故意把碼頭調高 1 公釐，5 塊有岸壁的都會報不同。
+2026-12-31，9 塊（台北101、綠島南寮漁港、中壢、高雄港、基隆港、阿里山、淡水河口、富士河口湖、自製島碼頭）全部相同：
+- 只換程式：Tin `a126801a`、build `efab14e77a716cfc`。
+- 接上之後：Tin `347a677b` → 接線的 `67be92ca`，build `20674311b24e106b`。
+- 故意把碼頭調高 1 公釐，5 塊有岸壁的都會報不同。
 
-- 圖磚全部是真的。高度檔也是真的，但**自己的高度檔沒有資料的地方（綠島、富士山、海面）要靠 Terrain Tiles**，做這次比對的環境連不到，兩邊改用同一張假圖。真圖由 CI 的 `online` 每次驗：`test/online.mjs` 用真的 Chromium 抓富士山、綠島和海面的真圖，跟 Tin 搬走前的程式（`a126801a`）逐像素比，再看高度合不合理。
+- 圖磚全部是真的。高度檔也是真的，但**自己的高度檔沒有資料的地方（綠島、富士山、海面）要靠 Terrain Tiles**，做這次比對的環境連不到，兩邊改用同一張假圖。真圖由 CI 的 `online` 每次驗：`test/online.mjs` 用真的 Chromium 抓富士山、綠島和海面的真圖，跟 Tin 搬走前的程式（`a126801a`）逐像素比，再看高度合不合理。2026-12-31：富士山頂 3753 m、富士機位 872 m、綠島火燒山 177 m、南寮漁港 9 m、海面 0 m，全部相同。
 - 讀 PNG 的那一步另外在真的 Chromium 測（`test/terrain.browser.mjs`），每個像素都要對。
 - 屋頂骨架只能在瀏覽器跑，兩邊都略過。
 - 建一塊的時間（9 塊各 5 次合計，不含下載，雲端容器、非手機）：舊 40.9 秒、新 40.4 秒，在誤差內。
