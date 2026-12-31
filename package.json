@@ -13,12 +13,18 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.pure.json",
+    "typecheck": "tsc --noEmit && tsc -p src/vector/tsconfig.json && tsc -p tsconfig.pure.json",
     "test": "npm run typecheck && node scripts/build.mjs --check && node scripts/check-release.mjs && node --test test/*.test.ts",
     "test:browser": "node test/browser.mjs",
     "test:online": "node test/online.mjs"
   },
+  "dependencies": {
+    "pbf": "^3.3.0",
+    "pmtiles": "^4.5.0",
+    "polybooljs": "^1.2.2"
+  },
   "devDependencies": {
+    "@types/geojson": "^7946.0.16",
     "@types/node": "22.19.1",
     "esbuild": "0.28.2",
     "playwright": "1.63.0",

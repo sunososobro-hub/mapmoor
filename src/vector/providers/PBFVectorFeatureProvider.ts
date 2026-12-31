@@ -1,0 +1,168 @@
+import VectorFeatureCollection from '../features/VectorFeatureCollection.ts';
+import Pbf from 'pbf';
+import type {FeatureProvider} from '../types.ts';
+import PBFTile from './pbf/PBFTile.ts';
+import PBFTileDecoder, {TagTypes, TagTypesMap} from './pbf/PBFTileDecoder.ts';
+import {VectorTile} from './pbf/VectorTile.ts';
+import VectorTileHandler from '../handlers/VectorTileHandler.ts';
+import VectorTilePolygonHandler from '../handlers/VectorTilePolygonHandler.ts';
+import VectorTileLineStringHandler from '../handlers/VectorTileLineStringHandler.ts';
+import VectorTilePointHandler from '../handlers/VectorTilePointHandler.ts';
+import {VectorFeature} from '../features/VectorFeature.ts';
+import {getCollectionFromVectorFeatures} from '../utils.ts';
+import type {FetchVectorTile} from './fetchVectorTile.ts';
+
+import {Tile as proto} from './pbf/vector_tile.cjs';
+
+export const PBFTagTypesMap: TagTypesMap = {
+	"@ombb00": TagTypes.Double,
+	"@ombb01": TagTypes.Double,
+	"@ombb10": TagTypes.Double,
+	"@ombb11": TagTypes.Double,
+	"@ombb20": TagTypes.Double,
+	"@ombb21": TagTypes.Double,
+	"@ombb30": TagTypes.Double,
+	"@ombb31": TagTypes.Double,
+	"@poiX": TagTypes.Double,
+	"@poiY": TagTypes.Double,
+	"@poiR": TagTypes.Double,
+	type: TagTypes.String,
+	osmId: TagTypes.SInt,
+	osmType: TagTypes.SInt,
+	name: TagTypes.String,
+	width: TagTypes.Double,
+	height: TagTypes.Double,
+	minHeight: TagTypes.Double,
+	roofHeight: TagTypes.Double,
+	buildingType: TagTypes.String,
+	wallType: TagTypes.String,
+	pathType: TagTypes.String,
+	cyclewaySide: TagTypes.SInt,
+	sidewalkSide: TagTypes.SInt,
+	surface: TagTypes.String,
+	harbourType: TagTypes.String,
+	lanes: TagTypes.SInt,
+	lanesForward: TagTypes.SInt,
+	lanesBackward: TagTypes.SInt,
+	oneway: TagTypes.Bool,
+	levels: TagTypes.SInt,
+	minLevel: TagTypes.SInt,
+	roofLevels: TagTypes.SInt,
+	roofShape: TagTypes.String,
+	windows: TagTypes.Bool,
+	defaultRoof: TagTypes.Bool,
+	color: TagTypes.SInt,
+	material: TagTypes.String,
+	roofMaterial: TagTypes.String,
+	roofColor: TagTypes.SInt,
+	roofType: TagTypes.String,
+	roofAngle: TagTypes.Double,
+	roofOrientation: TagTypes.String,
+	roofDirection: TagTypes.Double,
+	laneMarkings: TagTypes.String,
+	gauge: TagTypes.String,
+	fenceType: TagTypes.String,
+	leafType: TagTypes.String,
+	genus: TagTypes.String,
+	direction: TagTypes.Double,
+	waterwayType: TagTypes.String,
+	sport: TagTypes.String,
+	hoops: TagTypes.SInt,
+	railwayType: TagTypes.String,
+	crop: TagTypes.String,
+	country: TagTypes.String,
+	wikidata: TagTypes.String,
+	isPart: TagTypes.Bool,
+	lampSupport: TagTypes.String
+} as const;
+
+export default class PBFVectorFeatureProvider implements FeatureProvider<VectorFeatureCollection> {
+	/** @param fetchTileData the bytes of a tile, null when there is none */
+	public constructor(private readonly fetchTileData: FetchVectorTile) {
+	}
+
+	public async getCollection(
+		{
+			x,
+			y,
+			zoom
+		}: {
+			x: number;
+			y: number;
+			zoom: number;
+		}
+	): Promise<VectorFeatureCollection> {
+		const vectorTile = await this.fetchTile(x, y, zoom);
+
+		const handlers = PBFVectorFeatureProvider.getVectorTileHandlers(vectorTile);
+		const features = PBFVectorFeatureProvider.getFeaturesFromHandlers(handlers);
+
+		return getCollectionFromVectorFeatures(features);
+	}
+
+	/** Only the features whose `type` is one of these: much less work than the whole tile */
+	public async getFeaturesOfTypes(x: number, y: number, zoom: number, types: string[]): Promise<VectorFeatureCollection> {
+		const vectorTile = await this.fetchTile(x, y, zoom, types);
+		const handlers = PBFVectorFeatureProvider.getVectorTileHandlers(vectorTile);
+
+		return getCollectionFromVectorFeatures(PBFVectorFeatureProvider.getFeaturesFromHandlers(handlers));
+	}
+
+	private async fetchTile(x: number, y: number, zoom: number, types?: string[]): Promise<VectorTile.Tile> {
+		const size = 40075016.68 / (1 << zoom);
+		const data = await this.fetchTileData(x, y, zoom);
+
+		if (!data) {
+			throw new Error(`Failed to fetch tile: ${zoom}/${x}/${y}`);
+		}
+
+		const pbf = new Pbf(data);
+		const obj = proto.read(pbf) as PBFTile;
+
+		if (types) {
+			for (const layer of obj.layers) {
+				const key = layer.keys.indexOf('type');
+
+				layer.features = layer.features.filter(({tags}) =>
+					tags.some((tag, i) => i % 2 === 0 && tag === key && types.includes(layer.values[tags[i + 1]].string_value)));
+			}
+		}
+
+		return PBFTileDecoder.decode(obj, PBFTagTypesMap, size);
+	}
+
+	private static getVectorTileHandlers(vectorTile: VectorTile.Tile): VectorTileHandler[] {
+		const handlers: VectorTileHandler[] = [];
+
+		for (const layer of vectorTile.layers.values()) {
+			for (const feature of layer.features) {
+				switch (feature.type) {
+					case VectorTile.FeatureType.Polygon: {
+						handlers.push(new VectorTilePolygonHandler(feature));
+						break;
+					}
+					case VectorTile.FeatureType.LineString: {
+						handlers.push(new VectorTileLineStringHandler(feature));
+						break;
+					}
+					case VectorTile.FeatureType.Point: {
+						handlers.push(new VectorTilePointHandler(feature));
+						break;
+					}
+				}
+			}
+		}
+
+		return handlers;
+	}
+
+	private static getFeaturesFromHandlers(handlers: VectorTileHandler[]): VectorFeature[] {
+		const features: VectorFeature[] = [];
+
+		for (const handler of handlers) {
+			features.push(...handler.getFeatures());
+		}
+
+		return features;
+	}
+}

@@ -1,7 +1,7 @@
 # 規則（給所有代理）
 
 - 這裡只放地圖資料轉成幾何和分類的程式；玩法和參數數值留在遊戲，貼圖和模型在 meshmoor，shader 在 partmoor。
-- 目前只有骨架，地圖程式還在 Tin。沒有搬遷單就不要把程式搬進來；不可兩邊各改一份。
+- 搬到哪裡看 README「目前狀態」，其他地圖程式還在 Tin。沒有搬遷單就不要把程式搬進來；不可兩邊各改一份。
 - **已經公開的名字、參數、預設值、回傳形狀不能改名、刪掉或換意思，只能新增。**
 - 改 `src/` 後 `npm run build`，`dist/` 一起提交，`npm test` 和 `npm run test:browser` 都要過。
 - 正式版只用 `node scripts/release.mjs` 換，走 PR；不要手改 `versions.json`，不要碰 `channels` 分支。見 `docs/release.md`。

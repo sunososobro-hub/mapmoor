@@ -4,7 +4,7 @@
 
 ## 目前狀態
 
-**有套件骨架、載入方式，和路面／地面材質分類。其他地圖程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)），還沒有遊戲接上。**
+**有套件骨架、載入方式、路面／地面材質分類，和圖磚讀取與 OSM 解析（[`docs/vector.md`](docs/vector.md)，Tin 還沒接）。其他地圖程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)），還沒有遊戲接上。**
 
 ## 材質分類
 
