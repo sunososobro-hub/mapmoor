@@ -10,9 +10,10 @@ const OWNER_ID = '243713070', REF = 'refs/heads/main';
 const AUD = 'tiecuo-map', ISS = 'https://token.actions.githubusercontent.com';
 const TILES = /^t\/[0-9a-f]{40}\.pmtiles$/, LIVE = 'v/map.json', TEST = 'v/map-test.json', STORE = 'store', SKEW_S = 60, MAX_LIVE_BYTES = 4096;
 const SHA256 = /^[0-9a-f]{64}$/;
-/** Mapmoor may never write v/map.json (until step 4 of docs/e1-plan.md), and only these two workflows may write at all */
+const MAPMOOR_MAP = `${MAPMOOR}/.github/workflows/map.yml@${REF}`, APPROVED = 'map-live';
+/** Only these two workflows of mapmoor may write at all; v/map.json only a job of the first, started by hand, that the owner approved in the environment APPROVED */
 const MAPMOOR_WORKFLOWS = {
-	[`${MAPMOOR}/.github/workflows/map.yml@${REF}`]: [STORE, TEST],
+	[MAPMOOR_MAP]: [STORE, TEST],
 	[`${MAPMOOR}/.github/workflows/dem.yml@${REF}`]: [STORE]
 };
 const TILES_METADATA = {contentType: 'application/vnd.pmtiles', cacheControl: 'public, max-age=31536000, immutable'};
@@ -25,7 +26,9 @@ const part = s => JSON.parse(new TextDecoder().decode(bytes(s)));
 function rights(c) {
 	if (c.repository_owner_id !== OWNER_ID || c.ref !== REF || !['push', 'workflow_dispatch', 'schedule'].includes(c.event_name)) return [];
 	if (c.repository === TIN) return [STORE, LIVE];
-	return c.repository === MAPMOOR && c.repository_id === MAPMOOR_ID && MAPMOOR_WORKFLOWS[c.workflow_ref] || [];
+	if (c.repository !== MAPMOOR || c.repository_id !== MAPMOOR_ID) return [];
+	const own = MAPMOOR_WORKFLOWS[c.workflow_ref] || [];
+	return c.workflow_ref === MAPMOOR_MAP && c.event_name === 'workflow_dispatch' && c.environment === APPROVED ? [...own, LIVE] : own;
 }
 
 /** The claims of the token of a request; nothing when it is not a good one */

@@ -118,12 +118,19 @@ test('mapmoor: map stores and moves the test pointer, dem only stores', async ()
 	}
 });
 
-test('mapmoor never moves the live map, whatever it says of itself', async () => {
-	const own = bucket(), before = String(own.files.get(LIVE));
-	for (const workflow of ['map.yml', 'dem.yml', 'test.yml']) {
-		for (const more of [{}, {environment: 'map-live'}, {event_name: 'push'}]) assert.equal((await point(own, LIVE, mapmoor(workflow, more))).status, 403);
-	}
+test('mapmoor moves the live map only from map, by hand, in a job that map-live let through', async () => {
+	const own = bucket(), before = String(own.files.get(LIVE)), environment = 'map-live';
+	const refused = [
+		mapmoor(), mapmoor('map.yml', {event_name: 'push'}), mapmoor('map.yml', {environment: 'preview'}), mapmoor('map.yml', {environment: ''}),
+		mapmoor('map.yml', {environment, event_name: 'push'}), mapmoor('map.yml', {environment, event_name: 'schedule'}), mapmoor('map.yml', {environment, ref: 'refs/heads/item/8'}),
+		mapmoor('map.yml', {environment, repository_id: '2'}), mapmoor('dem.yml', {environment}), mapmoor('test.yml', {environment}),
+		run('sunososobro-hub/meshmoor', '4', 'map.yml', {environment})
+	];
+	for (const by of refused) assert.equal((await point(own, LIVE, by)).status, 403, JSON.stringify(by));
 	assert.equal(String(own.files.get(LIVE)), before);
+	assert.equal((await point(own, LIVE, mapmoor('map.yml', {environment}))).status, 200);
+	assert.match(String(own.files.get(LIVE)), /moved/);
+	assert.equal((await ask(own, 'PUT', LIVE, mapmoor('map.yml', {environment}), JSON.stringify({file: name}))).status, 400, 'a file that is not there');
 });
 
 test('everybody else is turned away', async () => {
@@ -194,14 +201,18 @@ test('a pointer only names a file that is there; what is not checked yet cannot 
 	assert.equal((await ask(own, 'GET', name.replace('t/', 'u/'), null)).status, 404);
 });
 
-test('no workflow takes more than it is given: no map-live, tokens only for map and dem, and only when somebody starts them', () => {
+test('no workflow takes more than it is given: tokens only for map and dem, only when somebody starts them, map-live only for the job that moves the live map', () => {
 	const folder = new URL('../.github/workflows/', import.meta.url);
 	for (const file of readdirSync(folder)) {
 		const text = readFileSync(new URL(file, folder), 'utf8').replace(/^\s*#.*$/gm, '');
-		// GitHub makes an environment that is not there, without anybody who has to approve
-		assert.doesNotMatch(text, /^\s*(- )?environment:/m, `${file} names an environment`);
+		// GitHub makes an environment that is not there, without anybody who has to approve: so only this one, and only there
+		const named = [...text.matchAll(/^.*\benvironment\b.*$/gm)].map(m => m[0].trim());
+		assert.deepEqual(named, file === 'map.yml' ? ['environment: map-live'] : [], `${file} names an environment`);
 		assert.doesNotMatch(text, /pull_request_target/, file);
 		if (!['map.yml', 'dem.yml'].includes(file)) assert.doesNotMatch(text, /id-token/, `${file} asks for a token`);
 		else assert.match(text, /^on:\s+workflow_dispatch(:|$)(?![\s\S]*^  (push|schedule|pull_request)\b)/m, `${file} starts by itself`);
 	}
+	const jobs = readFileSync(new URL('map.yml', folder), 'utf8').split(/^jobs:$/m)[1].split(/^  (?=\w+:$)/m).slice(1);
+	assert.deepEqual(jobs.filter(job => /point\.py (live|back|"\$)/.test(job)).map(job => job.split(':')[0]), ['approved'], 'who moves the live map');
+	assert.match(jobs.find(job => job.startsWith('approved:'))!, /^    environment: map-live$/m);
 });

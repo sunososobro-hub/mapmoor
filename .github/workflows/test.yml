@@ -15,6 +15,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: python3 tools/map/seawalls_test.py
+      - run: python3 tools/map/point_test.py
       - if: github.event_name == 'pull_request'
         run: node scripts/check-release.mjs --base "origin/$GITHUB_BASE_REF"
       - run: npx playwright install --with-deps chromium

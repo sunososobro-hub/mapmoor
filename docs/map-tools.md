@@ -11,6 +11,7 @@
 | `tools/map/profile.py`、`seawalls.py`、`footprints.py` | 多收的圖層、靠海的堤、補房子輪廓 |
 | `tools/map/try.py`、`seawalls_test.py`、`check.mjs` | 假資料試切、規則測試、上傳前抽查 |
 | `tools/map/upload.py`、`worker.js` | 上傳、寫入端。`map`、`dem` 流程用 |
+| `tools/map/point.py` | 換指標：測試、上線、退回。`map` 流程用；規則測試在 `point_test.py` |
 | `tools/map/rights.py` | 問寫入端：`map` 流程的權限對不對。不會寫任何東西 |
 | `tools/dem/build.py` | 內政部 DTM 切成高度檔；`fake.py` 做一份假的 DTM 給比對用 |
 | `tools/map/compare.mjs` | 兩份 PMTiles 每一格都比 |
@@ -24,12 +25,13 @@
 |---|---|---|---|
 | Tin 的任何流程（照舊） | 可 | 不可 | 可 |
 | mapmoor 的 `map` 流程 | 可 | 可 | **不可** |
+| 同上，手動，而且 owner 在 `map-live` 核准過的那個工作 | 可 | 可 | 可（第 4 步的程式，部署後才算） |
 | mapmoor 的 `dem` 流程 | 可 | 不可 | **不可** |
 | 其他流程、PR、fork、別的庫 | 不可 | 不可 | 不可 |
 
 - 用 GitHub 當場簽的短期憑證，沒有密碼。對 mapmoor 另外查庫的編號和流程檔，所以 `map.yml`、`dem.yml` 不能改名。
 - `v/map-test.json` 格式跟 `v/map.json` 相同，遊戲不會讀。`upload.py` 只寫這個。
-- mapmoor 換 `v/map.json` 和 `map-live` 環境留到第 4 步。在那之前流程不准寫 `environment:`（測試會擋）：GitHub 會自動建一個沒有核准人的環境。
+- 流程裡只有 `map.yml` 的 `approved` 工作能寫 `environment: map-live`，其他一律不准寫 `environment:`（測試會擋）：環境不存在時，GitHub 會自動建一個沒有核准人的。
 
 ### 上傳時核對內容
 
@@ -56,6 +58,21 @@ Actions 的 `map` 手動跑，`cut` 打勾：問權限 → 下載 → 切 → `c
 - 每切一次 R2 多 0.4 GB，不會自動刪，所以只有手動。上傳失敗先看原因，不要一直重跑。
 - 在遊戲裡看：Tin 的 `tools/preview.mjs` 加 `REAL=1 MAP_POINTER=v/map-test.json`。
 - 高度檔用 `dem` 流程：從 Tin 的 `dem-data` 分支接起來，雜湊要是線上那份（`c13d807c…`）才往下，不換任何指標。
+
+## 換指標：測試、上線、退回（`map` 流程的 `point`）
+
+不重切，只換指標到 R2 上已經有的檔。Actions 的 `map` 手動跑，`point` 選一個，`pointer` 貼整段指標（`{"file":"t/….pmtiles","area":"taiwan","timestamp":"…"}`）：
+
+| `point` | 換哪個 | 要 owner 核准 | 另外的條件 |
+|---|---|---|---|
+| `test` | `v/map-test.json` | 不用 | — |
+| `live`（上線） | `v/map.json` | 要 | 跟測試指標一樣才換；Tin 的 `map` 不會再自己換版，也沒有還沒跑完的 |
+| `back`（退回） | `v/map.json` | 要 | — |
+
+- 摘要先寫現在線上是哪一份，再等核准。**退回就是把那一段貼進 `back`。**
+- 等核准的時候線上指標若變了，就不換。條件不符也不換，直接失敗，玩家不受影響。
+- 換完讀回核對，再等公開網址變成新的，把秒數寫進摘要。
+- `back` 也要核准。等不到的話，Tin 的 `map` 手動跑、填 `live` 可以直接換回去，不用核准；再不行由 owner 在 Cloudflare 後台改 `v/map.json`。
 
 ### 2026-12-31 第一次的結果
 

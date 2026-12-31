@@ -1,16 +1,21 @@
 # Cuts Taiwan, compares it with the live map, stores it in R2 and names it in v/map-test.json, which no game reads (docs/map-tools.md).
-# The live map, v/map.json, is not touched: the writer (tools/map/worker.js) refuses it. The writer knows this file by its name: do not rename it.
+# A cut does not touch the live map, v/map.json. That only moves with `point`, to a file that is there already, after the owner let it
+# through in the environment map-live; the writer (tools/map/worker.js) refuses everything else. The writer knows this file by its name: do not rename it.
 # By hand only: every cut leaves another 0.4 GB in R2, nothing there is ever deleted.
 name: map
+run-name: map ${{ inputs.point != 'no' && format('{0} {1}', inputs.point, inputs.pointer) || (inputs.cut && 'cut' || 'rights') }}
 on:
   workflow_dispatch:
     inputs:
       cut: {description: 'Cut and store a map. Without: only ask the writer whether the rights are as they should be, writes nothing', type: boolean, default: false}
+      point: {description: 'Move a pointer to a file that is there already, cut nothing. test: v/map-test.json. live: put the tested one on the site. back: put the site back on an older one', type: choice, options: ['no', test, live, back], default: 'no'}
+      pointer: {description: 'For point: all of the pointer, {"file":"t/….pmtiles","area":"taiwan","timestamp":"…"}', required: false}
 permissions: {}
-concurrency: {group: map, cancel-in-progress: false}
+# one that waits for map-live must not hold up the way back
+concurrency: {group: "map-${{ inputs.point }}", cancel-in-progress: false}
 jobs:
   rights:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.point == 'no'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {contents: read, id-token: write}
@@ -20,7 +25,7 @@ jobs:
       - run: python3 tools/map/rights.py
   cut:
     needs: rights
-    if: github.ref == 'refs/heads/main' && inputs.cut
+    if: github.ref == 'refs/heads/main' && inputs.point == 'no' && inputs.cut
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions: {contents: read, id-token: write}
@@ -61,3 +66,38 @@ jobs:
       - name: The live map is what it was
         if: always()
         run: curl -fsSL "https://map.jovenven.com/v/map.json" | cmp - live.json
+  before:                         # what the owner reads before approving, and what has to be live still when that is done
+    if: github.ref == 'refs/heads/main' && inputs.point != 'no'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: read}
+    outputs: {live: '${{ steps.look.outputs.live }}'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - id: look
+        env: {POINT: '${{ inputs.point }}', POINTER: '${{ inputs.pointer }}'}
+        run: python3 tools/map/point.py look
+  test:
+    needs: before
+    if: inputs.point == 'test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - env: {POINTER: '${{ inputs.pointer }}'}
+        run: python3 tools/map/point.py test
+  approved:
+    needs: before
+    if: inputs.point == 'live' || inputs.point == 'back'
+    environment: map-live
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - env: {POINT: '${{ inputs.point }}', POINTER: '${{ inputs.pointer }}', BEFORE: '${{ needs.before.outputs.live }}', GH_TOKEN: '${{ github.token }}'}
+        run: python3 tools/map/point.py "$POINT"
