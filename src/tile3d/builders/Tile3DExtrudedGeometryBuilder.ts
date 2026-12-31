@@ -22,7 +22,7 @@ import OrientedGabledRoofBuilder from './roofs/OrientedGabledRoofBuilder.ts';
 import Vec3 from '../../math/Vec3.ts';
 import OnionRoofBuilder from './roofs/OnionRoofBuilder.ts';
 import DomeRoofBuilder from './roofs/DomeRoofBuilder.ts';
-import {BuildingMaterial, BuildingMaterialNumbers} from '../buildingMaterials.ts';
+import {BuildingMaterial, BuildingMaterialNumbers, checkMaterialNumbers} from '../buildingMaterials.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
 import Vec2 from '../../math/Vec2.ts';
 import GambrelRoofBuilder from './roofs/GambrelRoofBuilder.ts';
@@ -67,7 +67,7 @@ export default class Tile3DExtrudedGeometryBuilder {
 	private readonly boundingBox: AABB3D = new AABB3D();
 
 	/**
-	 * @param materialNumbers what goes into `textureIdBuffer` for each material, from the game
+	 * @param materialNumbers what goes into `textureIdBuffer` for each material, from the game. Throws if one is missing
 	 * @param smoothNormalsAngle walls that meet at less than this many degrees look round
 	 */
 	public constructor(
@@ -76,6 +76,8 @@ export default class Tile3DExtrudedGeometryBuilder {
 		private readonly materialNumbers: BuildingMaterialNumbers,
 		private readonly smoothNormalsAngle?: number
 	) {
+		checkMaterialNumbers(materialNumbers);
+
 		this.osmReference = osmReference;
 		this.multipolygon = multipolygon;
 	}

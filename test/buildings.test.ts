@@ -79,3 +79,19 @@ test('the game says which number each material gets, and only that changes', () 
   // the roof, windows on all four walls, and the underside, which is always concrete
   assert.deepEqual([...new Set<number>(own.textureIdBuffer)].map(id => all.names[id]).sort(), ['roof_concrete', 'roof_generic_3', 'roof_metal']);
 });
+
+test('a table of the game with a gap is refused, not drawn as something else', () => {
+  const box = getRoofCases()[0].rings;
+  for (const wrong of [undefined, NaN, -1, 256, 1.5]) assert.throws(() => getBuilder(box, { ...numbers, roof_thatch: wrong as number }), /roof_thatch$/);
+
+  const { check, colors } = inside(`
+    export {checkBuildingColors as check} from './tile3d/taiwan/gameValues.ts';
+    export {Colors as colors} from '../test/buildings/tin/values.ts';`);
+  check(colors);
+  for (const name of Object.keys(colors)) {
+    const { [name]: _, ...rest } = colors;
+    assert.throws(() => check(rest), new RegExp(`lack ${name}$`));
+    assert.throws(() => check({ ...colors, [name]: Array.isArray(colors[name]) ? [] : NaN }), new RegExp(`lack ${name}$`));
+  }
+  assert.throws(() => check({ ...colors, iron: [0x4F7FA8, undefined] }), /lack iron$/);
+});
