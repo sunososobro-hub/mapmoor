@@ -1,7 +1,8 @@
 // What is built and drawn along the water: harbours, quays, banks, currents, the level sea. Moved from tin-apocalypse (see NOTICE, docs/ground.md).
 // Plain JavaScript on purpose: its types are shore.d.ts, and the code behind it is checked by tile3d/tsconfig.json.
+import DitchHandler, {DitchFlag, isDitchGround as isDitch} from './tile3d/handlers/DitchHandler.ts';
 import ShoreHandler from './tile3d/handlers/ShoreHandler.ts';
-import getCoast from './tile3d/shore/coastSource.ts';
+import getCoast, {BarrierTypes} from './tile3d/shore/coastSource.ts';
 import WaterFlow from './tile3d/shore/flow.ts';
 import buildFittings from './tile3d/shore/quayFittings.ts';
 import lay from './tile3d/shore/quays.ts';
@@ -10,6 +11,8 @@ import level, {reachWalls, SeaLevelFlag} from './tile3d/shore/seaSurface.ts';
 import drawWater, {WaterCells} from './tile3d/shore/waterMap.ts';
 import {TileSize} from './tile3d/tileGrid.ts';
 
+export {default as stampArmour} from './tile3d/shore/armourMap.ts';
+export {default as stackArmour} from './tile3d/shore/breakwaterArmour.ts';
 export {getShoreOnTile, moveShore} from './tile3d/shore/coastSource.ts';
 export {readWallWater, readWaterMap} from './tile3d/shore/waterMap.ts';
 
@@ -21,7 +24,8 @@ const toPlain = feature => {
 	return {...feature, boundingBox: isEmpty ? null : {min: toCorner(min), max: toCorner(max)}};
 };
 
-export const getShoreMarks = () => ({seaLevel: SeaLevelFlag, stripe: StripeMark, waterCells: WaterCells});
+export const getShoreMarks = () => ({seaLevel: SeaLevelFlag, stripe: StripeMark, waterCells: WaterCells, ditch: DitchFlag});
+export const getBarrierTypes = () => [...BarrierTypes];
 export const layQuays = ({map, scale}) => lay(map, scale);
 export const createTileCoast = ({map, own, around, getNatural, scale}) => getCoast(map, own, around, getNatural, scale);
 export const createWaterFlow = ({own, loadAround, getHeights, scale}) => WaterFlow.create(own, loadAround, getHeights, TileSize, scale);
@@ -33,6 +37,16 @@ export function createShoreGround({map, flow = null, scale, materialNumbers}) {
 
 	return {getRequestedHeightPositions: () => null, getFeatures: () => handler.getFeatures().map(toPlain)};
 }
+
+export function createDitches({lines, flow = null, scale, materialNumbers}) {
+	const handler = new DitchHandler(lines, flow, materialNumbers);
+
+	handler.setMercatorScale(scale);
+
+	return {getRequestedHeightPositions: () => null, getFeatures: () => handler.getFeatures().map(toPlain)};
+}
+
+export const isDitchGround = ({ground, materialNumbers}) => isDitch(ground, materialNumbers);
 
 export function getQuayWalls({coast, roads = [], scale, materialNumbers}) {
 	const walls = buildWalls(coast, TileSize, scale, roads, materialNumbers);

@@ -1,4 +1,5 @@
-// The answers of test/shore.test.ts from the code as it was in tin-apocalypse before it moved here (28f85104). Both repos need `npm ci`:
+// The answers of test/shore.test.ts from the code as it was in tin-apocalypse before it moved here (28f85104; a5050e0b for ditches and the armour
+// of breakwaters). Both repos need `npm ci`:
 //   node docs/d2/shore.mjs ../tin-apocalypse [--write]
 import {readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,8 @@ const {outputFiles} = await build({
 	stdin: {contents: `export * from '${T}/coastSource'; export {default as getCoast} from '${T}/coastSource'; export {default as layQuays} from '${T}/quays'; export {default as WaterFlow} from '${T}/flow';
 		export {default as ShoreHandler} from '${T}/handlers/ShoreHandler'; export {default as getQuayWalls} from '${T}/quayWalls'; export {default as getQuayFittings} from '${T}/quayFittings';
 		export * from '${T}/seaSurface'; export {default as levelSea} from '${T}/seaSurface'; export * from '${T}/waterMap'; export {default as getWaterMap} from '${T}/waterMap';
-		export {useEarthworks} from '${T}/builders/earthworksCutter'; export {setMapmoor} from '~/lib/mapmoor'; export {ProjectedTextures} from '${T}/textures';`, resolveDir: tin, loader: 'ts'},
+		export {useEarthworks} from '${T}/builders/earthworksCutter'; export {default as stackArmour} from '${T}/breakwaterArmour'; export {default as stampArmour} from '${T}/armourMap'; export {default as DitchHandler, isDitchGround} from '${T}/handlers/DitchHandler';
+		export {setMapmoor} from '~/lib/mapmoor'; export {ProjectedTextures} from '${T}/textures';`, resolveDir: tin, loader: 'ts'},
 	bundle: true, write: false, format: 'iife', globalName: 'Tin', platform: 'node', alias: {'~': path.join(tin, 'src')}, logLevel: 'error',
 	tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}, define: {'process.env.NODE_ENV': '"production"'}
 });
@@ -31,6 +33,12 @@ const theirs = {
 		handler.setMercatorScale(scale);
 		return {getFeatures: () => handler.getFeatures().map(toPlain)};
 	},
+	createDitches: ({lines, flow = null, scale}) => {
+		const handler = new Tin.DitchHandler(lines, flow);
+		handler.setMercatorScale(scale);
+		return {getFeatures: () => handler.getFeatures().map(toPlain)};
+	},
+	isDitchGround: ({ground}) => Tin.isDitchGround(ground), getBarrierTypes: () => Tin.BarrierTypes, stackArmour: Tin.stackArmour, stampArmour: Tin.stampArmour,
 	getQuayWalls: ({coast, roads, scale}) => toPlain(Tin.getQuayWalls(coast, Size, scale, roads)),
 	getQuayFittings: ({coast, getHeights, isClear, scale}) => Tin.getQuayFittings(coast, Size, scale, getHeights, isClear),
 	levelSea: ({projected, coast}) => Tin.levelSea(projected, coast), extendSeaToWalls: ({projected, coast}) => Tin.reachWalls(projected, coast),

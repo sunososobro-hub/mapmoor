@@ -1,5 +1,5 @@
 // Whole tiles built by two tin-apocalypse checkouts, the first from before its earthworks and terrain code moved here (a126801a, or
-// 347a677b for the day it was connected; 28f85104 for the shore), the second after that, on the real map and heights. Both need their packages:
+// 347a677b for the day it was connected; 28f85104 for the shore, a5050e0b for the armour of breakwaters and ditches), the second after that, on the real map and heights. Both need their packages:
 //   NODE_USE_ENV_PROXY=1 node docs/d2/compare.mjs ../tin-before ../tin-apocalypse [repeats]
 import {build} from 'esbuild';
 import {createHash} from 'node:crypto';
@@ -64,7 +64,9 @@ const tileAt = (lat, lon) => [Math.floor((lon + 180) / 360 * 65536), Math.floor(
 const Places = {
 	'台北101': tileAt(25.0339, 121.5645), '綠島南寮漁港（高度為假圖）': tileAt(22.6590, 121.4740), '中壢': tileAt(24.9123, 121.1440), '高雄港': tileAt(22.6150, 120.2810),
 	'基隆港': tileAt(25.1320, 121.7420), '阿里山': tileAt(23.5100, 120.8030), '淡水河口': tileAt(25.1745, 121.4180), '富士河口湖（高度為假圖）': tileAt(35.5000, 138.7640), '自製島碼頭': tileAt(22.3515, 120.4405),
-	'新竹南寮漁港': tileAt(24.8485, 120.9270), '烏石港': tileAt(24.8710, 121.8370), '愛河口': tileAt(22.6190, 120.2880), '日月潭': tileAt(23.8640, 120.9120), '關渡（河口溼地）': tileAt(25.1170, 121.4640)
+	'新竹南寮漁港': tileAt(24.8485, 120.9270), '烏石港': tileAt(24.8710, 121.8370), '愛河口': tileAt(22.6190, 120.2880), '日月潭': tileAt(23.8640, 120.9120), '關渡（河口溼地）': tileAt(25.1170, 121.4640),
+	'安平外堤（消波塊）': tileAt(22.98336, 120.14538), '烏石港線狀堤（消波塊）': tileAt(24.8645, 121.8440), '烏石港北側突堤（消波塊）': tileAt(24.8680, 121.8435), '台北港北堤（消波塊）': tileAt(25.1717, 121.3740),
+	'豐原（水溝）': tileAt(24.2520, 120.7230)
 };
 const Size = 40075016.68 / 65536;
 
@@ -125,8 +127,10 @@ for (const [name, [x, y]] of Object.entries(Places)) {
 		if (digest(floor(before)) !== digest(floor(after))) parts.push('floor');
 	}
 	bad += parts.length > 0;
+	const armour = (a.tile.instances ?? []).filter(i => i.instanceType === 'tetrapod' || i.instanceType === 'seaRock').length;
+	const ditches = (a.tile.projected ?? []).filter(g => g.uvBuffer[1] === 2 && g.textureIdBuffer[0] === 255).length;
 	const heights = [...a.ground].filter(h => h !== -9999), blocks = a.tile.earthworks ? a.tile.earthworks.blocks.length / 672 : 0;
-	rows.push(`${name} ${x}/${y}：整地 ${blocks} 格${a.tile.earthworks?.walls ? '＋岸壁' : ''}，地面 ${Math.min(...heights).toFixed(2)}～${Math.max(...heights).toFixed(2)} m，${parts.length ? `不同：${parts}` : '全部相同'} ${digest(a.tile)} ${digest(b.tile)}`);
+	rows.push(`${name} ${x}/${y}：整地 ${blocks} 格${a.tile.earthworks?.walls ? '＋岸壁' : ''}，${ditches ? `水溝 ${ditches} 段，` : ''}${armour ? `消波塊 ${armour} 顆，` : ''}地面 ${Math.min(...heights).toFixed(2)}～${Math.max(...heights).toFixed(2)} m，${parts.length ? `不同：${parts}` : '全部相同'} ${digest(a.tile)} ${digest(b.tile)}`);
 	for (let i = 0; i < repeats; i++) { times[0] += (await buildTile(one, x, y, isIsland)).ms; times[1] += (await buildTile(two, x, y, isIsland)).ms; }
 }
 const [from, to] = [tinBefore, tinAfter].map(cwd => execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], {cwd, encoding: 'utf8'}).trim());
