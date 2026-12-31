@@ -20,6 +20,7 @@ import {getOrchard, suitsGround} from '../taiwan/orchard.ts';
 import {getRoofPosts, MaxPostHeight} from '../taiwan/roofPosts.ts';
 import {isSanheyuan} from '../taiwan/sanheyuan.ts';
 import getShopFront, {getWallSigns, hasShopFront, hasTallShopFront, Point, WallSign} from '../taiwan/shopFront.ts';
+import {MaxBuried, planFloor} from '../slopeFloor.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
 import Vec2 from '../../math/Vec2.ts';
 import Vec3 from '../../math/Vec3.ts';
@@ -61,6 +62,11 @@ export interface BuildingSettings {
 	smoothNormalsAngle?: number;
 	/** A mark on a building by its use on the map (`school`…, undefined where it says none): comes back as `isFlagged` */
 	flagBuilding?: (kind: string | undefined) => boolean;
+	/**
+	 * On a slope the ground floor is level with the ground along the wall facing the nearest road, and the ground is asked for
+	 * all along the walls, not only at the corners (#69). Left out: the lowest corner, or the highest for `buildingFoundation`
+	 */
+	floorToRoad?: boolean;
 }
 
 export interface AreaSettings {
@@ -84,6 +90,9 @@ export default class VectorAreaHandler implements Handler {
 	private arcadeRoads: ArcadeRoad[] = [];
 	private isHouse: (x: number, y: number) => boolean;
 	private readonly groundHeights: Map<string, number> = new Map();
+	/** The highest ground along the front, with `floorToRoad`; -Infinity where no road is near */
+	private frontHeight: number = -Infinity;
+	private floorRoads: Point[][] | null = null;
 	private templeRidge: boolean = false;
 	private site: Site = null;
 	private schoolCorridors: boolean = false;
@@ -157,6 +166,11 @@ export default class VectorAreaHandler implements Handler {
 	public addShopFront(roads: Point[][], arcadeRoads: ArcadeRoad[] = []): void {
 		this.shopFrontRoads = roads;
 		this.arcadeRoads = arcadeRoads;
+	}
+
+	/** The roads the ground floor is level with, for `floorToRoad`; without them those of the shop front */
+	public setFloorRoads(roads: Point[][]): void {
+		this.floorRoads = roads;
 	}
 
 	/** A half-built high-rise on this construction site, if there is room between these houses and roads (#199) */
@@ -275,6 +289,16 @@ export default class VectorAreaHandler implements Handler {
 				}
 			}
 
+			const corners = positions.length / 2;
+			const outer = this.settings.buildings?.floorToRoad ? this.rings.find(ring => ring.type !== VectorAreaRingType.Inner) : null;
+			const plan = outer ? planFloor(
+				outer.nodes.map(node => <Point>[node.x, node.y]), this.floorRoads ?? this.shopFrontRoads ?? [], this.mercatorScale
+			) : null;
+
+			for (const [x, z] of plan?.samples ?? []) {
+				positions.push(x, z);
+			}
+
 			return {
 				positions: new Float64Array(positions),
 				callback: (heights: Float64Array): void => {
@@ -282,7 +306,12 @@ export default class VectorAreaHandler implements Handler {
 					let maxHeight = -Infinity;
 
 					for (let i = 0; i < heights.length; i++) {
-						this.groundHeights.set(`${positions[i * 2]},${positions[i * 2 + 1]}`, heights[i]);
+						if (i < corners) {
+							this.groundHeights.set(`${positions[i * 2]},${positions[i * 2 + 1]}`, heights[i]);
+						} else if (plan.isFront[i - corners]) {
+							this.frontHeight = Math.max(this.frontHeight, heights[i]);
+						}
+
 						minHeight = Math.min(minHeight, heights[i]);
 						maxHeight = Math.max(maxHeight, heights[i]);
 					}
@@ -622,7 +651,7 @@ export default class VectorAreaHandler implements Handler {
 		const noDefaultRoof = builder.getAreaToOMBBRatio() < 0.75 || multipolygon.getArea() < 10;
 		const roofParams = this.getRoofParams(noDefaultRoof);
 
-		const facadeMinHeight = this.descriptor.buildingFoundation ? this.terrainMaxHeight : this.terrainMinHeight;
+		const facadeMinHeight = this.getFloorHeight();
 		const foundationHeight = this.terrainMaxHeight - this.terrainMinHeight;
 
 		// A canopy stands on posts; where none can stand it is left out, not left hanging (#949)
@@ -800,6 +829,21 @@ export default class VectorAreaHandler implements Handler {
 		// No names over buildings (#187): OpenStreetMap names show brands. The label still keeps named buildings from being replaced
 
 		return features;
+	}
+
+	/** Where the walls start */
+	private getFloorHeight(): number {
+		const fallback = this.descriptor.buildingFoundation ? this.terrainMaxHeight : this.terrainMinHeight;
+
+		if (!this.settings.buildings?.floorToRoad || this.frontHeight === -Infinity) {
+			return fallback;
+		}
+
+		// A low house is let into the hill no more than half its walls: the ground stays off its roof
+		const walls = this.descriptor.buildingHeight - this.descriptor.buildingRoofHeight - this.descriptor.buildingMinHeight;
+		const buried = Math.max(0, Math.min(MaxBuried, walls / 2));
+
+		return Math.max(this.frontHeight, this.terrainMaxHeight - buried);
 	}
 
 	/** Posts of a roof with no walls; null for one so high that it is not a canopy */
