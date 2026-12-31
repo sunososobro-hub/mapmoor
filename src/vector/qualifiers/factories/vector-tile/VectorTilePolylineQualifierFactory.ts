@@ -239,6 +239,18 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 			}];
 		}
 
+		// Layer `bridge` of the tiles: which stretches of the roads and rails are bridges (tin-apocalypse#686)
+		if (tags.type === 'bridge') {
+			return [{
+				type: QualifierType.Descriptor,
+				data: {
+					type: 'bridge',
+					bridgeLayer: Number(tags.layer ?? 0),
+					...(tags.width !== undefined ? {width: Number(tags.width)} : {})
+				}
+			}];
+		}
+
 		if (tags.type === 'powerLine') {
 			return [{
 				type: QualifierType.Descriptor,

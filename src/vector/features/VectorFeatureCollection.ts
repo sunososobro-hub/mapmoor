@@ -11,4 +11,6 @@ export default interface VectorFeatureCollection {
 	 * nothing that draws the ground sees them. Absent where there are none
 	 */
 	seaBarriers?: (VectorPolyline | VectorArea)[];
+	/** The stretches that are bridges (tin-apocalypse#686); the road itself stays in `polylines`. Absent where there are none */
+	bridges?: VectorPolyline[];
 }

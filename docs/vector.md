@@ -34,3 +34,5 @@
 - `PBFTagTypesMap`（`Minimap` 在用）由 `decodeVectorTile` 預設帶入。
 - 要在 `MapmoorNeeds` 加用到的函式；主執行緒（小地圖、選落點、水面）也要等載入完才能呼叫。
 - 先換版（`release.mjs`）再接，`mapmoorOnline.test.ts` 才會綠。
+
+橋（tin-apocalypse#686）：`bridge` 層的線放在 `VectorFeatureCollection.bridges`（`descriptor.type` 為 `bridge`，有 `bridgeLayer`、`width`），不進 `polylines`，沒有橋時沒有這個欄位。
