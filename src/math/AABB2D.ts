@@ -1,12 +1,11 @@
-// Copied from streets.gl (MIT, (c) StrandedKitty), see NOTICE
+// Copied from streets.gl (MIT, (c) StrandedKitty), see NOTICE: only what the map code calls (docs/math.md)
+import AABB from './AABB.ts';
 import Vec2 from './Vec2.ts';
 
-export default class AABB2D {
-	public min: Vec2;
-	public max: Vec2;
-	public isEmpty: boolean = true;
-
+export default class AABB2D extends AABB<Vec2> {
 	public constructor(min?: Vec2, max?: Vec2) {
+		super();
+
 		if (min && max) {
 			this.isEmpty = false;
 			this.min = min;
@@ -52,7 +51,7 @@ export default class AABB2D {
 		);
 	}
 
-	public intersectsAABB(aabb: AABB2D): boolean {
+	public override intersectsAABB(aabb: AABB2D): boolean {
 		if (this.isEmpty || aabb.isEmpty) {
 			return false;
 		}

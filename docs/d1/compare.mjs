@@ -1,0 +1,37 @@
+// The geometry code of a tin-apocalypse checkout (with its packages installed) against src/, on made-up numbers and on the
+// real tiles Tin keeps for its road test. Run from this repo:  node docs/d1/compare.mjs ../tin-apocalypse [--write]
+//   --write   keeps the answers of Tin as what test/geometry.test.ts expects
+import {execFileSync} from 'node:child_process';
+import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
+import {askMath, askTile, load, loadHere} from '../../test/geometry.mjs';
+
+const tin = path.resolve(process.argv[2] ?? '../tin-apocalypse'), root = path.resolve(import.meta.dirname, '../..');
+const inTin = p => `~/lib/${p.replace(/^tile3d\/typedArrays$/, 'tile-processing/typedArrays').replace(/^tile3d\//, 'tile-processing/tile3d/')}`;
+const old = await load(inTin, {alias: {'~': path.join(tin, 'src')}, tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}}), here = await loadHere();
+const Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
+const folder = path.join(tin, 'src/lib/tile-processing/tile3d/roadScan'), wanted = {}, rows = [];
+let bad = 0;
+
+function compare(what, before, after) {
+	const other = Object.keys(before).filter(k => before[k] !== after[k]);
+	bad += other.length;
+	rows.push(`${what}: ${other.length ? `NOT the same: ${other.join(', ')}` : `the same (${Object.keys(before).length} answers)`}${before.counts ? `, ${before.counts}` : ''}`);
+}
+
+wanted.math = askMath(old);
+compare('made-up numbers', wanted.math, askMath(here));
+
+for (const file of readdirSync(folder).filter(f => f.endsWith('.pbf')).sort()) {
+	const [x, y] = file.match(/\d+/g).map(Number), data = new Uint8Array(readFileSync(path.join(folder, file)));
+	const read = () => Mapmoor.createVectorTileReader(async () => data.slice().buffer).getCollection({x, y, zoom: 16});
+	const map = await read(), before = askTile(old, map);
+	compare(file, before, askTile(here, map));
+	if (file === '54821_28082.pbf') wanted.tile = before;
+	const ms = {old: 0, here: 0};
+	for (let i = 0; i < 12; i++) for (const [name, all] of i % 2 ? [['old', old], ['here', here]] : [['here', here], ['old', old]]) { const t = performance.now(); askTile(all, map); if (i > 1) ms[name] += performance.now() - t; }
+	rows.push(`  10 times: tin ${ms.old.toFixed(0)} ms, here ${ms.here.toFixed(0)} ms`);
+}
+console.log(`tin ${execFileSync('git', ['rev-parse', '--short', 'HEAD'], {cwd: tin, encoding: 'utf8'}).trim()}\n${rows.join('\n')}`);
+if (process.argv.includes('--write')) writeFileSync(path.join(root, 'test/fixtures/geometry.json'), JSON.stringify(wanted, null, '\t') + '\n');
+process.exit(bad ? 1 : 0);
