@@ -704,7 +704,7 @@ export default function createStreetRows(
 export function getParkedScooters(id: number, houseWidth: number): {offset: number; turn: number}[] {
 	const rnd = new SeededRandom(id * 7 + 3);
 	const count = rnd.generate() < 0.2 ? 0 : 1 + Math.floor(rnd.generate() * 5);
-	// A bay is this wide (`TaiwanTownHandler`)
+	// A bay is this wide (`StreetHandler`)
 	const pitch = 0.8;
 	const start = -houseWidth / 2 + 0.45 + rnd.generate() * (houseWidth - 0.9 - (count - 1) * pitch);
 
