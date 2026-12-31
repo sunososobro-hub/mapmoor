@@ -1,0 +1,88 @@
+// The comparison of two cuts of the map (tools/map/compare.mjs) has to see what is wrong with a cut, and only that.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {gzipSync} from 'node:zlib';
+import {createRequire} from 'node:module';
+import {compareArchives, compareTiles, readArchive} from '../tools/map/compare.mjs';
+
+type Pbf = {finish(): Uint8Array; writeVarint(value: number): void};
+const require = createRequire(import.meta.url);
+const Writer = require('pbf') as new () => Pbf;
+const {Tile} = require('../src/vector/providers/pbf/vector_tile.cjs') as {Tile: {write(tile: unknown, pbf: Pbf): void}};
+
+interface Road { id: number; tags: Record<string, object>; geometry: number[] }
+const road = (id: number, more: Partial<Road> = {}): Road => ({id, tags: {type: {string_value: 'path'}, width: {double_value: 4}}, geometry: [9, 2, 2, 10, id, 20], ...more});
+
+/** A packed vector tile with one layer */
+function tile(roads: Road[], {name = 'highways', level = 9} = {}): Buffer {
+	const keys: string[] = [], values: object[] = [];
+	const features = roads.map(({id, tags, geometry}) => ({
+		id, type: 2, geometry,
+		tags: Object.entries(tags).flatMap(([key, value]) => [keys.push(key) - 1, values.push(value) - 1])
+	}));
+	const pbf = new Writer();
+	Tile.write({layers: [{name, version: 2, extent: 4096, keys, values, features}]}, pbf);
+	return gzipSync(pbf.finish(), {level});
+}
+
+/** A PMTiles file; `runs` are [tile id, how many tiles in a row, bytes]. With leaves: one directory in another */
+function archive(runs: [number, number, Buffer][], {leaves = false} = {}): Buffer {
+	const directory = (entries: {id: number; run: number; length: number; offset: number}[]): Buffer => {
+		const pbf = new Writer();
+		pbf.writeVarint(entries.length);
+		entries.forEach(({id}, i) => pbf.writeVarint(i ? id - entries[i - 1].id : id));
+		for (const {run} of entries) pbf.writeVarint(run);
+		for (const {length} of entries) pbf.writeVarint(length);
+		for (const {offset} of entries) pbf.writeVarint(offset + 1);
+		return gzipSync(pbf.finish());
+	};
+	let offset = 0;
+	const entries = runs.map(([id, run, bytes]) => ({id, run, length: bytes.length, offset: (offset += bytes.length) - bytes.length}));
+	const own = directory(entries), leaf = leaves ? own : Buffer.alloc(0);
+	const root = leaves ? directory([{id: runs[0][0], run: 0, length: own.length, offset: 0}]) : own;
+	const about = gzipSync('{}'), header = Buffer.alloc(127);
+	const at = [127, 127 + root.length, 127 + root.length + about.length, 127 + root.length + about.length + leaf.length];
+	const count = runs.reduce((sum, [, run]) => sum + run, 0);
+	header.write('PMTiles');
+	header[7] = 3;
+	[at[0], root.length, at[1], about.length, at[2], leaf.length, at[3], offset, count, runs.length, runs.length].forEach((value, i) => header.writeBigUInt64LE(BigInt(value), 8 + i * 8));
+	header.set([1, 2, 2, 1, 9, 16], 96);
+	return Buffer.concat([header, root, about, leaf, ...runs.map(([, , bytes]) => bytes)]);
+}
+
+test('the same things in another order or packed otherwise are the same', () => {
+	const own = tile([road(1), road(2)]);
+	assert.equal(compareTiles(own, tile([road(1), road(2)])), 'bytes');
+	assert.equal(compareTiles(own, tile([road(1), road(2)], {level: 0})), 'packing');
+	assert.equal(compareTiles(own, tile([road(2), road(1)])), 'order');
+	assert.equal(compareTiles(own, tile([road(1, {tags: {width: {double_value: 4}, type: {string_value: 'path'}}}), road(2)])), 'order');
+});
+
+test('anything else is a difference', () => {
+	const own = tile([road(1), road(2)]);
+	const others = {
+		'one is gone': tile([road(1)]),
+		'one is there twice': tile([road(1), road(1)]),
+		'moved by one': tile([road(1, {geometry: [9, 2, 2, 10, 3, 20]}), road(2)]),
+		'another number': tile([road(3, {geometry: road(1).geometry}), road(2)]),
+		'another width': tile([road(1, {tags: {type: {string_value: 'path'}, width: {double_value: 5}}}), road(2)]),
+		'the width is no decimal any more': tile([road(1, {tags: {type: {string_value: 'path'}, width: {sint_value: 4}}}), road(2)]),
+		'no width': tile([road(1, {tags: {type: {string_value: 'path'}}}), road(2)]),
+		'another layer': tile([road(1), road(2)], {name: 'water'})
+	};
+
+	for (const [what, other] of Object.entries(others)) assert.equal(compareTiles(own, other), 'different', what);
+	assert.equal(compareTiles(own, tile([road(2), road(1)]), {isVector: false}), 'different', 'heights have no order');
+});
+
+test('every tile of a file is looked at, also those in a row and in leaves', () => {
+	const [a, b] = [tile([road(1)]), tile([road(2)])];
+	const old = readArchive(archive([[100, 3, a], [200, 1, b]]));
+	assert.deepEqual([...old.tiles.keys()], [100, 101, 102, 200]);
+
+	const same = compareArchives(old, readArchive(archive([[100, 3, a], [200, 1, b]], {leaves: true})));
+	assert.deepEqual(same, {bytes: 4, packing: 0, order: 0, different: [], missing: [], added: []});
+
+	const bad = compareArchives(old, readArchive(archive([[100, 2, a], [200, 1, a], [201, 1, b]])));
+	assert.deepEqual(bad, {bytes: 2, packing: 0, order: 0, different: [200], missing: [102], added: [201]});
+});

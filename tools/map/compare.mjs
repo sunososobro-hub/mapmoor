@@ -1,0 +1,203 @@
+// Compares two cuts tile by tile, all of them (docs/e1-plan.md, step 1). For PMTiles files of the map and of the heights.
+//   node tools/map/compare.mjs old.pmtiles new.pmtiles [--again old-again.pmtiles] [--title text] [--out report.md]
+//   --again: a second cut of the old tool. Shows which tiles differ from one run to the next without any change
+// Fails when a tile is missing, added or different. Things in another order inside a tile are counted, not failed.
+import {appendFileSync, readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {pathToFileURL} from 'node:url';
+import {createRequire} from 'node:module';
+import {bytesToHeader, tileIdToZxy, TileType} from 'pmtiles';
+
+const Pbf = createRequire(import.meta.url)('pbf');
+const HeaderBytes = 127, Gzip = 2, Shown = 20;
+const unpack = (bytes, compression) => compression === Gzip ? gunzipSync(bytes) : bytes;
+
+function readDirectory(bytes) {
+	const pbf = new Pbf(bytes);
+	const entries = Array.from({length: pbf.readVarint()}, () => ({}));
+	let id = 0;
+
+	for (const entry of entries) entry.id = id += pbf.readVarint();
+	for (const entry of entries) entry.run = pbf.readVarint();
+	for (const entry of entries) entry.length = pbf.readVarint();
+	entries.forEach((entry, i) => {
+		const offset = pbf.readVarint();
+		entry.offset = offset === 0 && i ? entries[i - 1].offset + entries[i - 1].length : offset - 1;
+	});
+	return entries;
+}
+
+/** {header, metadata, tiles: Map of tile id to its packed bytes}. Tiles with the same bytes share one Buffer */
+export function readArchive(file) {
+	const header = bytesToHeader(file.buffer.slice(file.byteOffset, file.byteOffset + HeaderBytes));
+	const piece = (offset, length) => file.subarray(offset, offset + length);
+	const packed = header.internalCompression;
+	const tiles = new Map(), shared = new Map();
+
+	const walk = bytes => {
+		for (const {id, run, offset, length} of readDirectory(unpack(bytes, packed))) {
+			if (run === 0) {
+				walk(piece(header.leafDirectoryOffset + offset, length));
+				continue;
+			}
+
+			if (!shared.has(offset)) shared.set(offset, piece(header.tileDataOffset + offset, length));
+			for (let i = 0; i < run; i++) tiles.set(id + i, shared.get(offset));
+		}
+	};
+
+	walk(piece(header.rootDirectoryOffset, header.rootDirectoryLength));
+
+	if (tiles.size !== header.numAddressedTiles) {
+		throw new Error(`The directory holds ${tiles.size} tiles, the header says ${header.numAddressedTiles}`);
+	}
+
+	const metadata = JSON.parse(unpack(piece(header.jsonMetadataOffset, header.jsonMetadataLength), packed).toString() || '{}');
+	return {header, metadata, tiles};
+}
+
+/** What is in a vector tile, whatever the order of layers, features and tags: a sorted list of [layer, feature] as text.
+ * Values stay the bytes they are in the file: a whole number and a decimal of the same size are not the same to the game */
+export function contentOf(tile) {
+	const content = [];
+
+	new Pbf(tile).readFields((tag, _, pbf) => {
+		if (tag !== 3) throw new Error(`unknown field ${tag} in a tile`);
+		const layer = {name: '', version: 1, extent: 4096, keys: [], values: [], features: []};
+
+		pbf.readMessage((field, into, own) => {
+			if (field === 1) into.name = own.readString();
+			else if (field === 2) into.features.push(own.readMessage(readFeature, {id: null, tags: [], type: 0, geometry: []}));
+			else if (field === 3) into.keys.push(own.readString());
+			else if (field === 4) into.values.push(Buffer.from(own.readBytes()).toString('hex'));
+			else if (field === 5) into.extent = own.readVarint();
+			else if (field === 15) into.version = own.readVarint();
+			else throw new Error(`unknown field ${field} in a layer`);
+		}, layer);
+		content.push(JSON.stringify([layer.name, layer.version, layer.extent]));
+
+		for (const {id, tags, type, geometry} of layer.features) {
+			const named = [];
+
+			for (let i = 0; i < tags.length; i += 2) named.push([layer.keys[tags[i]], layer.values[tags[i + 1]]]);
+			named.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+			content.push(JSON.stringify([layer.name, id, type, named, geometry]));
+		}
+	}, null);
+	return content.sort();
+}
+
+function readFeature(field, into, pbf) {
+	if (field === 1) into.id = pbf.readVarint();
+	else if (field === 2) pbf.readPackedVarint(into.tags);
+	else if (field === 3) into.type = pbf.readVarint();
+	else if (field === 4) pbf.readPackedVarint(into.geometry);
+	else throw new Error(`unknown field ${field} in a feature`);
+}
+
+/** 'bytes': the same file bytes; 'packing': the same once unpacked; 'order': the same things in another order; 'different' */
+export function compareTiles(a, b, {compression = Gzip, isVector = true} = {}) {
+	if (a.equals(b)) return 'bytes';
+	const [x, y] = [unpack(a, compression), unpack(b, compression)];
+	if (x.equals(y)) return 'packing';
+	if (!isVector) return 'different';
+	const [one, other] = [contentOf(x), contentOf(y)];
+	return one.length === other.length && one.every((text, i) => text === other[i]) ? 'order' : 'different';
+}
+
+/** {bytes, packing, order: how many tiles; different, missing, added: ids of tiles} */
+export function compareArchives(a, b) {
+	const result = {bytes: 0, packing: 0, order: 0, different: [], missing: [], added: []};
+	const isVector = a.header.tileType === TileType.Mvt;
+	const settings = {compression: a.header.tileCompression, isVector};
+
+	if (a.header.tileCompression !== b.header.tileCompression || a.header.tileType !== b.header.tileType) {
+		throw new Error('Not the same kind of tiles');
+	}
+
+	for (const [id, tile] of a.tiles) {
+		const other = b.tiles.get(id);
+		const kind = other ? compareTiles(tile, other, settings) : 'missing';
+
+		if (Array.isArray(result[kind])) result[kind].push(id);
+		else result[kind]++;
+	}
+
+	for (const id of b.tiles.keys()) if (!a.tiles.has(id)) result.added.push(id);
+	return result;
+}
+
+const nameOf = id => tileIdToZxy(id).join('/');
+const some = ids => ids.slice(0, Shown).map(nameOf).join(', ') + (ids.length > Shown ? ` … (${ids.length})` : '');
+const isSame = ({different, missing, added}) => !different.length && !missing.length && !added.length;
+
+/** Header and metadata, without where things are in the file */
+function aboutOf({header, metadata}) {
+	const {specVersion, tileType, tileCompression, minZoom, maxZoom, minLon, minLat, maxLon, maxLat, centerZoom, centerLon, centerLat} = header;
+	const about = {specVersion, tileType, tileCompression, minZoom, maxZoom, minLon, minLat, maxLon, maxLat, centerZoom, centerLon, centerLat};
+	for (const [key, value] of Object.entries(metadata)) about[`metadata ${key}`] = JSON.stringify(value);
+	return about;
+}
+
+function differencesOf(a, b) {
+	const [x, y] = [aboutOf(a), aboutOf(b)];
+	return [...new Set([...Object.keys(x), ...Object.keys(y)])].filter(key => x[key] !== y[key]).map(key => `${key}: ${x[key]} → ${y[key]}`);
+}
+
+/** The first things that only one of two different tiles has */
+function detail(a, b, id) {
+	const read = archive => new Set(contentOf(unpack(archive.tiles.get(id), archive.header.tileCompression)));
+	const [x, y] = [read(a), read(b)];
+	const only = (one, other) => [...one].filter(text => !other.has(text)).slice(0, 2).map(text => text.slice(0, 400));
+	return [`${nameOf(id)}:`, ...only(x, y).map(text => `  - ${text}`), ...only(y, x).map(text => `  + ${text}`)].join('\n');
+}
+
+function main(args) {
+	const options = {}, paths = [];
+
+	for (let i = 0; i < args.length; i++) {
+		if (args[i].startsWith('--')) options[args[i].slice(2)] = args[++i];
+		else paths.push(args[i]);
+	}
+
+	const [old, fresh, again] = [...paths, options.again].filter(Boolean).map(path => readArchive(readFileSync(path)));
+	const rows = [['舊 → 新', compareArchives(old, fresh)], ...again ? [['舊 → 舊再切一次', compareArchives(old, again)]] : []];
+	const [, result] = rows[0];
+	const unstable = again ? rows[1][1] : null;
+	const about = differencesOf(old, fresh);
+	const isVector = old.header.tileType === TileType.Mvt;
+	const isGood = isSame(result) && (!unstable || isSame(unstable));
+	const lines = [
+		`### ${options.title ?? paths.join(' → ')}：${isGood ? '零差異' : '有差異'}`,
+		'',
+		`舊 ${old.tiles.size} 格，新 ${fresh.tiles.size} 格。`,
+		'',
+		'| 比對 | 位元組相同 | 只有壓縮不同 | 只有順序不同 | 內容不同 | 少了 | 多了 |',
+		'|---|---|---|---|---|---|---|',
+		...rows.map(([name, r]) => `| ${name} | ${r.bytes} | ${r.packing} | ${r.order} | ${r.different.length} | ${r.missing.length} | ${r.added.length} |`),
+		'',
+		about.length ? `檔頭與說明的差別：\n\n${about.map(line => `- ${line}`).join('\n')}` : '檔頭與說明相同。'
+	];
+
+	for (const [name, r] of rows) {
+		for (const [what, ids] of [['內容不同', r.different], ['少了', r.missing], ['多了', r.added]]) {
+			if (ids.length) lines.push('', `${name}，${what}：${some(ids)}`);
+		}
+	}
+
+	if (unstable) {
+		const own = new Set(unstable.different);
+		lines.push('', `舊工具自己兩次就不同的格子：${own.size}；新的不同而舊的兩次相同：${result.different.filter(id => !own.has(id)).length}。`);
+	}
+
+	if (isVector && result.different.length) {
+		lines.push('', '```', ...result.different.slice(0, 5).map(id => detail(old, fresh, id)), '```');
+	}
+
+	const text = lines.join('\n') + '\n';
+	console.log(text);
+	if (options.out) appendFileSync(options.out, text + '\n');
+	if (!isGood) process.exitCode = 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));

@@ -1,0 +1,7 @@
+export type Same = 'bytes' | 'packing' | 'order' | 'different';
+export interface Archive { header: Record<string, unknown>; metadata: Record<string, unknown>; tiles: Map<number, Buffer> }
+export interface Comparison { bytes: number; packing: number; order: number; different: number[]; missing: number[]; added: number[] }
+export function readArchive(file: Buffer): Archive;
+export function contentOf(tile: Uint8Array): string[];
+export function compareTiles(a: Buffer, b: Buffer, settings?: {compression?: number; isVector?: boolean}): Same;
+export function compareArchives(a: Archive, b: Archive): Comparison;
