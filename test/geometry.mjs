@@ -12,7 +12,10 @@ export const Modules = {
 	OMBB: 'math/OMBB', Ring: 'tile3d/builders/Tile3DRing', Multipolygon: 'tile3d/builders/Tile3DMultipolygon', builderUtils: 'tile3d/builders/utils',
 	utils: 'tile3d/utils', tileGrid: 'tile3d/tileGrid', typedArrays: 'tile3d/typedArrays', projected: 'tile3d/features/Tile3DProjectedGeometry',
 	Grid: 'tile3d/taiwan/Grid', geometry: 'tile3d/taiwan/geometry', polygons: 'tile3d/taiwan/polygons', region: 'tile3d/taiwan/region', earthGrid: 'earthworks/grid',
-	RoadGraph: 'road-graph/RoadGraph'
+	RoadGraph: 'road-graph/RoadGraph', Earthworks: 'earthworks/Earthworks', roadStrips: 'earthworks/roadStrips', cutter: 'earthworks/earthworksCutter',
+	RoadBuilder: 'tile3d/builders/RoadBuilder', SurfaceBuilder: 'tile3d/builders/SurfaceBuilder', FenceBuilder: 'tile3d/builders/FenceBuilder', appendArray: 'tile3d/appendArray',
+	...Object.fromEntries(['roadNetwork', 'roadShape', 'kerbs', 'redLines', 'dividers', 'gutters', 'sidewalks', 'forecourts', 'bayPad', 'roadSpace', 'keepOffRoads', 'trafficLights',
+		'roadside', 'streetTrees', 'pots', 'weeds', 'harbourScooters', 'banks', 'orchard'].map(name => [name, `tile3d/taiwan/${name}`]))
 };
 
 // Both sides get this one copy of the package. It runs in a page or a worker, not in Node: this looks like a worker to it
@@ -143,4 +146,61 @@ export function askTile(all, map) {
 	} finally {
 		console.error = errors;
 	}
+}
+
+/** The surface of the roads of one tile and what stands beside them, by name: every file on its own, fed with the roads and houses of the map. Meters */
+export async function askStreets(all, map, {x, y}) {
+	const Vec2 = all.Vec2.default, scale = all.MathUtils.default.getMercatorScaleFactorForTile(x, y, 16), size = all.tileGrid.TileSize / scale;
+	const m = nodes => nodes.map(n => [n.x / scale, n.y / scale]), outer = ({rings}) => m(rings[0].nodes), closed = ring => ring.length && String(ring[0]) !== String(ring.at(-1)) ? [...ring, ring[0]] : ring;
+	const paths = map.polylines.filter(p => p.descriptor.type === 'path' && p.nodes.length > 1), of = (...types) => map.areas.filter(a => types.includes(a.descriptor.type));
+	const roads = paths.map(({descriptor: d, nodes, osmReference}) => ({
+		points: m(nodes), halfWidth: (d.width || 2) / 2, roadClass: d.pathType === 'roadway' ? d.roadClass : null, id: osmReference?.id ?? 0, isRoadway: d.pathType === 'roadway', pathClass: d.roadClass,
+		isFootway: d.pathType === 'footway', oneway: d.lanesBackward === 0 ? 1 : d.lanesForward === 0 ? -1 : 0, lanesForward: d.lanesForward ?? 1, lanesBackward: d.lanesBackward ?? 1
+	}));
+	const carriageways = roads.filter(r => r.isRoadway), walls = of('building').map(outer).map(closed), water = of('water').map(outer).map(closed), signals = map.nodes.filter(n => n.descriptor.type === 'trafficSignals').map(n => m([n])[0]);
+	const {getWantedLines, getKerbMesh, getWallMesh} = all.kerbs, isInTile = ([px, pz]) => px >= 0 && pz >= 0 && px < size && pz < size, inside = all.geometry.isInsidePolygon, out = {};
+
+	const dividers = all.dividers.default(carriageways, size), shape = all.roadShape.default({roads: carriageways, walls, signals, middles: dividers.fills, size});
+	out.dividers = digest(dividers);
+	out.roadShape = digest([shape.bare, shape.paint, shape.fills, shape.outlines, shape.network.map(n => [n.x, n.z, n.arms.length]), roads.map(r => shape.getDepth(...r.points[0]))]);
+	const kerbs = getWantedLines(shape.outlines, isInTile);
+	out.kerbs = digest([kerbs, getKerbMesh(kerbs), getKerbMesh(kerbs, true), getWallMesh(kerbs, 0.75, 3)]);
+	const forecourt = all.forecourts.default(walls.map((outline, i) => ({outline, kind: ['commercial', undefined, 'house', 'school'][i % 4], own: [undefined, undefined, undefined, undefined, 'concrete', 'paving_stones'][i % 6]})), roads.filter(r => r.isFootway).map(r => r.points), []);
+	const paving = all.sidewalks.default(roads, walls, water, size, () => true, forecourt), paved = [...paving.walks, ...paving.yards, ...paving.tiled];
+	out.sidewalks = digest([paving, roads.map(r => all.sidewalks.straighten(r.points))]);
+	out.redLines = digest(all.redLines.default(kerbs, (px, pz) => paved.some(o => inside(px, pz, o))));
+	out.gutters = digest([all.gutters.getGutters(roads, px => px > 100), all.gutters.getManholes(roads, px => px > 100)]);
+	const lights = all.trafficLights.default(signals, roads, (px, pz) => walls.some(o => inside(px, pz, o)), size);
+	out.trafficLights = digest([lights, lights.map(l => all.trafficLights.hidesTrafficLight({x: l.x + 3, z: l.z + 3}, lights))]);
+	const pots = all.pots.getFlowerPots(walls, roads, size), trees = all.streetTrees.getStreetTrees(roads, [...walls, ...water], pots, size), taken = [...lights, ...pots, ...trees];
+	const roadside = all.roadside.default(roads, paved, walls, taken, size), weeds = all.weeds.getWeeds((px, pz) => (px + pz) % 90 < 60, roads, [...walls, ...water], taken, size, 5);
+	out.pots = digest(pots); out.trees = digest([trees, trees.map(t => all.streetTrees.getStreetTreeInstance({...t, y: 3}, scale))]); out.roadside = digest(roadside); out.weeds = digest(weeds);
+	const scooters = all.harbourScooters.default({roads, harbours: [[[0, 0], [size, 0], [size, size], [0, size], [0, 0]]], water, walls, taken, size});
+	out.harbourScooters = digest([scooters, scooters.map(s => all.bayPad.getBayPad((a, b) => [s.x + s.across[0] * a + s.along[0] * b, s.z + s.across[1] * a + s.along[1] * b], 0.7, 1.8, 0.2))]);
+	const lines = paths.map(p => p.nodes.map(n => new Vec2(n.x, n.y)));
+	out.banks = digest(lines.map((l, i) => all.banks.getBankThings(i, l, 1 + i % 5, scale, all.tileGrid.TileSize)));
+	const houses = all.orchard.getHouseTest(of('building').map(a => a.rings[0].nodes.map(n => new Vec2(n.x, n.y))), scale);
+	out.orchard = digest(map.areas.slice(0, 200).map((a, i) => { const got = all.orchard.getOrchard(i, a.rings.map(r => r.nodes.map(n => new Vec2(n.x, n.y))), scale, all.tileGrid.TileSize, houses); return [got, got && all.orchard.suitsGround(got.type, got.plants.map(q => q.x / 9))]; }));
+	const instance = (instanceType, t) => ({type: 'instance', instanceType, x: t.x * scale, y: 0, z: t.z * scale, rotation: t.rotation ?? 0});
+	const things = [...roadside.map(t => instance(t.type, t)), ...trees.map(t => instance('tree', t)), ...roads.flatMap((r, i) => r.points.map(([px, pz]) => instance(['busStop', 'hydrant', 'betelPalm', 'wire', 'bench'][i % 5], {x: px + 1, z: pz})))];
+	const space = new all.roadSpace.default(carriageways, shape.fills, walls);
+	out.keepOffRoads = digest(await all.keepOffRoads.default(things, space, scale, async p => new Float64Array(p.length / 2).map((_, i) => p[i * 2] / 9)));
+
+	// Roads and areas as they are cut to the grid of the ground, on a slope with the roads cut into it
+	const slope = (px, pz) => px * 0.4 + Math.sin(pz / 40) * 12, S = all.SurfaceBuilder, B = all.RoadBuilder;
+	const strips = all.roadStrips.default(paths.filter(p => p.descriptor.pathType === 'roadway').map(p => ({points: p.nodes.map(n => [n.x, n.y]), halfWidth: p.descriptor.width / 2 * scale})), all.tileGrid.TileSize, slope);
+	const works = new all.Earthworks.default(strips, slope), {projectGeometryOnTerrain: project, projectLineOnTerrain: line} = all.builderUtils, shapes = map.areas.slice(0, 150).map(area => {
+		const shape = new all.Multipolygon.default();
+		for (const {type, nodes} of area.rings) shape.addRing(new all.Ring.default(type === 0 ? all.Ring.Tile3DRingType.Inner : all.Ring.Tile3DRingType.Outer, nodes.map(n => new Vec2(n.x, n.y))));
+		return shape;
+	});
+	const drawn = lines.map((vertices, i) => B.default.build({vertices, vertexAdjacentToStart: i % 3 ? null : new Vec2(5, 5), vertexAdjacentToEnd: i % 4 ? null : new Vec2(600, 9), width: 3 + i % 9, uvFollowRoad: i % 2 === 0, uvScale: 2, uvScaleY: 12, side: [B.RoadSide.Both, B.RoadSide.Left, B.RoadSide.Right][i % 3], uvMinX: 0.1, uvMaxX: 0.9}));
+	const surfaces = shapes.map((multipolygon, i) => S.default.build({multipolygon, isOriented: i % 2 === 0, stretch: i % 3 === 0, uvScale: 7, orientation: i % 5 ? S.SurfaceBuilderOrientation.Along : S.SurfaceBuilderOrientation.Across}));
+	out.builders = digest([drawn, surfaces]);
+	const cut = () => digest([[...drawn, ...surfaces].map((g, i) => project({position: g.position, uv: g.uv, height: i % 4, isSoft: i % 2 === 0, isWater: i % 7 === 0})), lines.map(l => [line(l), line(l, true)].map(parts => parts.map(p => [p, all.FenceBuilder.default.build({vertices: p.vertices, minHeight: 1, height: 2, uvWidth: 3, uvHeight: 1, uvHorizontalOffset: p.startProgress})])))]);
+	out.onFlatLand = cut();
+	out.onCutLand = all.cutter.useEarthworks(works, cut);
+	out.appendArray = digest(all.appendArray.appendArrayInPlace([1], Array.from({length: 50001}, (_, i) => i)));
+	out.counts = `${kerbs.length} kerbs, ${shape.paint.length} painted, ${paved.length} paved, ${lights.length} lights, ${pots.length} pots, ${trees.length} trees, ${roadside.length} at the roadside, ${weeds.length} weeds, ${scooters.length} scooters`;
+	return out;
 }

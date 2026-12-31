@@ -1,0 +1,5 @@
+{
+  "//": "The tests came with the code, from a project without strict mode",
+  "extends": "../../src/vector/tsconfig.json",
+  "include": ["."]
+}

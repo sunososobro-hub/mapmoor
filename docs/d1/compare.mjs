@@ -4,10 +4,11 @@
 import {execFileSync} from 'node:child_process';
 import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {askMadeUpRoads, askMath, askTile, load, loadHere} from '../../test/geometry.mjs';
+import {askMadeUpRoads, askMath, askStreets, askTile, load, loadHere} from '../../test/geometry.mjs';
 
 const tin = path.resolve(process.argv[2] ?? '../tin-apocalypse'), root = path.resolve(import.meta.dirname, '../..');
-const inTin = p => `~/lib/${p.replace(/^tile3d\/typedArrays$/, 'tile-processing/typedArrays').replace(/^tile3d\//, 'tile-processing/tile3d/')}`;
+const Elsewhere = {'earthworks/earthworksCutter': 'tile-processing/tile3d/builders/earthworksCutter', 'tile3d/appendArray': 'tile-processing/utils'};
+const inTin = p => `~/lib/${Elsewhere[p] ?? p.replace(/^tile3d\/typedArrays$/, 'tile-processing/typedArrays').replace(/^tile3d\//, 'tile-processing/tile3d/')}`;
 const old = await load(inTin, {alias: {'~': path.join(tin, 'src')}, tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}}), here = await loadHere();
 const Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 const folder = path.join(tin, 'src/lib/tile-processing/tile3d/roadScan'), wanted = {}, rows = [];
@@ -29,10 +30,12 @@ for (const file of readdirSync(folder).filter(f => f.endsWith('.pbf')).sort()) {
 	const read = () => Mapmoor.createVectorTileReader(async () => data.slice().buffer).getCollection({x, y, zoom: 16});
 	const map = await read(), before = askTile(old, map);
 	compare(file, before, askTile(here, map));
-	if (file === '54821_28082.pbf') wanted.tile = before;
+	const streets = await askStreets(old, map, {x, y});
+	compare(`${file}, streets`, streets, await askStreets(here, map, {x, y}));
+	if (file === '54821_28082.pbf') Object.assign(wanted, {tile: before, streets});
 	const ms = {old: 0, here: 0};
-	for (let i = 0; i < 12; i++) for (const [name, all] of i % 2 ? [['old', old], ['here', here]] : [['here', here], ['old', old]]) { const t = performance.now(); askTile(all, map); if (i > 1) ms[name] += performance.now() - t; }
-	rows.push(`  10 times: tin ${ms.old.toFixed(0)} ms, here ${ms.here.toFixed(0)} ms`);
+	for (let i = 0; i < 5; i++) for (const [name, all] of i % 2 ? [['old', old], ['here', here]] : [['here', here], ['old', old]]) { const t = performance.now(); askTile(all, map); await askStreets(all, map, {x, y}); if (i > 0) ms[name] += performance.now() - t; }
+	rows.push(`  4 times: tin ${ms.old.toFixed(0)} ms, here ${ms.here.toFixed(0)} ms`);
 }
 console.log(`tin ${execFileSync('git', ['rev-parse', '--short', 'HEAD'], {cwd: tin, encoding: 'utf8'}).trim()}\n${rows.join('\n')}`);
 if (process.argv.includes('--write')) writeFileSync(path.join(root, 'test/fixtures/geometry.json'), JSON.stringify(wanted, null, '\t') + '\n');
