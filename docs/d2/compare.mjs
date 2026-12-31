@@ -1,15 +1,15 @@
-// Whole tiles built by a tin-apocalypse checkout, once with its own earthworks and terrain code and once with that of dist/mapmoor.js in
-// its place (docs/d2/shim), on the real map and heights. Run from this repo; the checkout needs its packages (npm ci --ignore-scripts):
-//   NODE_USE_ENV_PROXY=1 node docs/d2/compare.mjs ../tin-apocalypse [repeats]
+// Whole tiles built by two tin-apocalypse checkouts, the first from before its earthworks and terrain code moved here (a126801a, or
+// 347a677b for the day it was connected), the second after that, on the real map and heights. Both need their packages:
+//   NODE_USE_ENV_PROXY=1 node docs/d2/compare.mjs ../tin-before ../tin-apocalypse [repeats]
 import {build} from 'esbuild';
 import {createHash} from 'node:crypto';
-import {existsSync, mkdtempSync, readFileSync} from 'node:fs';
+import {mkdtempSync, readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 
-const tin = path.resolve(process.argv[2] ?? '../tin-apocalypse'), repeats = Number(process.argv[3] ?? 5);
-const root = path.resolve(import.meta.dirname, '../..'), shim = path.join(import.meta.dirname, 'shim'), dir = mkdtempSync(path.join(tmpdir(), 'd2-'));
+const [tinBefore, tinAfter] = [process.argv[2] ?? '../tin-before', process.argv[3] ?? '../tin-apocalypse'].map(p => path.resolve(p)), repeats = Number(process.argv[4] ?? 5);
+const root = path.resolve(import.meta.dirname, '../..'), dir = mkdtempSync(path.join(tmpdir(), 'd2-'));
 globalThis.Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 globalThis.self ??= globalThis;
 
@@ -17,8 +17,7 @@ const names = ['Tile3DFromVectorProvider:lib/tile-processing/tile3d/providers/Ti
 	'TerrainHeightProvider:app/terrain/TerrainHeightProvider', 'OwnElevationFetcher:app/terrain/OwnElevationFetcher', 'Config:app/Config'];
 const entry = names.map(n => n.split(':')).map(([name, from]) => `export {default as ${name}} from '~/${from}';`).join('') +
 	"export * from '~/app/terrain/islandLand'; export {toMap, showIsland} from '~/lib/scenery/island'; export {setMapmoor} from '~/lib/mapmoor'; export {getFirstCell} from '~/lib/earthworks/EarthworksMap';";
-const used = new Set();
-async function bundle(name, isNew) {
+async function bundle(name, tin) {
 	const outfile = path.join(dir, `${name}.mjs`);
 	await build({
 		stdin: {contents: entry, resolveDir: tin, loader: 'ts'}, bundle: true, format: 'esm', platform: 'node', mainFields: ['module', 'main'], outfile, logLevel: 'error',
@@ -29,11 +28,7 @@ async function bundle(name, isNew) {
 			b.onResolve({filter: /^straight-skeleton$/}, () => ({path: 'skeleton', namespace: 'stub'}));
 			b.onLoad({filter: /.*/, namespace: 'stub'}, () => ({contents: 'export const SkeletonBuilder = {buildFromPolygon: () => null};'}));
 			b.onLoad({filter: /VectorAreaHandler\.ts$/}, a => ({contents: readFileSync(a.path, 'utf8').replace('* as Simplify', 'Simplify'), loader: 'ts'}));
-			b.onResolve({filter: /^~\//}, a => {
-				const inShim = path.join(shim, a.path.slice(2).replace(/^(lib|app)\//, '') + '.ts');
-				if (isNew && existsSync(inShim)) { used.add(path.relative(shim, inShim)); return {path: inShim}; }
-				return b.resolve(path.join(tin, 'src', a.path.slice(2)), {kind: a.kind, resolveDir: tin});
-			});
+			b.onResolve({filter: /^~\//}, a => b.resolve(path.join(tin, 'src', a.path.slice(2)), {kind: a.kind, resolveDir: tin}));
 		}}]
 	});
 	return import(outfile);
@@ -62,7 +57,7 @@ function paint(url) {
 Math.random = () => 0.37;
 const say = console.log; console.log = console.warn = console.error = () => {}; // a line for every roof without its skeleton and every unknown tag
 
-const [before, after] = [await bundle('old', false), await bundle('new', true)];
+const [before, after] = [await bundle('old', tinBefore), await bundle('new', tinAfter)];
 for (const code of [before, after])  code.setMapmoor(Mapmoor);
 
 const tileAt = (lat, lon) => [Math.floor((lon + 180) / 360 * 65536), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 65536)];
@@ -133,6 +128,6 @@ for (const [name, [x, y]] of Object.entries(Places)) {
 	rows.push(`${name} ${x}/${y}：整地 ${blocks} 格${a.tile.earthworks?.walls ? '＋岸壁' : ''}，地面 ${Math.min(...heights).toFixed(2)}～${Math.max(...heights).toFixed(2)} m，${parts.length ? `不同：${parts}` : '全部相同'} ${digest(a.tile)} ${digest(b.tile)}`);
 	for (let i = 0; i < repeats; i++) { times[0] += (await buildTile(one, x, y, isIsland)).ms; times[1] += (await buildTile(two, x, y, isIsland)).ms; }
 }
-const at = execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], {cwd: tin, encoding: 'utf8'}).trim();
-say(`tin ${at}，mapmoor build ${Mapmoor.build}；換成 mapmoor 的檔：${[...used].sort().join('、')}\n${rows.join('\n')}\n建一塊的時間（各 ${repeats} 次合計，不含下載）：舊 ${times[0].toFixed(0)} ms，新 ${times[1].toFixed(0)} ms`);
+const [from, to] = [tinBefore, tinAfter].map(cwd => execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], {cwd, encoding: 'utf8'}).trim());
+say(`tin ${from} → ${to}，mapmoor build ${Mapmoor.build}\n${rows.join('\n')}\n建一塊的時間（各 ${repeats} 次合計，不含下載）：舊 ${times[0].toFixed(0)} ms，新 ${times[1].toFixed(0)} ms`);
 process.exit(bad ? 1 : 0);
