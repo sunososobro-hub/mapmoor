@@ -25,6 +25,20 @@ export type GroundMaterial = typeof GroundMaterialNames[number];
 /** The game's table: the number each material gets in `textureIdBuffer`, 0 to 127; one without a fringe may have up to 255 */
 export type GroundMaterialNumbers = Readonly<Record<GroundMaterial, number>>;
 
+/**
+ * Throws if the game has none: it would become 0 in the buffer and be drawn as another material without a word. Only a material
+ * that is used is asked for, so a game keeps running with a table from before a name was added
+ */
+export function getMaterialNumber(numbers: GroundMaterialNumbers, material: GroundMaterial): number {
+	const number = numbers[material];
+
+	if (!(Number.isInteger(number) && number >= 0 && number <= 255)) {
+		throw new Error(`The game's table has no number from 0 to 255 for ${material}`);
+	}
+
+	return number;
+}
+
 /** Added to the number of an area in its ragged edge, see `addFringe` */
 export const FringeFlag = 128;
 

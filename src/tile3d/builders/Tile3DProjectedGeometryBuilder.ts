@@ -9,7 +9,7 @@ import RoadBuilder, {RoadSide} from './RoadBuilder.ts';
 import {projectGeometryOnTerrain, projectLineOnTerrain} from './utils.ts';
 import FenceBuilder from './FenceBuilder.ts';
 import Tile3DTerrainMaskGeometry from '../features/Tile3DTerrainMaskGeometry.ts';
-import {FringeFlag, GroundMaterial, GroundMaterialNumbers} from '../groundMaterials.ts';
+import {FringeFlag, getMaterialNumber, GroundMaterial, GroundMaterialNumbers} from '../groundMaterials.ts';
 import {appendArrayInPlace} from '../arrays.ts';
 
 const SoftGrounds: GroundMaterial[] = [
@@ -209,7 +209,7 @@ export default class Tile3DProjectedGeometryBuilder {
 				FenceBuilder.build({vertices, ...size, uvHorizontalOffset: startProgress})
 			);
 		const count = (fences: {position: number[]}[]): number => fences.reduce((sum, {position}) => sum + position.length, 0);
-		const textureId = this.materialNumbers[material];
+		const textureId = getMaterialNumber(this.materialNumbers, material);
 		const near = build(false);
 		const far = build(true);
 
@@ -285,7 +285,7 @@ export default class Tile3DProjectedGeometryBuilder {
 			isFringe?: boolean;
 		}
 	): void {
-		const textureId = this.materialNumbers[material] + (isFringe ? FringeFlag : 0);
+		const textureId = getMaterialNumber(this.materialNumbers, material) + (isFringe ? FringeFlag : 0);
 		const projected = projectGeometryOnTerrain({position, uv, height, isSoft, isWater: !isFringe && isWater(material)});
 
 		if (projected.far) {

@@ -11,7 +11,7 @@
 - 地形高度的抓取與解碼、整地（路切進山坡、海岸和碼頭的高低）、外加一塊地：[`docs/ground.md`](docs/ground.md)
 - 道路、路口、人行道、標線、路邊物件的幾何，和共用底層：還沒有對外的函式，[`docs/geometry.md`](docs/geometry.md)
 - 製圖工具：抄了一份來比對，線上的還是 Tin 切，[`docs/map-tools.md`](docs/map-tools.md)
-- 建物：牆、屋頂、圍籬的幾何和建物材質代號，還沒有對外的函式；其餘還在 Tin，[`docs/d3.md`](docs/d3.md)
+- 建物：牆、屋頂、圍籬的幾何、材質代號，以及高度、外牆、連棟、店面的規則，還沒有對外的函式；把它們組起來的程式還在 Tin，[`docs/d3.md`](docs/d3.md)
 
 其他地圖程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)）。
 

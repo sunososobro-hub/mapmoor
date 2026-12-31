@@ -4,7 +4,7 @@ import Tile3DHuggingGeometry from '../features/Tile3DHuggingGeometry.ts';
 import {ZIndexMap} from '../features/Tile3DProjectedGeometry.ts';
 import Tile3DProjectedGeometryBuilder from '../builders/Tile3DProjectedGeometryBuilder.ts';
 import {Tile3DRingType} from '../builders/Tile3DRing.ts';
-import {GroundMaterial, GroundMaterialNumbers} from '../groundMaterials.ts';
+import {getMaterialNumber, GroundMaterial, GroundMaterialNumbers} from '../groundMaterials.ts';
 import VectorFeatureCollection from '../../vector/features/VectorFeatureCollection.ts';
 import VectorPolyline from '../../vector/features/VectorPolyline.ts';
 import Vec2 from '../../math/Vec2.ts';
@@ -249,7 +249,7 @@ export default class RoadSurfaceHandler implements Handler {
 			positionBuffer,
 			normalBuffer: new Float32Array(normal),
 			uvBuffer: new Float32Array(uv),
-			textureIdBuffer: new Uint8Array(position.length / 3).fill(this.materialNumbers[material])
+			textureIdBuffer: new Uint8Array(position.length / 3).fill(getMaterialNumber(this.materialNumbers, material))
 		};
 	}
 }

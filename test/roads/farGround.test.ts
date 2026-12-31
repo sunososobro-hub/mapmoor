@@ -48,3 +48,24 @@ test('in the distance the same ground is there without the cuts (#948)', () => {
 	// away from any road there is only one of it
 	expect(make([[60, 20], [60, 590]], addRoad).far).toBeUndefined();
 });
+
+test('a material the game has no number for is an error, not another material; one that is not used does not matter', () => {
+	const make = (numbers: Partial<GroundMaterialNumbers>): number[] => {
+		const builder = new Tile3DProjectedGeometryBuilder(<GroundMaterialNumbers>numbers);
+
+		builder.addRing(Tile3DRingType.Outer, [new Vec2(60, 20), new Vec2(60, 90)]);
+		builder.addPath({width: 6, uvFollowRoad: true, material: 'cobblestone'});
+
+		return Array.from(new Set(builder.getGeometry().textureIdBuffer));
+	};
+	let error = '';
+
+	try {
+		make({asphalt: 2});
+	} catch (e) {
+		error = e.message;
+	}
+
+	expect(error.endsWith('for cobblestone')).toBe(true);
+	expect(make({cobblestone: 3})).toEqual([3]);
+});

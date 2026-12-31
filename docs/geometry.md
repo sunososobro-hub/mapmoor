@@ -13,7 +13,7 @@
 | `src/tile3d/groundMaterials.ts` | 地面的 45 個材質代號，`chooseGround` 決定一塊地用哪個（規則是 `classifyGround`） |
 | `src/tile3d/taiwan/` | `RoadSurfaceHandler`：把一塊圖磚的路面組成一整片（轉角、路口、標線、分隔島、路緣） |
 | | `StreetHandler`：路邊的東西。電線桿和電線、人行道和水泥地、紅線、水溝蓋、號誌、路燈、樹、盆栽、雜草、停著的機車 |
-| | `townDensity`（這裡算不算市區）、`parkedScooters`（店門口的機車） |
+| | `townDensity`：這裡算不算市區 |
 | | `Grid`、`geometry`、`polygons`（clipper-lib）、`region` |
 | | 路面：`roadNetwork`、`roadShape`、`junctionPaint`、`dividers`、`kerbs`、`redLines`、`gutters`、`sidewalks`、`forecourts`、`bayPad` |
 | | 站在路邊的東西：`roadSpace`、`keepOffRoads`、`trafficLights`、`roadside`、`streetTrees`、`pots`、`weeds`、`harbourScooters`、`banks`、`orchard`。輸出種類代號和座標，用哪個模型由遊戲決定 |
@@ -25,7 +25,7 @@
 ## 跟 Tin 原版不同的地方
 - `Tile3DInstance` 只留種類和座標。看多遠、分幾級、哪個模型（`Tile3DInstanceLODConfig`、`InstanceStructureSchemas`、`…Far`／`…Mid`／`…Flat`）留在 Tin。
 - **地面改用材質代號**（`asphalt_road`、`road_paint` 等，只增不改），跟 `materials.ts` 同一種東西就同名。`addPolygon`、`addPath` 等收 `material`，不收 `textureId`。
-  - 遊戲傳入一張 `materialNumbers`（代號 → 編號，做法同建物的 `docs/d3.md`），輸出的 `textureIdBuffer` 仍是編號，畫面端不用改。代號順序和 Tin 的 `ProjectedTextures` 相同。
+  - 遊戲傳入一張 `materialNumbers`（代號 → 編號，做法同建物的 `docs/d3.md`），輸出的 `textureIdBuffer` 仍是編號，畫面端不用改。代號順序和 Tin 的 `ProjectedTextures` 相同。用到的代號沒有編號會直接報錯；沒用到的不管，所以以後加新代號不會弄壞舊的遊戲。
   - 破碎的邊是編號加 `FringeFlag`（128），所以會有破邊的材質，編號要在 127 以內。
 - **`TaiwanTownHandler` 拆成兩半**：路邊的東西是這裡的 `StreetHandler`，房子（零件屋、招牌、自動補的連棟）留在 Tin 等 #7。
   - `StreetHandler` 多收一個設定：`ground`（材質編號和指定表）、`scooterColors`（機車有幾種漆色）、`houseWidth`（零件屋寬）。`lots` 只看位置、朝向和門前寬度。
@@ -67,7 +67,7 @@
 
 加起來 14.77 秒和 14.81 秒，差距在量測誤差內。真手機未測。
 
-Tin 原有的測試放在 `test/roads/`，內容不改，由 `test/roads.test.ts` 執行。
+Tin 原有的測試放在 `test/roads/`，內容不改，由 `test/moved.test.ts` 執行。
 `test/geometry.test.ts` 用同一份題目，答案是 Tin 原版算的（`--write` 寫進 `test/fixtures/geometry.json`）。
 故意改分隔島的樹籬高度、破邊的編號、石板路的貼圖大小，測試都有抓到。
 

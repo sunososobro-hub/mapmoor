@@ -10,11 +10,12 @@ import {build} from 'esbuild';
 const root = path.resolve(import.meta.dirname, '../..'), args = process.argv.slice(2), tin = path.resolve(args.find(a => !a.startsWith('--')) ?? '../tin-apocalypse');
 const T = '~/lib/tile-processing/tile3d', Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 const Moved = /^~\/lib\/(?:tile-processing\/(tile3d\/(?:builders|handlers|taiwan)\/\w+|powerline-graph\/\w+)|(road-graph\/\w+))$/, used = new Set();
+// Compared in docs/d3
+const OfBuildings = new Set(['WallsBuilder', 'Tile3DExtrudedGeometryBuilder', 'arcade', 'buildingStyle', 'constructionSite', 'factory', 'mappedHouses', 'roofPosts', 'rowHouses', 'sanheyuan', 'school', 'separate', 'shopFront', 'streetRows', 'temple']);
 const here = {name: 'here', setup: ({onResolve}) => onResolve({filter: Moved}, ({path: file, importer}) => {
 	const name = path.basename(file), [, inTiles, graph] = file.match(Moved), shim = path.join(root, 'docs/d1/shim', `${name}.ts`);
 	const own = name === 'earthworksCutter' ? `earthworks/${name}` : inTiles ?? graph, target = existsSync(shim) ? shim : path.join(root, 'src', `${own}.ts`);
-	// walls and roofs are compared in docs/d3
-	if (!existsSync(target) || importer === shim || /^(WallsBuilder|Tile3DExtrudedGeometryBuilder)$/.test(name)) return undefined;
+	if (!existsSync(target) || importer === shim || OfBuildings.has(name)) return undefined;
 	used.add(name);
 	return {path: target};
 })};
