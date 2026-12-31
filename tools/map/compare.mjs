@@ -9,7 +9,7 @@ import {createRequire} from 'node:module';
 import {bytesToHeader, tileIdToZxy, TileType} from 'pmtiles';
 
 const Pbf = createRequire(import.meta.url)('pbf');
-const HeaderBytes = 127, Gzip = 2, Shown = 20;
+const HeaderBytes = 127, Gzip = 2, Shown = 100;
 const unpack = (bytes, compression) => compression === Gzip ? gunzipSync(bytes) : bytes;
 
 function readDirectory(bytes) {
@@ -144,6 +144,21 @@ function differencesOf(a, b) {
 	return [...new Set([...Object.keys(x), ...Object.keys(y)])].filter(key => x[key] !== y[key]).map(key => `${key}: ${x[key]} → ${y[key]}`);
 }
 
+/** How many things of each layer only one of the two has, over all the tiles that differ */
+function layersOf(a, b, ids) {
+	const counts = {};
+
+	for (const id of ids) {
+		const [x, y] = [a, b].map(archive => contentOf(unpack(archive.tiles.get(id), archive.header.tileCompression)));
+		const [inX, inY] = [new Set(x), new Set(y)];
+		for (const text of [...x.filter(one => !inY.has(one)), ...y.filter(one => !inX.has(one))]) {
+			const [layer] = JSON.parse(text);
+			counts[layer] = (counts[layer] ?? 0) + 1;
+		}
+	}
+	return Object.entries(counts).map(([layer, count]) => `${layer} ${count}`).join('、');
+}
+
 /** The first things that only one of two different tiles has */
 function detail(a, b, id) {
 	const read = archive => new Set(contentOf(unpack(archive.tiles.get(id), archive.header.tileCompression)));
@@ -191,6 +206,7 @@ function main(args) {
 	}
 
 	if (isVector && result.different.length) {
+		lines.push('', `差在哪些圖層（兩邊不一樣的物件數）：${layersOf(old, fresh, result.different)}`);
 		lines.push('', '```', ...result.different.slice(0, 5).map(id => detail(old, fresh, id)), '```');
 	}
 

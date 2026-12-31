@@ -36,7 +36,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -qq -y osmium-tool >/dev/null
           pip install -q duckdb osmium shapely
           mkdir input && cd input
-          for f in "$PBF" "$PBF.md5" asia/taiwan.poly; do curl -fsSL --retry 6 --retry-delay 15 --retry-all-errors -O "https://download.geofabrik.de/$f"; done
+          for f in "$PBF" "$PBF.md5" asia/taiwan.poly; do curl -fsSL --retry 6 --retry-delay 30 --retry-all-errors --retry-connrefused -O "https://download.geofabrik.de/$f"; done
           curl -fsSL --retry 3 -o water.zip https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
           unzip -q -j water.zip -d water && rm water.zip
           sha256sum *.pbf water/*.shp
