@@ -5,6 +5,8 @@ import test from 'node:test';
 // @ts-ignore no types
 import { getAddedCases, getFenceCases, getRoofCases, hashFence, hashGeometry } from './roofCases.mjs';
 // @ts-ignore no types
+import { askAreas, Choices } from './areaCases.mjs';
+// @ts-ignore no types
 import { readSkeletons } from './skeletons.mjs';
 import { inside } from './built.ts';
 
@@ -17,7 +19,10 @@ const all = inside(`
   export {default as FenceBuilder} from './tile3d/builders/FenceBuilder.ts';
   export {default as Vec2} from './math/Vec2.ts';
   export {setSkeletonBuilder} from './tile3d/builders/skeleton.ts';
-  export {BuildingMaterialNames as names} from './tile3d/buildingMaterials.ts';`);
+  export {BuildingMaterialNames as names} from './tile3d/buildingMaterials.ts';
+  export {GroundMaterialNames as grounds} from './tile3d/groundMaterials.ts';
+  export {default as AreaHandler} from './tile3d/handlers/VectorAreaHandler.ts';
+  export {Colors as colors, House as house, Signs as signShape} from '../test/buildings/tin/values.ts';`);
 all.setSkeletonBuilder(readSkeletons('roofs'));
 /** The numbers of Tin are the places of the names in the list */
 const numbers = Object.fromEntries(all.names.map((name: string, i: number) => [name, i]));
@@ -71,6 +76,12 @@ test('temple and school fronts, ridges, panels and fences are what Tin made', ()
   assert.deepEqual(made, kept.added);
 });
 
+test('every kind of area, and every make of house, is what Tin made', () => {
+  const ground = { materialNumbers: Object.fromEntries(all.grounds.map((name: string, i: number) => [name, i])), choices: Choices };
+  const buildings = { materialNumbers: numbers, colors: all.colors, houseWidth: all.house.width, signShape: all.signShape, smoothNormalsAngle: 30, flagBuilding: (kind: string) => kind === 'school' };
+  assert.deepEqual(askAreas((area: object) => new all.AreaHandler(area, { ground, buildings })), kept.areas);
+});
+
 test('the game says which number each material gets, and only that changes', () => {
   const roof = getRoofCases().find((c: { name: string }) => c.name === 'box Hipped across');
   const own = buildRoof(roof).getGeometry(), other = buildRoof(roof, Object.fromEntries(all.names.map((name: string, i: number) => [name, 200 - i]))).getGeometry();
@@ -80,9 +91,15 @@ test('the game says which number each material gets, and only that changes', () 
   assert.deepEqual([...new Set<number>(own.textureIdBuffer)].map(id => all.names[id]).sort(), ['roof_concrete', 'roof_generic_3', 'roof_metal']);
 });
 
-test('a table of the game with a gap is refused, not drawn as something else', () => {
-  const box = getRoofCases()[0].rings;
-  for (const wrong of [undefined, NaN, -1, 256, 1.5]) assert.throws(() => getBuilder(box, { ...numbers, roof_thatch: wrong as number }), /roof_thatch$/);
+test('a material without a number is refused where it is used, not drawn as something else', () => {
+  const roof = getRoofCases().find((c: { name: string }) => c.name === 'box Hipped across'), [used, wall, window] = [roof.roof.textureId, roof.walls.textureIdWall, roof.walls.textureIdWindow].map(id => all.names[id]);
+  for (const name of [used, wall, window]) for (const wrong of [undefined, NaN, -1, 256, 1.5]) assert.throws(() => buildRoof(roof, { ...numbers, [name]: wrong as number }), new RegExp(`${name}$`));
+  // a table from before a material was added keeps working
+  const { roof_thatch: _, ...older } = numbers;
+  assert.deepEqual(buildRoof(roof, older).getGeometry(), buildRoof(roof).getGeometry());
+});
+
+test('a color the game lacks is refused', () => {
 
   const { check, colors } = inside(`
     export {checkBuildingColors as check} from './tile3d/taiwan/gameValues.ts';

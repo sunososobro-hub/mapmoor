@@ -9,7 +9,7 @@
 | `src/tile3d/builders/` | `Tile3DRing`、`Tile3DMultipolygon`、`utils`、`skeleton` |
 | | `RoadBuilder`（一條路的面）、`SurfaceBuilder`（一塊面）、`FenceBuilder`、`GeometryGroundProjector`（把面切到地面格線上） |
 | | `Tile3DProjectedGeometryBuilder`：路、面、破碎的邊、圍籬、矮牆，切好鋪在地上 |
-| `src/tile3d/handlers/` | `VectorPolylineHandler`（路、鐵軌、圍籬、牆）、`BankHandler`（溪邊的石頭和姑婆芋） |
+| `src/tile3d/handlers/` | `VectorPolylineHandler`（路、鐵軌、圍籬、牆）、`BankHandler`（溪邊的石頭和姑婆芋）。`VectorAreaHandler`（各種面和建物）見 `docs/d3.md` |
 | `src/tile3d/groundMaterials.ts` | 地面的 45 個材質代號，`chooseGround` 決定一塊地用哪個（規則是 `classifyGround`） |
 | `src/tile3d/taiwan/` | `RoadSurfaceHandler`：把一塊圖磚的路面組成一整片（轉角、路口、標線、分隔島、路緣） |
 | | `StreetHandler`：路邊的東西。電線桿和電線、人行道和水泥地、紅線、水溝蓋、號誌、路燈、樹、盆栽、雜草、停著的機車 |
@@ -27,9 +27,9 @@
 - **地面改用材質代號**（`asphalt_road`、`road_paint` 等，只增不改），跟 `materials.ts` 同一種東西就同名。`addPolygon`、`addPath` 等收 `material`，不收 `textureId`。
   - 遊戲傳入一張 `materialNumbers`（代號 → 編號，做法同建物的 `docs/d3.md`），輸出的 `textureIdBuffer` 仍是編號，畫面端不用改。代號順序和 Tin 的 `ProjectedTextures` 相同。用到的代號沒有編號會直接報錯；沒用到的不管，所以以後加新代號不會弄壞舊的遊戲。
   - 破碎的邊是編號加 `FringeFlag`（128），所以會有破邊的材質，編號要在 127 以內。
-- **`TaiwanTownHandler` 拆成兩半**：路邊的東西是這裡的 `StreetHandler`，房子（零件屋、招牌、自動補的連棟）留在 Tin 等 #7。
+- **`TaiwanTownHandler` 拆成兩半**：路邊的東西是這裡的 `StreetHandler`，房子是 `HouseHandler`（`docs/d3.md`）。
   - `StreetHandler` 多收一個設定：`ground`（材質編號和指定表）、`scooterColors`（機車有幾種漆色）、`houseWidth`（零件屋寬）。`lots` 只看位置、朝向和門前寬度。
-  - 自動補房子的模式（`makeUpHouses`，遊戲沒有用）留給 #7；要用的 `getDensityMap`、`getBuildingTest`、`TownClasses` 在 `townDensity.ts`。
+  - 自動補房子的模式（`makeUpHouses`）在 `HouseHandler`；兩邊都用的 `getDensityMap`、`getBuildingTest`、`TownClasses` 在 `townDensity.ts`。
   - 地面和物件的順序跟原來一樣；只有房子地基的遮罩改排在鋪面的遮罩前或後，由呼叫端決定（`docs/d1/shim/TaiwanTownHandler.ts` 照原順序排）。
 - 指定給單一物件的材質（`choices`）每次傳入，不記在模組裡。要先用 `parseGroundChoices` 濾過。
 - `GroundSource` 的型別移到 `Tile3DProjectedGeometry.ts`。
@@ -64,6 +64,8 @@
 | 淡水河邊 54886/28054 | 1465 | 1460 |
 | 台北市區 54894/28055 | 3187 | 3159 |
 | 富士河口湖 58029/25847 | 545 | 553 |
+
+（這張表是搬建物之前量的；現在這支比對連建物也換上這裡的，新的數字在 `docs/d3.md`。）
 
 加起來 14.77 秒和 14.81 秒，差距在量測誤差內。真手機未測。
 
