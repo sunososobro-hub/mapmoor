@@ -1,0 +1,47 @@
+name: test
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - if: github.event_name == 'pull_request'
+        run: node scripts/check-release.mjs --base "origin/$GITHUB_BASE_REF"
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+  # The real CDN, serving the commit under test
+  online:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # a commit from a fork is not in this repository, so the CDN cannot serve it
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ github.event.pull_request.head.sha || github.sha }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:online
+  preview:
+    needs: [test, online]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    concurrency: { group: preview }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: ./scripts/publish-preview.sh
+        env: { GH_TOKEN: '${{ github.token }}' }
