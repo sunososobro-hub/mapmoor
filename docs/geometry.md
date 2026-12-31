@@ -9,14 +9,13 @@
 | `src/tile3d/builders/` | `Tile3DRing`、`Tile3DMultipolygon`、`utils`、`skeleton` |
 | `src/tile3d/taiwan/` | `Grid`、`geometry`、`polygons`（clipper-lib）、`region` |
 | `src/tile3d/` | `utils`、`tileGrid`、`typedArrays` |
-| `src/earthworks/grid.ts` | 地面格線，`tileGrid` 要用；其餘的整地程式由 #6 搬 |
+| `src/earthworks/grid.ts` | 地面格線，`tileGrid` 要用；整地的其他程式見 `docs/ground.md` |
 
 ## 跟 Tin 原版不同的地方
 - `Tile3DInstance` 只留種類和座標。看多遠、分幾級、哪個模型（`Tile3DInstanceLODConfig`、`InstanceStructureSchemas`、`…Far`／`…Mid`／`…Flat`）留在 Tin。
 - `GroundSource` 的型別移到 `Tile3DProjectedGeometry.ts`；`groundMaterials.ts` 有貼圖編號，不搬。
 - `getTile3DBuffersTransferables` 跟 Tin 的緩衝區綁在一起，留在 Tin。
-- `builders/utils` 少了 `projectGeometryOnTerrain`、`projectLineOnTerrain`：引用 #6 的 `earthworksCutter`、`GeometryGroundProjector`，等那兩個檔進來再補。
-- `EarthworksBuffers` 的型別暫時寫在 `Tile3DFeatureCollection.ts`，#6 搬好後改引用。
+- `builders/utils` 少了 `projectGeometryOnTerrain`、`projectLineOnTerrain`：引用的 `GeometryGroundProjector` 由 #6 搬，進來再補（`earthworksCutter` 已在 `src/earthworks/`）。
 - 骨架由遊戲傳入，見下一節。
 
 ## 斜屋頂的骨架要由遊戲傳入

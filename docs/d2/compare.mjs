@@ -1,0 +1,117 @@
+// Whole tiles built by a tin-apocalypse checkout, once with its own earthworks and terrain code and once with that of dist/mapmoor.js in
+// its place (docs/d2/shim), on the real map and heights. Run from this repo; the checkout needs its packages (npm ci --ignore-scripts):
+//   NODE_USE_ENV_PROXY=1 node docs/d2/compare.mjs ../tin-apocalypse [repeats]
+import {build} from 'esbuild';
+import {createHash} from 'node:crypto';
+import {existsSync, mkdtempSync, readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+
+const tin = path.resolve(process.argv[2] ?? '../tin-apocalypse'), repeats = Number(process.argv[3] ?? 5);
+const root = path.resolve(import.meta.dirname, '../..'), shim = path.join(import.meta.dirname, 'shim'), dir = mkdtempSync(path.join(tmpdir(), 'd2-'));
+globalThis.Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
+globalThis.self ??= globalThis;
+
+const names = ['Tile3DFromVectorProvider:lib/tile-processing/tile3d/providers/Tile3DFromVectorProvider', 'EarthworksMap:lib/earthworks/EarthworksMap',
+	'TerrainHeightProvider:app/terrain/TerrainHeightProvider', 'OwnElevationFetcher:app/terrain/OwnElevationFetcher', 'Config:app/Config'];
+const entry = names.map(n => n.split(':')).map(([name, from]) => `export {default as ${name}} from '~/${from}';`).join('') +
+	"export * from '~/app/terrain/islandLand'; export {toMap, showIsland} from '~/lib/scenery/island'; export {setMapmoor} from '~/lib/mapmoor'; export {getFirstCell} from '~/lib/earthworks/EarthworksMap';";
+const used = new Set();
+async function bundle(name, isNew) {
+	const outfile = path.join(dir, `${name}.mjs`);
+	await build({
+		stdin: {contents: entry, resolveDir: tin, loader: 'ts'}, bundle: true, format: 'esm', platform: 'node', mainFields: ['module', 'main'], outfile, logLevel: 'error',
+		tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}, define: {'process.env.NODE_ENV': '"production"'},
+		loader: {'.wasm': 'file', '.png': 'empty', '.svg': 'empty'},
+		plugins: [{name: 'tin', setup(b) {
+			// only for the web; roofs are not what is compared here, and Tin's own tests leave them out as well
+			b.onResolve({filter: /^straight-skeleton$/}, () => ({path: 'skeleton', namespace: 'stub'}));
+			b.onLoad({filter: /.*/, namespace: 'stub'}, () => ({contents: 'export const SkeletonBuilder = {buildFromPolygon: () => null};'}));
+			b.onLoad({filter: /VectorAreaHandler\.ts$/}, a => ({contents: readFileSync(a.path, 'utf8').replace('* as Simplify', 'Simplify'), loader: 'ts'}));
+			b.onResolve({filter: /^~\//}, a => {
+				const inShim = path.join(shim, a.path.slice(2).replace(/^(lib|app)\//, '') + '.ts');
+				if (isNew && existsSync(inShim)) { used.add(path.relative(shim, inShim)); return {path: inShim}; }
+				return b.resolve(path.join(tin, 'src', a.path.slice(2)), {kind: a.kind, resolveDir: tin});
+			});
+		}}]
+	});
+	return import(outfile);
+}
+
+// every range is downloaded once: the same bytes for both, and the times are not those of the network
+const real = globalThis.fetch, got = new Map();
+globalThis.fetch = async (url, options) => {
+	const key = `${url} ${new Headers(options?.headers).get('range')}`;
+	if (!got.has(key)) got.set(key, real(url, options).then(async r => ({status: r.status, headers: [...r.headers], body: await r.arrayBuffer()})));
+	const {status, headers, body} = await got.get(key);
+	return new Response(body.slice(0), {status, headers});
+};
+Math.random = () => 0.37;
+const say = console.log; console.log = console.warn = console.error = () => {}; // a line for every roof without its skeleton and every unknown tag
+
+const [before, after] = [await bundle('old', false), await bundle('new', true)];
+for (const code of [before, after])  code.setMapmoor(Mapmoor);
+
+const tileAt = (lat, lon) => [Math.floor((lon + 180) / 360 * 65536), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 65536)];
+const Places = {
+	'台北101': tileAt(25.0339, 121.5645), '綠島南寮漁港': tileAt(22.6590, 121.4740), '中壢': tileAt(24.9123, 121.1440), '高雄港': tileAt(22.6150, 120.2810),
+	'基隆港': tileAt(25.1320, 121.7420), '阿里山': tileAt(23.5100, 120.8030), '淡水河口': tileAt(25.1745, 121.4180), '自製島碼頭': tileAt(22.3515, 120.4405)
+};
+const Size = 40075016.68 / 65536;
+
+/** As TerrainSystem, TileSystem and MapWorkerSystem put it together */
+function game(code) {
+	const elevation = new code.OwnElevationFetcher(`${code.Config.OwnMapEndpoint}/${code.Config.OwnHeightFile}`, code.addIsland);
+	const heights = new code.TerrainHeightProvider(12, 13, {fetchHeights: elevation.fetch, keepsFullSize: true});
+	heights.setFallbackState(false);
+	return {code, elevation, heights};
+}
+async function buildTile({code, heights}, x, y, isIsland) {
+	code.showIsland(isIsland);
+	const around = new Set([-1, 0, 1].flatMap(i => [-1, 0, 1].map(j => `${x + i >> 4},${y + j >> 4}`)));
+	const wanted = Promise.all([...around].map(k => heights.heightLoader.getOrLoadTile(...k.split(',').map(Number), 12, 'compare')));
+	const timer = setInterval(() => heights.update(), 5);
+	await wanted; clearInterval(timer);
+	if (isIsland) await code.loadIslandLand();
+	const [ox, oz] = [Size * (32768 - y - 1), Size * (x - 32768)];
+	const ask = get => async p => Float64Array.from({length: p.length / 2}, (_, i) => get(p[i * 2] + ox, p[i * 2 + 1] + oz));
+	const params = {overpassEndpoint: '', hasEarthworks: true, isForestDense: true, heightPromise: ask((a, b) => heights.getLandHeight(a, b, false)),
+		...(isIsland && {finePromise: ask((a, b) => code.getIslandLand(a, b) ?? NaN)})};
+	const t = performance.now(), tile = await new code.Tile3DFromVectorProvider(params).getCollection({x, y, zoom: 16}), ms = performance.now() - t;
+	// what people, cars and things ask for
+	const cell = code.getFirstCell(x, y);
+	if (tile.earthworks) heights.earthworks.add(tile.earthworks, ...cell);
+	const ground = Float64Array.from({length: 101 * 101}, (_, i) => heights.getHeightGlobalInterpolated(ox + (i % 101) * Size / 100, oz + Math.floor(i / 101) * Size / 100, i % 2 === 0) ?? -9999);
+	if (tile.earthworks) heights.earthworks.remove(tile.earthworks, ...cell);
+	return {tile, ground, ms};
+}
+function digest(value) {
+	const hash = createHash('sha256'), seen = new Set();
+	(function walk(v) {
+		if (ArrayBuffer.isView(v)) { hash.update(`${v.constructor.name}${v.length}`); hash.update(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); }
+		else if (v && typeof v === 'object') {
+			if (seen.has(v)) { hash.update('again'); return; }
+			seen.add(v);
+			const pairs = v instanceof Map || v instanceof Set ? [...v.entries()] : Object.entries(v);
+			for (const [k, w] of pairs) { hash.update(`${k}:`); walk(w); }
+			hash.update('}');
+		} else hash.update(`${typeof v}${Object.is(v, -0) ? '-0' : String(v)};`);
+	})(value);
+	return hash.digest('hex').slice(0, 12);
+}
+
+const [one, two] = [game(before), game(after)], rows = [], times = [0, 0];
+let bad = 0;
+for (const [name, [x, y]] of Object.entries(Places)) {
+	const isIsland = name.startsWith('自製島'), a = await buildTile(one, x, y, isIsland), b = await buildTile(two, x, y, isIsland);
+	const parts = Object.keys(a.tile).filter(k => digest(a.tile[k]) !== digest(b.tile[k]));
+	if (digest(a.ground) !== digest(b.ground)) parts.push('ground');
+	bad += parts.length > 0;
+	const heights = [...a.ground].filter(h => h !== -9999), blocks = a.tile.earthworks ? a.tile.earthworks.blocks.length / 672 : 0;
+	rows.push(`${name} ${x}/${y}：整地 ${blocks} 格${a.tile.earthworks?.walls ? '＋岸壁' : ''}，地面 ${Math.min(...heights).toFixed(2)}～${Math.max(...heights).toFixed(2)} m，${parts.length ? `不同：${parts}` : '全部相同'} ${digest(a.tile)} ${digest(b.tile)}`);
+	for (let i = 0; i < repeats; i++) { times[0] += (await buildTile(one, x, y, isIsland)).ms; times[1] += (await buildTile(two, x, y, isIsland)).ms; }
+}
+const at = execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], {cwd: tin, encoding: 'utf8'}).trim();
+say(`tin ${at}，mapmoor build ${Mapmoor.build}；換成 mapmoor 的檔：${[...used].sort().join('、')}\n${rows.join('\n')}\n建一塊的時間（各 ${repeats} 次合計，不含下載）：舊 ${times[0].toFixed(0)} ms，新 ${times[1].toFixed(0)} ms`);
+process.exit(bad ? 1 : 0);

@@ -1,6 +1,6 @@
 {
-  "version": "0.1.1",
-  "build": "4e7c19d3a6711a7b",
+  "version": "0.2.1",
+  "build": "e53b8a2e5ed0cf8e",
   "exports": [
     "ChoiceNames",
     "MaterialNames",
@@ -9,6 +9,10 @@
     "convertCommandsToLineString",
     "convertCommandsToPoints",
     "convertCommandsToPolygon",
+    "createBumps",
+    "createCoast",
+    "createEarthworks",
+    "createEarthworksMap",
     "createKeptSource",
     "createMapboxReader",
     "createOverpassReader",
@@ -18,8 +22,14 @@
     "decodeVectorTileLayers",
     "getAreaQualifiers",
     "getBuildingParams",
+    "getCornerWeights",
+    "getFirstCell",
+    "getGroundGrid",
     "getPathParams",
     "getPathParamsFromTags",
+    "getRoadStrips",
+    "loadFineLand",
+    "loadLandHeights",
     "mapmoorInfo",
     "parseGroundChoices",
     "readVectorTileLayers",
@@ -28,24 +38,29 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 111545,
-      "gzip": 36409,
-      "sha256": "b909ed27b25314b7cf51bda88e32ddd15d3169e8ae694a2d060287e0656fd373"
+      "bytes": 134369,
+      "gzip": 45548,
+      "sha256": "702e4393f69a86a8d1a38de4bec5b577a54c2ab7da38b0a0f39259a89d97aec9"
     },
     "loader.js": {
       "bytes": 8946,
       "gzip": 3108,
-      "sha256": "2e622fc7bde68d641027e89692ccba13ed3ba41a6472c2c0226c59fc3b8f89ba"
+      "sha256": "fd13cdae8e500399a0172d5140306abb09860aad72396ed885876349c57de10b"
     },
     "vector.d.ts": {
       "bytes": 7644,
       "gzip": 2549,
       "sha256": "31b77800c43eb4a97618b4d61f2871f6b41e42c97e18988a85fc29f001c93668"
     },
+    "earthworks.d.ts": {
+      "bytes": 7554,
+      "gzip": 2522,
+      "sha256": "010c5e3bc865de00038492e6f7819695f1b5c4f04115c4d681314bdc43903da9"
+    },
     "mapmoor.d.ts": {
-      "bytes": 419,
-      "gzip": 232,
-      "sha256": "d8ad0c415eb7e2b69a7874a424f80910d20369e02e6739c7860684f5c547ea38"
+      "bytes": 452,
+      "gzip": 241,
+      "sha256": "6df7424a3bfaf08f6609b86ba0a6d33e5c20bb69a5439e4a71455c96dbf3214a"
     },
     "loader.d.ts": {
       "bytes": 3503,

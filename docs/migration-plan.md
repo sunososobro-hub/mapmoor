@@ -24,6 +24,9 @@
 | `src/lib/road-graph` | 路網；正式碼外部套件只有 `rbush` | Mapmoor |
 | `src/lib/earthworks` | 路基、海岸整地；正式碼沒有引用遊戲碼 | Mapmoor |
 | `src/app/terrain` | 高度抓取、解碼、GPU 貼圖 | 抓取與解碼歸 Mapmoor；GPU 部分不搬 |
+| 岸邊：`TP/tile3d` 的 `shores`、`smoothShore`、`seaSurface`、`coastSource`、`waterMap`、`flow`、`quays`、`quayWalls`、`quayFittings`、`handlers/ShoreHandler`、`builders/earthworksCutter` | 水岸、碼頭、水面的幾何 | Mapmoor（D2；要用 D1 的共用底層） |
+| 自製島（Tin #1031，計畫寫好後才加的）：`src/lib/scenery/island.ts`、`islandHeights.ts`、`src/app/terrain/islandLand.ts`、`src/lib/earthworks/fineLand.ts`，和 `Tile3DFromVectorProvider`、`fetchVectorTile` 的接線 | 在原本的地圖上加一座自己的島 | 做成通用的「外加一塊地」歸 Mapmoor（D2）：傳入圖磚檔、高度檔、原點和範圍；島的檔名、座標、起點、哪個模式顯示，留 Tin |
+| `tools/map/island` | 切島的圖磚和高度檔；`project.mjs` 另有一份座標 | 跟 E1 一起看，座標只留一份 |
 | `src/app/world/worker` | 圖磚 Worker 與訊息協定 | 協定歸 Mapmoor；指定表由 Tin 傳入 |
 | `src/app/three` | 畫面；`landCover.ts` 內有一段地面分類 | 分類改讀 Mapmoor；畫法歸 Partmoor，不在本計畫 |
 | `src/lib/math` | 全遊戲共用的數學 | 未定，在骨架單決定 |

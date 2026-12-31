@@ -1,4 +1,4 @@
-/* mapmoor 0.1.1 loader | MIT (c) 2026 sunososobro-hub | https://github.com/sunososobro-hub/mapmoor | see NOTICE | built from src/, do not edit */
+/* mapmoor 0.2.1 loader | MIT (c) 2026 sunososobro-hub | https://github.com/sunososobro-hub/mapmoor | see NOTICE | built from src/, do not edit */
 
 // src/loader.ts
 var Repo = "sunososobro-hub/mapmoor";
