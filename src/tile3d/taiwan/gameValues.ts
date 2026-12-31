@@ -12,6 +12,11 @@ export interface BuildingColors {
 	schoolWall: readonly number[];
 	/** Rolling shutters */
 	shutter: readonly number[];
+	/**
+	 * Optional: bare wall beside a shutter. When given, a shop front is one shop for each house width with one shutter at most,
+	 * and the rest of it is wall of this color, so no painted window shows through. Not one of the other colors
+	 */
+	shutterWall?: number;
 	templeWall: number;
 	templeRoof: number;
 	/** The ridge with its swallowtails */
@@ -64,6 +69,10 @@ export function completeBuildingColors(colors: BuildingColors, added: Readonly<R
 	for (const [name, older] of Object.entries(added)) {
 		all[name] ??= all[older];
 		kinds.set(name, kinds.get(older));
+	}
+
+	if (colors.shutterWall !== undefined) {
+		kinds.set('shutterWall', false);
 	}
 
 	const wrong = [...kinds].filter(([name, isList]) => {

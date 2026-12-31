@@ -1,4 +1,6 @@
 import getShopFront, {getWallSigns, hasShopFront, isTownKind, Point} from './tin/shopFront.ts';
+import getOwn from '../../src/tile3d/taiwan/shopFront.ts';
+import {Colors} from './tin/values.ts';
 
 // A 8 x 10 house; edge 0 goes along z = 0 and faces -z
 const ring: Point[] = [[0, 0], [8, 0], [8, 10], [0, 10]];
@@ -82,5 +84,21 @@ describe('shop fronts', () => {
 		expect([undefined, 'yes', 'school', 'residential', 'retail'].map(isTownKind)).toEqual([false, false, false, true, true]);
 		expect(hasShopFront({...d, buildingKind: 'school'})).toBe(false);
 		expect(hasShopFront({...d, buildingLevels: 6})).toBe(false);
+	});
+});
+
+describe('one shutter for each shop (tin-apocalypse#1169)', () => {
+	test('with a wall color the front is cut into house widths, one shutter each, and nothing is left open', () => {
+		for (const width of [3, 4.5, 8, 12, 22, 30]) {
+			const panels = getOwn({
+				...house, ring: <Point[]>[[0, 0], [width, 0], [width, 10], [0, 10]], roads: [[[-20, -5], [50, -5]]],
+				colors: {...Colors, shutterWall: 0xB9B6AE}, houseWidth: 4.5
+			});
+			const shops = Math.max(1, Math.round(width / 4.5));
+
+			expect(panels.filter(p => !p.isPlain).length).toBe(shops);
+			panels.filter(p => p.isPlain).forEach(p => expect(p.color).toBe(0xB9B6AE));
+			expect(panels.reduce((sum, p) => sum + p.b[0] - p.a[0], 0)).toBeCloseTo(width);
+		}
 	});
 });
