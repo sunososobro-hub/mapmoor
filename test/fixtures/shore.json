@@ -1,0 +1,72 @@
+{
+ "made up": {
+  "shore": "4 d98be1e296dde1a6",
+  "quays": "13 b2546d82fc64434c",
+  "coast": "1600 e71b1fd67597d585",
+  "flow": "1600 0bee1c83896300d1",
+  "ground": "69852 26c23900247702e0",
+  "still ground": "4 37bb8b676d6d6560",
+  "walls": "2376 dfb6794eaca205ea",
+  "fittings": "172 9643c78d8b719862",
+  "level sea": "5 b9634a580e754609",
+  "water": "65536 81cec2394efa636c",
+  "where water is": "1600 fffeabc9c3112d7e",
+  "sea behind walls": "5 3926e99164353003"
+ },
+ "Kaohsiung harbour 54664/28539": {
+  "shore": "2 6035898cf51312a9",
+  "quays": "47 18c9ac5956bd157e",
+  "coast": "1600 949ef1d5be2e57b3",
+  "flow": "0 0240f72a2f383796",
+  "ground": "13056 d8a36f25d9d10c96",
+  "still ground": "1 92d1062d1a5c52c8",
+  "walls": "3078 44b9625819750b59",
+  "fittings": "268 4e308645404421ba",
+  "level sea": "1 6d1e450daab11b47",
+  "water": "65536 1ba47e96dbfa3fa0",
+  "where water is": "1600 3cb7c3a038fcef67",
+  "sea behind walls": "1 0dd4b883e8d29a13"
+ },
+ "Nanliao on Green Island 54881/28531": {
+  "shore": "3 9af24ac3d9e74f74",
+  "quays": "37 e76c079f77513667",
+  "coast": "1600 ecef2954dc41b0f8",
+  "flow": "1600 1b1003cb18f82b33",
+  "ground": "42255 983d94cde659da9c",
+  "still ground": "4 f7d3011bfe3006b2",
+  "walls": "3402 6fea732938f39cdf",
+  "fittings": "279 39e961816c371e0b",
+  "level sea": "5 995b5c7fdf9da149",
+  "water": "65536 8c980b4370fc121f",
+  "where water is": "1600 934946fd6072a799",
+  "sea behind walls": "5 ae25a5ef3fc09f4d"
+ },
+ "mouth of the Tamsui 54871/28030": {
+  "shore": "1 e0c24f61492b3bbb",
+  "quays": "5 8112274b0b7060bc",
+  "coast": "1600 77b5224da3ea844d",
+  "flow": "1600 6ff40a8eb76e76a7",
+  "ground": "54963 100e6757c9fcb9ef",
+  "still ground": "3 23eae9b99927e1e5",
+  "walls": "1872 993977f750e65b37",
+  "fittings": "179 c304b527c976e1d3",
+  "level sea": "4 f3ac22ff42d51d5f",
+  "water": "65536 8cecab8ed1633d3b",
+  "where water is": "1600 ebc25163fe06dc12",
+  "sea behind walls": "4 ea96eabc2dd60df3"
+ },
+ "the Tamsui at Luzhou 54886/28054": {
+  "shore": "4 26ff81b1144568c7",
+  "quays": "11 0da95f03d0978024",
+  "coast": "1600 e4129835afaf6c36",
+  "flow": "1600 449d08fd2737f5f8",
+  "ground": "63567 06164f48f85f502d",
+  "still ground": "2 16791207cedb29c5",
+  "walls": "3060 2b99913995f92861",
+  "fittings": "224 10e0b5ceabef9d1c",
+  "level sea": "3 04341c0c0d17fdce",
+  "water": "65536 b972428fc3a8193f",
+  "where water is": "1600 c9aaec874edc938f",
+  "sea behind walls": "3 e8bad97229b7afe6"
+ }
+}

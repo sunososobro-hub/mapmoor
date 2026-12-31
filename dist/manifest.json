@@ -1,6 +1,6 @@
 {
   "version": "0.3.3",
-  "build": "e78abdc79c90b4f4",
+  "build": "1c62fc32b498187a",
   "exports": [
     "ChoiceNames",
     "MaterialNames",
@@ -21,12 +21,15 @@
     "createMapboxReader",
     "createOverpassReader",
     "createTerrariumSource",
+    "createTileCoast",
     "createVectorTileReader",
     "createVectorTileSource",
+    "createWaterFlow",
     "decodeHeightTile",
     "decodeTerrarium",
     "decodeVectorTile",
     "decodeVectorTileLayers",
+    "extendSeaToWalls",
     "getAreaQualifiers",
     "getBuildingParams",
     "getCornerWeights",
@@ -34,20 +37,31 @@
     "getGroundGrid",
     "getPathParams",
     "getPathParamsFromTags",
+    "getQuayFittings",
+    "getQuayWalls",
     "getRoadStrips",
+    "getShoreGround",
+    "getShoreMarks",
+    "getShoreOnTile",
+    "getWaterMap",
+    "layQuays",
+    "levelSea",
     "loadFineLand",
     "loadLandHeights",
     "mapmoorInfo",
+    "moveShore",
     "parseGroundChoices",
     "readVectorTileLayers",
+    "readWallWater",
+    "readWaterMap",
     "vectorTileTagTypes",
     "version"
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 143825,
-      "gzip": 49004,
-      "sha256": "f1a16d0da8a606be4732e401ddda8d3a07e6853a1c3af6035299468686958566"
+      "bytes": 302847,
+      "gzip": 96829,
+      "sha256": "79c8afb4e06885c955afe18a76e21e98713fa50333b642874e3222a7c91f28eb"
     },
     "loader.js": {
       "bytes": 8946,
@@ -69,10 +83,15 @@
       "gzip": 2045,
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
+    "shore.d.ts": {
+      "bytes": 6591,
+      "gzip": 2272,
+      "sha256": "757003994c058ec5d5d267156c9ab3cc47b0a4942bb4936c5474f4fb88e2c273"
+    },
     "mapmoor.d.ts": {
-      "bytes": 482,
-      "gzip": 247,
-      "sha256": "56cba88abeabedad8021b750f6f87841d6fde5c36bd8f54b4004b1f3eddf8871"
+      "bytes": 510,
+      "gzip": 251,
+      "sha256": "4f486d819e09160f786ec3f7da473857f9b1d27871727682c3298da7c2c56e77"
     },
     "loader.d.ts": {
       "bytes": 3503,
