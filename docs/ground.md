@@ -16,7 +16,7 @@
 | `getGroundGrid()`、`getCornerWeights` | `grid.ts` 的常數，加上 `Reach`、`IndexSide`、`WallUnit`、`QuayTop`、`BedDepth`、`CoastShare` |
 
 - `getLie` 回傳位元，數字跟 Tin 的 `Lie` 相同。
-- `earthworksCutter` 還沒公開：它靠「正在蓋的那一塊」這個模組層變數，要跟岸邊的程式一起搬完才有用。
+- 依整地切開地面的 `useEarthworks`、`isCellChanged`、`cutInCell`（`earthworksCutter`）跟道路一起公開，見 `docs/geometry.md`。
 
 ## 高度的抓取與解碼
 
