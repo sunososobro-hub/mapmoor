@@ -11,7 +11,7 @@ try {
     const what = `${mode}, ${name}`, r = await visit({ mode, channel: 'game', versionsTimeoutMs: 1000, timeoutMs: 1500 }, [['**/versions.json', versions], ['**/dist/mapmoor.js', file]]);
     const want = reason ? ['local', null, manifest.build] : ['online', commit, manifest.build];
     assert.equal(r.error, undefined, what); assert.deepEqual([r.source, r.commit, r.build], want, what); reason ? assert.match(r.onlineError, reason, what) : assert.equal(r.onlineError, null, what);
-    assert.equal(r.info.build, manifest.build, what); assert.deepEqual(r.left, [], `${what}: nothing left on the page`);
+    assert.equal(r.info.build, manifest.build, what); assert.deepEqual(r.ground, { material: 'grass', basis: 'object' }, what); for (const w of r.workers) assert.deepEqual(w.ground, r.ground, what); assert.deepEqual(r.left, [], `${what}: nothing left on the page`);
     assert.equal(r.workers.length, 2); for (const w of r.workers) { assert.deepEqual([w.source, w.commit, w.build], want, what); assert.deepEqual(w.info, r.info, what); assert.deepEqual([w.left, w.heard], [[], []], what); }
     assert.equal(r.graphics, mode === 'webgpu' ? 'GPUDevice' : 'WebGL2RenderingContext', what); assert.ok(r.frames > 0 && r.wrong === 0, what);
     if (name !== 'broken code') assert.deepEqual(r.errors, [], what);

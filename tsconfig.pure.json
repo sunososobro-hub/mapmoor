@@ -1,0 +1,6 @@
+{
+  "//": "Classification code must run anywhere: no DOM, no Node, no packages",
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["es2022"], "types": [] },
+  "include": ["src/materials.ts"]
+}

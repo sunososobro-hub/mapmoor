@@ -1,3 +1,4 @@
+export * from './materials';
 export declare const version: string;
 export declare const build: string;
 export interface MapmoorInfo {
