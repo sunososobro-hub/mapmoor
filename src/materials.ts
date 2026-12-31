@@ -146,7 +146,7 @@ const AreaMaterials: Partial<Record<GroundKind, MaterialName>> = {
 	farmland: 'farmland', helipad: 'helipad', shrubbery: 'forest_floor'
 };
 /** Paved areas, whose surface tag picks the material. A court, a lawn or water keeps its own */
-const TaggedAreas: readonly GroundKind[] = ['pavement', 'asphalt', 'roadwayArea', 'roadwayIntersection'];
+const TaggedAreas: readonly GroundKind[] = ['pavement', 'asphalt', 'roadwayArea', 'roadwayIntersection', 'quay'];
 
 /** In this order: the game's choice for this very object, then the surface tag, then the usual material of the kind */
 export function classifyGround({kind, tags = {}, object, choices, pathMaterial, intersectionMaterial}: GroundQuery): GroundAnswer {

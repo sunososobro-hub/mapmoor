@@ -102,6 +102,6 @@ C、D 段每張都包含 Tin 端的接線 PR，接好並驗收完才算完成。
 
 - `src/lib/math` 要搬、複製還是做成共用套件。
 - Tin #519 寫「地形環、地圖分頁、頂點壓縮不抽」。這幾項屬於畫面端，本計畫先不搬。
-- `VectorAreaHandler.ts` 完整的面類型對照只核對了吃 `surface` 的四類（pavement、asphalt、roadwayArea、roadwayIntersection）。
+- `VectorAreaHandler.ts` 完整的面類型對照只核對了吃 `surface` 的五類（pavement、asphalt、roadwayArea、roadwayIntersection，以及 Tin #1018 加的 quay）。
 - `TP` 的 `taiwan` 目錄還沒逐檔分類。
 - 地圖以外的檔頭授權聲明沒有逐檔查；搬每個檔時要看。

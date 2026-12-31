@@ -91,11 +91,19 @@ test('a roadway changes for paving_stones, and keeps what the path table says ot
 });
 
 test('only paved areas read the surface tag', () => {
-	for (const kind of ['pavement', 'asphalt', 'roadwayArea', 'roadwayIntersection'] as const) assert.equal(ask(kind, 'concrete'), 'concrete surface');
-	for (const kind of ['grass', 'water', 'pitch', 'sand', 'quay', 'garden', 'helipad', 'cycleway', 'runway'] as const) {
+	for (const kind of ['pavement', 'asphalt', 'roadwayArea', 'roadwayIntersection', 'quay'] as const) assert.equal(ask(kind, 'concrete'), 'concrete surface');
+	for (const kind of ['grass', 'water', 'pitch', 'sand', 'rock', 'garden', 'helipad', 'cycleway', 'runway'] as const) {
 		assert.match(ask(kind, 'paving_stones'), / default$/, kind);
 	}
 	assert.equal(classifyGround({kind: 'roadwayIntersection', intersectionMaterial: 'cobblestone'}).material, 'cobblestone');
+});
+
+// tin-apocalypse#1018
+test('a quay is concrete, or what its surface tag says', () => {
+	for (const s of [undefined, 'gravel', 'wood', 'toString']) assert.equal(ask('quay', s), 'concrete default', s);
+	assert.equal(ask('quay', 'asphalt'), 'asphalt surface');
+	assert.equal(ask('quay', 'paving_stones'), 'paving_stones surface');
+	assert.deepEqual(classifyGround({kind: 'quay', tags: {surface: 'asphalt'}, object: 'way/1', choices: {'way/1': 'sand'}}), {material: 'sand', basis: 'object'});
 });
 
 test('the game\'s own choice wins, except for water and rails', () => {
