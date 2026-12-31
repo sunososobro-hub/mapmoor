@@ -28,6 +28,15 @@
 		"skipped": "a4aecd6f0deaade4",
 		"nearest": "c01c2b8fabf97ab2"
 	},
+	"dividedRoads": {
+		"linesOverJunctions": "e6b1dab55a3875bc",
+		"linesUpToJunctions": "e6b1dab55a3875bc",
+		"roadSurface": "631cefaa8bdf348d",
+		"areas": "4ec57f454d98a202",
+		"street": "89eea2fb633ba00d",
+		"onStreet": "68 flowerPot, 58 litter_bricks, 96 litter_glass, 252 litter_paper, 6 mailboxPair, 2690 mask, 9529 projected, 305 scooter0, 318 scooter1, 315 scooter2, 369 scooter3, 303 scooter4, 328 scooter5, 1016 shrubbery, 38 streetLamp, 63 trafficCone, 57 trafficLight, 8 transformerBox, 42 trash_bags, 355 tree, 129 utilityPole, 320 wire",
+		"banks": "4f53cda18c2baa0c"
+	},
 	"tile": {
 		"junctions": "60 junctions",
 		"junctionShapes": "922ebfc8fd41ce5c",
@@ -65,5 +74,14 @@
 		"onCutLand": "a643c308d4f64fee",
 		"appendArray": "87f39773a69b0892",
 		"counts": "32 kerbs, 283 painted, 591 paved, 22 lights, 50 pots, 405 trees, 490 at the roadside, 1136 weeds, 1358 scooters"
+	},
+	"surfaces": {
+		"linesOverJunctions": "9149cf9ca3de0613",
+		"linesUpToJunctions": "9149cf9ca3de0613",
+		"roadSurface": "495495a0ebd1fda7",
+		"areas": "05ad8e5b45a4f7b1",
+		"street": "f2ff5ec02827fb07",
+		"onStreet": "50 flowerPot, 28 litter_bricks, 58 litter_glass, 145 litter_paper, 2 mailboxPair, 1958 mask, 7282 projected, 242 scooter0, 264 scooter1, 262 scooter2, 241 scooter3, 218 scooter4, 264 scooter5, 727 shrubbery, 26 streetLamp, 40 trafficCone, 22 trafficLight, 10 transformerBox, 31 trash_bags, 230 tree, 89 utilityPole, 204 wire",
+		"banks": "6b1f119ae32d54a6"
 	}
 }

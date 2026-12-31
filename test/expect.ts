@@ -9,8 +9,11 @@ export default function expect(got: any) {
 		toEqual: (want: unknown) => assert.deepEqual(got, want),
 		toBeNull: () => assert.equal(got, null),
 		toBeUndefined: () => assert.equal(got, undefined),
+		toContain: (want: unknown) => assert.ok(got.includes(want), `${want} should be in there`),
+		toMatchObject: (want: object) => assert.partialDeepStrictEqual(got, want),
 		toHaveLength: (want: number) => assert.equal(got.length, want),
 		not: {
+			toContain: (want: unknown) => assert.ok(!got.includes(want), `${want} should not be in there`),
 			toBe: (want: unknown) => assert.ok(!Object.is(got, want), `${got} should not be ${want}`),
 			toContainEqual: (want: unknown) => assert.ok(!got.some((one: unknown) => isDeepStrictEqual(one, want)), 'should not be in there')
 		},
