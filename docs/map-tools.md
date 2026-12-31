@@ -18,7 +18,7 @@
 
 ## 寫入端（Worker `tiecuo-map`）
 
-**`worker.js` 改好了，還沒部署；線上仍是只認 Tin 的舊版。** 部署了就改這一句。
+**2026-12-31 已部署，線上跟 `tools/map/worker.js` 相同**（版本 `cc986d2b-a613-420f-8d85-9793e36e214a`；上一版是 `e6f135fb-e98a-40f2-abaa-5e80f21b6be2`，只認 Tin）。以後改 `worker.js`，合併不會自動部署，要照下面「部署與退回」做，再改這一句。
 
 | 誰（都只限 `main`，push、手動、排程） | 存 `t/` | `v/map-test.json` | `v/map.json` |
 |---|---|---|---|
