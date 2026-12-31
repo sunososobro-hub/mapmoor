@@ -16,7 +16,7 @@
 | `getGroundGrid()`、`getCornerWeights` | `grid.ts` 的常數，加上 `Reach`、`IndexSide`、`WallUnit`、`QuayTop`、`BedDepth`、`CoastShare` |
 
 - `getLie` 回傳位元，數字跟 Tin 的 `Lie` 相同。
-- 依整地切開地面的 `useEarthworks`、`isCellChanged`、`cutInCell`（`earthworksCutter`）跟道路一起公開，見 `docs/geometry.md`。
+- `earthworksCutter`（`useEarthworks`、`cutInCell`）由道路那邊公開，見 `docs/geometry.md`。它記著「正在蓋的那一塊」，整個遊戲只能有這裡這一份。
 
 ## 高度的抓取與解碼
 
@@ -40,6 +40,27 @@
 - `addTo` 接 `createHeightSource` 的 `addOwn`；`getMapFile` 接 `createVectorTileSource` 的 `smallMapFile`；`loadFine` 後用 `getLand`、`getFloor` 問細的高度。
 - 要不要顯示、廟前的地要不要整平，由遊戲決定。
 
+## 岸邊
+
+`src/tile3d/shore/` 和 `src/tile3d/handlers/ShoreHandler.ts` 來自 Tin `28f85104`，規則一字不改，只有貼圖編號改成傳入。公開的函式（型別在 `src/shore.d.ts`）：
+
+| 函式 | Tin 原本的名字 |
+|---|---|
+| `getShoreOnTile`、`moveShore` | 同名（`coastSource`）：這塊圖磚有哪些水、港池、港區、防波堤 |
+| `createTileCoast({map, own, around, getNatural, scale})` | `coastSource` 的 `getCoast`；結果就是 `createCoast` 的物件 |
+| `layQuays({map, scale})` | 同名：港區換成水泥、柏油或石頭地 |
+| `createWaterFlow({own, loadAround, getHeights, scale})` | `WaterFlow.create`：水往哪流、多陡 |
+| `createShoreGround({map, flow, scale, materialNumbers})` | `ShoreHandler`：溪、岸、河心的面 |
+| `getQuayWalls`、`getQuayFittings` | 同名：岸壁和路緣、繫船柱和輪胎 |
+| `levelSea`、`extendSeaToWalls` | `levelSea`、`reachWalls`：海面拉平、水延伸到岸壁後面。直接改傳入的陣列 |
+| `getWaterMap`、`readWaterMap`、`readWallWater` | 同名：哪裡看得到水 |
+| `getShoreMarks()` | `SeaLevelFlag`、`StripeMark`、`WaterCells` 三個數字，shader 要對得上 |
+
+- **材質**：遊戲傳入 `water`、`shore`、`concrete` 的編號（給整張地面的表也可以）。用到的代號沒有編號會直接報錯並寫出是哪個。
+- **順序**：`getShoreOnTile` → `layQuays` → `createTileCoast` → 整地 → 在 `useEarthworks` 裡取 `createShoreGround` 的面 → `levelSea` → `getWaterMap` → `extendSeaToWalls`。
+- 外框是一般物件；沒有頂點的面（溪整條在圖磚外）外框是 `null`。遊戲要當成「空的」，不能當成原點上的一個點，不然整塊圖磚的外框會被拉到原點。
+- 消波塊（`breakwaterArmour`、`armourOnTile`）還在 Tin，等 sunososobro-hub/tin-apocalypse#1069。岸邊的程式沒有用到它；它要的防波堤外框在 `getShoreOnTile` 的 `breakwaters`。
+
 ## 遊戲接上時要注意
 
 - `cacheName` 是玩家瀏覽器裡的快取名，換名字會讓玩家重抓。Tin 傳 `tiecuo-map`。
@@ -61,3 +82,11 @@
 - 屋頂骨架只能在瀏覽器跑，兩邊都略過。
 - 建一塊的時間（9 塊各 5 次合計，不含下載，雲端容器、非手機）：舊 40.9 秒、新 40.4 秒，在誤差內。
 - `dist/mapmoor.js` 變成約 139 KB（gzip 47 KB）。
+
+### 岸邊
+
+2026-12-31，Tin `28f85104` 和它的相容層分支 `item/mapmoor-6-shore`：
+- 同一支 `compare.mjs`，多加了新竹南寮漁港、烏石港、愛河口、日月潭、關渡，共 14 塊，整塊輸出、地面高度、高度檔全部逐位元相同。建造時間（各 5 次合計）舊 53.8 秒、新 53.8 秒，在誤差內。雲端容器量的，真手機未測。
+- `node docs/d2/shore.mjs ../tin-apocalypse`：自編的港口、高雄港、綠島南寮漁港、淡水河口、蘆洲河邊，從地圖到水面的 12 個步驟逐步比，全部相同。答案存在 `test/fixtures/shore.json`，`npm test` 不用 Tin 也會比。
+- 故意改壞 27 處（岸寬、流向、碼頭寬、路緣高 1 公釐、輪胎高 1 公釐、海面、水的範圍等），都有抓到。
+- Tin 原有的測試搬到 `test/shore/`，題目不改。

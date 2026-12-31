@@ -1,0 +1,46 @@
+// What is built and drawn along the water: harbours, quays, banks, currents, the level sea. Moved from tin-apocalypse (see NOTICE, docs/ground.md).
+// Plain JavaScript on purpose: its types are shore.d.ts, and the code behind it is checked by tile3d/tsconfig.json.
+import ShoreHandler from './tile3d/handlers/ShoreHandler.ts';
+import getCoast from './tile3d/shore/coastSource.ts';
+import WaterFlow from './tile3d/shore/flow.ts';
+import buildFittings from './tile3d/shore/quayFittings.ts';
+import lay from './tile3d/shore/quays.ts';
+import buildWalls, {StripeMark} from './tile3d/shore/quayWalls.ts';
+import level, {reachWalls, SeaLevelFlag} from './tile3d/shore/seaSurface.ts';
+import drawWater, {WaterCells} from './tile3d/shore/waterMap.ts';
+import {TileSize} from './tile3d/tileGrid.ts';
+
+export {getShoreOnTile, moveShore} from './tile3d/shore/coastSource.ts';
+export {readWallWater, readWaterMap} from './tile3d/shore/waterMap.ts';
+
+const toCorner = ({x, y, z}) => ({x, y, z});
+/** The boxes are plain objects outside of here. One with nothing in it must not become a point at the corner of the tile */
+const toPlain = feature => {
+	const {isEmpty, min, max} = feature.boundingBox;
+
+	return {...feature, boundingBox: isEmpty ? null : {min: toCorner(min), max: toCorner(max)}};
+};
+
+export const getShoreMarks = () => ({seaLevel: SeaLevelFlag, stripe: StripeMark, waterCells: WaterCells});
+export const layQuays = ({map, scale}) => lay(map, scale);
+export const createTileCoast = ({map, own, around, getNatural, scale}) => getCoast(map, own, around, getNatural, scale);
+export const createWaterFlow = ({own, loadAround, getHeights, scale}) => WaterFlow.create(own, loadAround, getHeights, TileSize, scale);
+
+export function createShoreGround({map, flow = null, scale, materialNumbers}) {
+	const handler = new ShoreHandler(map, flow, materialNumbers);
+
+	handler.setMercatorScale(scale);
+
+	return {getRequestedHeightPositions: () => null, getFeatures: () => handler.getFeatures().map(toPlain)};
+}
+
+export function getQuayWalls({coast, roads = [], scale, materialNumbers}) {
+	const walls = buildWalls(coast, TileSize, scale, roads, materialNumbers);
+
+	return walls && toPlain(walls);
+}
+
+export const getQuayFittings = ({coast, getHeights, isClear, scale}) => buildFittings(coast, TileSize, scale, getHeights, isClear);
+export const levelSea = ({projected, coast, materialNumbers}) => level(projected, coast, materialNumbers);
+export const extendSeaToWalls = ({projected, coast, materialNumbers}) => reachWalls(projected, coast, materialNumbers);
+export const getWaterMap = ({projected, isBelowWall = null, materialNumbers}) => drawWater(projected, isBelowWall, materialNumbers);
