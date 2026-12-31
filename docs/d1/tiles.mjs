@@ -26,7 +26,7 @@ async function load(isHere, tin = wired && isHere ? path.resolve(wired) : path.r
 	const {outputFiles} = await build({
 		stdin: {contents: `export {default as Provider} from '${T}/providers/Tile3DFromVectorProvider'; export {setMapmoor} from '~/lib/mapmoor'; export {ProjectedTextures} from '${T}/textures';
 			export {setGroundChoices} from '${T}/groundMaterials'; export {GroundMaterialNames} from ${JSON.stringify(path.join(root, 'src/tile3d/groundMaterials.ts'))}; export {setSkeletonBuilder} from ${JSON.stringify(path.join(root, 'src/tile3d/builders/skeleton.ts'))};
-			export {default as Town} from '${T}/taiwan/TaiwanTownHandler';`, resolveDir: tin, loader: 'ts'},
+			${wired ? '' : `export {default as Town} from '${T}/taiwan/TaiwanTownHandler';`}`, resolveDir: tin, loader: 'ts'},
 		bundle: true, write: false, format: 'cjs', platform: 'node', alias: {'~': path.join(tin, 'src')}, nodePaths: [path.join(root, 'node_modules')], logLevel: 'error',
 		tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}, define: {'process.env.NODE_ENV': '"production"'},
 		// the game calls this one as a namespace, which only its own bundler lets through
@@ -46,6 +46,8 @@ const names = Object.keys(sides.tin.ProjectedTextures).map(n => other[n] ?? n.re
 if (String(names) !== String(sides.here.GroundMaterialNames)) throw new Error(`the names of the materials do not fit: ${names}`);
 
 const digest = value => value === undefined ? 'none' : createHash('sha256').update(JSON.stringify(value, (_, v) => ArrayBuffer.isView(v) ? [v.constructor.name, createHash('sha256').update(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)).digest('hex')] : Object.is(v, -0) ? '-0' : v)).digest('hex').slice(0, 16);
+/** The masks are drawn into one picture of one color: which comes first does not show, and the game no longer puts those of the streets between those of the houses */
+const isSamePieces = (a, b) => String(a.map(digest).sort()) === String(b.map(digest).sort());
 const Lands = {flat: () => 0, slope: (x, z) => 60 + x * 0.35 + 9 * Math.sin(z / 45)}, folders = [path.join(tin, 'src/lib/tile-processing/tile3d/roadScan'), path.join(root, 'test/fixtures')];
 const tiles = new Map(folders.flatMap(folder => readdirSync(folder).filter(f => f.endsWith('.pbf')).map(f => [f, path.join(folder, f)])));
 
@@ -89,7 +91,7 @@ const middle = list => list.sort((a, b) => a - b)[list.length >> 1].toFixed(0), 
 for (const [name, file] of [...tiles].sort()) {
 	for (const [landName, land] of Object.entries(Lands)) {
 		const [before, after] = [(await make(sides.tin, file, land)).tile, (await make(sides.here, file, land)).tile];
-		const different = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(k => digest(before[k]) !== digest(after[k]));
+		const different = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(k => digest(before[k]) !== digest(after[k]) && !(k === 'terrainMask' && isSamePieces(before[k], after[k])));
 		bad += different.length;
 		console.log(`${name} ${landName}: ${different.length ? `NOT the same: ${different.join(', ')}` : 'the same'}; ground ${points(before.projected)} vertices in ${before.projected.length} pieces, on it ${points(before.hugging)} in ${before.hugging.length}, ${before.instances.length} things`);
 	}

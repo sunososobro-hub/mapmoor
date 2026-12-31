@@ -5,7 +5,6 @@ import RoadGraph from '../road-graph/RoadGraph.ts';
 import type Intersection from '../road-graph/Intersection.ts';
 import type Road from '../road-graph/Road.ts';
 import Vec2 from '../math/Vec2.ts';
-import type Tile3DFeature from './features/Tile3DFeature.ts';
 import type Tile3DInstance from './features/Tile3DInstance.ts';
 import type Tile3DProjectedGeometry from './features/Tile3DProjectedGeometry.ts';
 import type Tile3DTerrainMaskGeometry from './features/Tile3DTerrainMaskGeometry.ts';
@@ -16,8 +15,6 @@ import Tile3DProjectedGeometryBuilder from './builders/Tile3DProjectedGeometryBu
 import Tile3DRing, {Tile3DRingType} from './builders/Tile3DRing.ts';
 import type {GroundMaterialNumbers, GroundSettings} from './groundMaterials.ts';
 import BankHandler from './handlers/BankHandler.ts';
-import type Handler from './handlers/Handler.ts';
-import type {RequestedHeightParams} from './handlers/Handler.ts';
 import PowerlineHandler from './handlers/PowerlineHandler.ts';
 import VectorNodeHandler from './handlers/VectorNodeHandler.ts';
 import VectorPolylineHandler from './handlers/VectorPolylineHandler.ts';
@@ -27,50 +24,12 @@ import RoadSpace, {Carriageway, Point} from './taiwan/roadSpace.ts';
 import type {RoadShape} from './taiwan/roadShape.ts';
 import RoadSurfaceHandler from './taiwan/RoadSurfaceHandler.ts';
 import StreetHandler, {HarbourShore, StreetLot} from './taiwan/StreetHandler.ts';
+import {join, type TilePart, withScale} from './tilePart.ts';
 
 // How a game asks for the roads of a tile and what stands along them (roads.d.ts). Only plain objects and arrays go in and out:
 // what works with Vec2 stays behind these functions
 
-/** A piece of a tile that is made in two steps: it asks for heights, then gives what there is */
-export interface TilePart {
-	getRequestedHeightPositions(): RequestedHeightParams | null;
-	getFeatures(): Tile3DFeature[];
-}
-
 type Junction = VectorAreaDescriptor['intersectionMaterial'];
-
-/** The heights of all handlers in one question */
-function join(handlers: Handler[]): TilePart {
-	return {
-		getRequestedHeightPositions: (): RequestedHeightParams | null => {
-			const asked = handlers.map(handler => handler.getRequestedHeightPositions()).filter(Boolean);
-
-			if (asked.length === 0) {
-				return null;
-			}
-
-			const positions = new Float64Array(asked.reduce((sum, one) => sum + one.positions.length, 0));
-			let at = 0;
-
-			for (const one of asked) {
-				positions.set(one.positions, at);
-				at += one.positions.length;
-			}
-
-			return {
-				positions,
-				callback: (heights): void => {
-					let from = 0;
-
-					for (const {positions: {length}, callback} of asked) {
-						callback(heights.slice(from, from += length / 2));
-					}
-				}
-			};
-		},
-		getFeatures: (): Tile3DFeature[] => handlers.flatMap(handler => handler.getFeatures())
-	};
-}
 
 /** What most of the roads that meet are made of; null where that is not known of three */
 function getJunctionMaterial({directions}: Intersection, materials: Map<Road, Junction>): Junction | null {
@@ -139,12 +98,6 @@ export function createMapObjects({map: {nodes, polylines}, scale, ground, hasRoa
 	}
 
 	return {points: join(points), lines: join(lines), junctions};
-}
-
-function withScale<T extends Handler>(handler: T, scale: number): T {
-	handler.setMercatorScale(scale);
-
-	return handler;
 }
 
 export const createPowerlines = ({map, scale}: {map: VectorFeatureCollection; scale: number}): TilePart => withScale(new PowerlineHandler(map), scale);
