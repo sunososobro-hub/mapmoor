@@ -1,6 +1,6 @@
 {
   "name": "mapmoor",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Shared code that turns OpenStreetMap data into game maps",
   "license": "MIT",
   "type": "module",
@@ -35,7 +35,6 @@
     "@types/rbush": "3.0.0",
     "esbuild": "0.28.2",
     "playwright": "1.63.0",
-    "straight-skeleton": "2.0.1",
     "typescript": "5.9.3"
   }
 }

@@ -3,15 +3,19 @@
 //   node docs/d3/baseline.mjs ../tin-apocalypse           compares with test/fixtures/buildings.json, exit 1 on any difference
 //   node docs/d3/baseline.mjs ../tin-apocalypse --write   writes that file
 //   node docs/d3/baseline.mjs ../tin-apocalypse --time    how long the tiles take
+// With --here the walls, the roofs and the outlines are those of src/ in place of Tin's own (docs/d3/shim); the rest stays Tin's
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { getRoofCases, hashGeometry, Types } from '../../test/roofCases.mjs';
+import { getAddedCases, getFenceCases, getRoofCases, hashFence, hashGeometry, Types } from '../../test/roofCases.mjs';
+import { loadSkeletonPackage, recordSkeletons } from '../../test/skeletons.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..'), args = process.argv.slice(2);
+const isHere = args.includes('--here');
 const tin = path.resolve(args.find(a => !a.startsWith('--')) ?? '../tin-apocalypse');
 const File = path.join(root, 'test/fixtures/buildings.json');
 const Tiles = { '中壢': [54821, 28082], '蘆洲': [54882, 28049], '台北市區': [54894, 28055], '斗六': [54735, 28238], '富士河口湖（台灣以外）': [58029, 25847] };
@@ -24,19 +28,26 @@ await build({
     export {default as Multipolygon} from '${T}/builders/Tile3DMultipolygon';
     export {default as Ring, Tile3DRingType as RingType} from '${T}/builders/Tile3DRing';
     export {default as Vec2} from '~/lib/math/Vec2';
+    export {default as FenceBuilder} from '${T}/builders/FenceBuilder';
     export {setMapmoor} from '~/lib/mapmoor';
-    export {SkeletonBuilder} from 'straight-skeleton';`, resolveDir: tin, loader: 'ts' },
-  bundle: true, format: 'cjs', platform: 'node', outfile: out, alias: { '~': path.join(tin, 'src') },
+    ${isHere ? `export {setSkeletonBuilder} from ${JSON.stringify(path.join(root, 'src/tile3d/builders/skeleton.ts'))};` : ''}`, resolveDir: tin, loader: 'ts' },
+  bundle: true, format: 'cjs', platform: 'node', outfile: out, external: ['straight-skeleton'], alias: { '~': path.join(tin, 'src') },
   tsconfigRaw: { compilerOptions: { useDefineForClassFields: false } }, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'error',
   // the game calls this one as a namespace, which only its own bundler lets through
-  plugins: [{ name: 'simplify', setup: ({ onLoad }) => onLoad({ filter: /VectorAreaHandler\.ts$/ }, ({ path: file }) => ({ loader: 'ts', contents: readFileSync(file, 'utf8').replace('* as Simplify', 'Simplify') })) }]
+  plugins: [...isHere ? [{ name: 'here', setup: ({ onResolve }) => onResolve({ filter: /^~\/.*\/builders\/(Tile3DExtrudedGeometryBuilder|Tile3DMultipolygon|Tile3DRing|FenceBuilder)$/ }, ({ path: file }) => {
+    const name = path.basename(file) + '.ts';
+    return { path: path.join(root, name.startsWith('Tile3DExtruded') ? 'docs/d3/shim' : 'src/tile3d/builders', name) };
+  }) }] : [], { name: 'simplify', setup: ({ onLoad }) => onLoad({ filter: /VectorAreaHandler\.ts$/ }, ({ path: file }) => ({ loader: 'ts', contents: readFileSync(file, 'utf8').replace('* as Simplify', 'Simplify') })) }]
 });
-Object.assign(globalThis, { self: globalThis, importScripts() {}, location: { href: 'http://localhost/' } }); // straight-skeleton only runs in what looks like a worker
-const game = (await import(out)).default;
+// One copy of the package for both sides, with an ear on what the roof cases ask of it
+const skeletons = await loadSkeletonPackage(tin), buildSkeleton = skeletons.SkeletonBuilder.buildFromPolygon.bind(skeletons.SkeletonBuilder);
+const made = { exports: {} };
+new Function('exports', 'module', 'require', readFileSync(out, 'utf8'))(made.exports, made, name => name === 'straight-skeleton' ? skeletons : createRequire(import.meta.url)(name));
+const game = made.exports;
 const Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 
 game.setMapmoor(Mapmoor);
-await game.SkeletonBuilder.init();
+if (isHere) game.setSkeletonBuilder(buildSkeleton);
 const seeded = () => { let s = 1; Math.random = () => (s = s * 16807 % 2147483647) / 2147483647; };
 const hash = s => createHash('sha256').update(s).digest('hex').slice(0, 12);
 
@@ -113,26 +124,39 @@ if (args.includes('--time')) {
   process.exit(0);
 }
 
-const found = { tin: execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { cwd: tin, encoding: 'utf8' }).trim(), node: process.version, tiles: {}, roofs: {} };
+const found = { tin: execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], { cwd: tin, encoding: 'utf8' }).trim(), node: process.version, tiles: {}, roofs: {}, added: {} };
 for (const [name, at] of Object.entries(Tiles)) {
   const slope = await readTile(at, Lands.slope), { rows, ...flat } = await readTile(at, Lands.flat);
   found.tiles[at.join('_')] = { name, slope, flat: { ...flat, rows: hash(rows.join('\n')) } };
 }
-for (const { name, rings, roof, walls } of getRoofCases()) {
+const record = recordSkeletons(buildSkeleton);
+if (args.includes('--write')) skeletons.SkeletonBuilder.buildFromPolygon = record.build;
+const getBuilder = rings => {
   const shape = new game.Multipolygon();
   rings.forEach((ring, i) => shape.addRing(new game.Ring(i ? game.RingType.Inner : game.RingType.Outer, ring.map(([x, y]) => new game.Vec2(x, y)))));
-  const builder = new game.Builder({ type: 1, id: 42 }, shape, 30);
+  return new game.Builder({ type: 1, id: 42 }, shape, 30);
+};
+for (const { name, rings, roof, walls } of getRoofCases()) {
+  const builder = getBuilder(rings);
   const { skirt, facadeHeightOverride } = builder.addRoof({ ...roof });
   builder.addWalls({ ...walls, height: facadeHeightOverride ?? walls.height, skirt });
   found.roofs[name] = hashGeometry(builder.getGeometry(), builder.getTerrainMaskGeometry());
 }
+for (const { name, rings, method, params } of getAddedCases()) {
+  const builder = getBuilder(rings);
+  builder[method](structuredClone(params));
+  found.added[name] = hashGeometry(builder.getGeometry());
+}
+for (const { name, vertices, params } of getFenceCases()) found.added[name] = hashFence(game.FenceBuilder.build({ vertices: vertices.map(([x, y]) => new game.Vec2(x, y)), ...params }));
 console.error = realError;
 
 for (const [at, { name, slope: { rows, ...slope } }] of Object.entries(found.tiles)) own.log(at, name, JSON.stringify(slope));
 own.log(`屋頂 ${Object.keys(found.roofs).length} 種，${new Set(Object.values(found.roofs)).size} 個不同結果；程式報錯：${JSON.stringify(Object.fromEntries(errors))}`);
 
 if (args.includes('--write')) {
+  if (isHere) throw new Error('What Tin makes is the baseline, not what this repo makes');
   writeFileSync(File, JSON.stringify(found, null, 1) + '\n');
+  record.write('roofs');
 } else {
   const kept = JSON.parse(readFileSync(File, 'utf8')), bad = [];
   const compare = (a, b, at) => {
@@ -143,6 +167,7 @@ if (args.includes('--write')) {
   };
   compare(kept.tiles, found.tiles, 'tiles');
   compare(kept.roofs, found.roofs, 'roofs');
+  compare(kept.added, found.added, 'added');
   own.log(bad.length ? `跟基準（${kept.tin}）不同 ${bad.length} 處：\n${bad.slice(0, 30).join('\n')}` : `跟基準（${kept.tin}）全部相同`);
   process.exit(bad.length ? 1 : 0);
 }
