@@ -42,6 +42,7 @@ export const PBFTagTypesMap: TagTypesMap = {
 	surface: TagTypes.String,
 	harbourType: TagTypes.String,
 	layer: TagTypes.SInt,
+	"bridge:structure": TagTypes.String,
 	lanes: TagTypes.SInt,
 	lanesForward: TagTypes.SInt,
 	lanesBackward: TagTypes.SInt,

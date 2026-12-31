@@ -48,6 +48,8 @@ OSM = '''<?xml version="1.0" encoding="UTF-8"?>
  <node id="125" version="1" lat="25.0095" lon="121.0060"/>
  <node id="126" version="1" lat="25.0095" lon="121.0070"/>
  <node id="127" version="1" lat="25.0095" lon="121.0080"/>
+ <node id="128" version="1" lat="25.0090" lon="121.0050"/>
+ <node id="129" version="1" lat="25.0090" lon="121.0060"/>
  <way id="15" version="1"><nd ref="9"/><nd ref="10"/><nd ref="11"/><nd ref="9"/><tag k="leisure" v="marina"/><tag k="natural" v="water"/><tag k="seamark:type" v="harbour"/></way>
  <way id="16" version="1"><nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="12"/><tag k="man_made" v="breakwater"/></way>
  <way id="20" version="1"><nd ref="17"/><nd ref="18"/><nd ref="19"/><nd ref="17"/><tag k="man_made" v="quay"/><tag k="surface" v="paving_stones"/></way>
@@ -63,6 +65,7 @@ OSM = '''<?xml version="1.0" encoding="UTF-8"?>
  <way id="209" version="1"><nd ref="118"/><nd ref="119"/><tag k="man_made" v="groyne"/></way>
  <way id="210" version="1"><nd ref="120"/><nd ref="121"/><tag k="highway" v="primary"/><tag k="bridge" v="yes"/><tag k="layer" v="1"/></way>
  <way id="211" version="1"><nd ref="122"/><nd ref="123"/><tag k="railway" v="rail"/><tag k="bridge" v="viaduct"/></way>
+ <way id="214" version="1"><nd ref="128"/><nd ref="129"/><tag k="highway" v="footway"/><tag k="bridge" v="yes"/><tag k="bridge:structure" v="suspension"/><tag k="layer" v="1"/></way>
  <way id="212" version="1"><nd ref="124"/><nd ref="125"/><tag k="highway" v="primary"/><tag k="bridge" v="no"/></way>
  <way id="213" version="1"><nd ref="126"/><nd ref="127"/><tag k="highway" v="primary"/></way>
 </osm>
@@ -74,7 +77,7 @@ SEA_BARRIERS = {('seaWall', 2): {202, 204}, ('seaBreakwater', 2): {206}, ('seaGr
 
 
 # layer bridge (#686): the road and the viaduct, not bridge=no (212) and not a road on the ground (213)
-BRIDGES = {210: 1, 211: None}   # osmId: its OSM layer, left out when 0
+BRIDGES = {210: (1, None), 211: (None, None), 214: (1, 'suspension')}   # osmId: its OSM layer, left out when 0, and bridge:structure, left out when not said
 
 
 def fields(data):
@@ -157,7 +160,7 @@ else:
             if layer == 'bridge':
                 if zoom != 16 or kind != 2:
                     sys.exit(f'FAIL bridge at zoom {zoom}, geometry {kind}')
-                bridges[tags['osmId']] = tags.get('layer')
+                bridges[tags['osmId']] = (tags.get('layer'), tags.get('bridge:structure'))
             if layer == 'seaBarrier':
                 if zoom != 16:
                     sys.exit(f'FAIL seaBarrier at zoom {zoom}')
