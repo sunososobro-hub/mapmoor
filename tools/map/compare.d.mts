@@ -6,4 +6,5 @@ export function contentOf(tile: Uint8Array): string[];
 export function compareTiles(a: Buffer, b: Buffer, settings?: {compression?: number; isVector?: boolean}): Same;
 export function compareArchives(a: Archive, b: Archive): Comparison;
 export function countLayer(archive: Archive, name: string): Map<number, {tiles: number; things: number}>;
-export function differentBeyond(a: Archive, b: Archive, ids: number[], name: string): number[];
+export function hasKey(archive: Archive, layer: string, key: string): boolean;
+export function differentBeyond(a: Archive, b: Archive, ids: number[], name: string | null, added?: [string, string] | null): number[];

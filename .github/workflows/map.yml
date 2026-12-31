@@ -55,7 +55,7 @@ jobs:
       - name: Compare every tile with the live map
         run: |
           if [ "$(jq -r .timestamp live.json)" = "$(cat timestamp.txt)" ]; then
-            node --max-old-space-size=8000 tools/map/compare.mjs live.pmtiles map.pmtiles --title '線上版 → 這次切的' --layer bridge --may-differ water:500 --out "$GITHUB_STEP_SUMMARY"
+            node --max-old-space-size=8000 tools/map/compare.mjs live.pmtiles map.pmtiles --title '線上版 → 這次切的' --layer bridge --may-differ water:500 --new-key bridge/bridge:structure --out "$GITHUB_STEP_SUMMARY"
           else        # other data, so other tiles: only to know
             echo "資料日期不同（線上 $(jq -r .timestamp live.json)，這次 $(cat timestamp.txt)），下面的差異只供參考，不擋。" >> "$GITHUB_STEP_SUMMARY"
             node --max-old-space-size=8000 tools/map/compare.mjs live.pmtiles map.pmtiles --title '線上版 → 這次切的（參考）' --out "$GITHUB_STEP_SUMMARY" || true
