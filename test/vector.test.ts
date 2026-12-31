@@ -79,5 +79,8 @@ test('bridges are kept apart from the lines that are drawn', async () => {
   const c = await read([{ type: 'bridge', width: 9, layer: 2 }, { type: 'bridge' }, { type: 'wall' }]);
   assert.equal(c.polylines.length, 1);
   assert.deepEqual(c.bridges.map((p: any) => [p.descriptor.type, p.descriptor.bridgeLayer, p.descriptor.width]), [['bridge', 2, 9], ['bridge', 0, undefined]]);
+  const [hung, plain] = (await read([{ type: 'bridge', 'bridge:structure': 'suspension' }, { type: 'bridge' }])).bridges;
+  assert.equal(hung.descriptor.bridgeStructure, 'suspension');
+  assert.equal('bridgeStructure' in plain.descriptor, false);
   assert.equal((await read([{ type: 'wall' }])).bridges, undefined);
 });

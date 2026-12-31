@@ -6,6 +6,7 @@
 - **換圖**：先切到測試位置、看過圖，再用 `point` 選 `live`，等 owner 核准才會換。見「換指標」。
 - **退回**：貼「現在要退回，貼這段」那一段，約 1～2 分鐘。
 - **改製圖規則**：改這裡，不改 Tin。Tin 的舊工具凍結到第 5 步刪掉；`map-compare` 會先核對兩邊的檔一樣，所以這裡一改，它就會失敗，這是正常的。
+- **跟 Tin 凍結的那份不同的地方**：`profile.py`、`try.py` 的 `bridge` 層多一個 `bridge:structure`（照 OSM 的值，沒標就沒有；sunososobro-hub/tin-apocalypse#1160）。2027-01-01 以後切的圖磚才有。
 - **沒有換的**：高度檔、富士山、自製島的檔由 Tin 的設定指定，不看 `v/map.json`。高度檔仍是原本 Tin 上傳的那份。
 
 抄自 tin-apocalypse `main` 的 `0121c741`（先抄 `70a35d5b`，再補抄 `profile.py`、`try.py` 的 `bridge` 層，sunososobro-hub/tin-apocalypse#686）。除了 `check.mjs` 的解碼檔改用本庫的 `src/vector/`，以及 `worker.js`、`upload.py`，其他檔位元組不變；`map-compare` 每次都會核對。

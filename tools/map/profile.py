@@ -4,7 +4,7 @@
   harbours (#655)        layer harbour, areas: harbourBasin is the water the boats lie in, harbourLand a port, quay or breakwater (harbourType says which, with its surface tag), zoom 16
   shop buildings (#243)  layer shops, one point per shop, eatery, bank, station, ..., zoom 14
   sea barriers (#1081)   layer seaBarrier, zoom 16: seaBreakwater (lines), seaGroyne (lines and areas), seaWall (lines). Ways of seaGroyne and seaWall only when listed in the file of -Dtiecuo.seawalls (seawalls.py)
-  bridges (#686)          layer bridge, zoom 16: every way of a road or railway with bridge=*, its OSM layer and width
+  bridges (#686)          layer bridge, zoom 16: every way of a road or railway with bridge=*, its OSM layer, width and bridge:structure (tin-apocalypse#1160)
   python3 tools/map/profile.py <path of StreetsProfile.java>"""
 import sys
 
@@ -106,7 +106,8 @@ SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, Fea
 
     var feature = features.line("bridge")
       .setAttr("type", "bridge")
-      .setAttr("width", StreetsUtils.getWidth(sourceFeature));
+      .setAttr("width", StreetsUtils.getWidth(sourceFeature))
+      .setAttr("bridge:structure", sourceFeature.getTag("bridge:structure"));
 
     var layer = sourceFeature.getLong("layer");
     if (layer != 0) {

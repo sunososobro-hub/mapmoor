@@ -249,6 +249,7 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 				data: {
 					type: 'bridge',
 					bridgeLayer: Number(tags.layer ?? 0),
+					...(tags['bridge:structure'] !== undefined ? {bridgeStructure: String(tags['bridge:structure'])} : {}),
 					...(tags.width !== undefined ? {width: Number(tags.width)} : {})
 				}
 			}];
