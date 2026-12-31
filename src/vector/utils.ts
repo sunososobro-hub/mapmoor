@@ -33,6 +33,11 @@ export function getCollectionFromVectorFeatures(features: VectorFeature[]): Vect
 			continue;
 		}
 
+		if (feature.type === 'polyline' && feature.descriptor.type === 'bridge') {
+			(collection.bridges ??= []).push(feature);
+			continue;
+		}
+
 		switch (feature.type) {
 			case "node":
 				collection.nodes.push(feature);

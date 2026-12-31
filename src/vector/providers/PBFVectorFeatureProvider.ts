@@ -41,6 +41,7 @@ export const PBFTagTypesMap: TagTypesMap = {
 	sidewalkSide: TagTypes.SInt,
 	surface: TagTypes.String,
 	harbourType: TagTypes.String,
+	layer: TagTypes.SInt,
 	lanes: TagTypes.SInt,
 	lanesForward: TagTypes.SInt,
 	lanesBackward: TagTypes.SInt,

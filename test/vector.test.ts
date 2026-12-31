@@ -45,7 +45,7 @@ function lines(features: Record<string, string | number | boolean>[]): ArrayBuff
 	const keys: string[] = [], values: object[] = [], pbf = new Pbf();
 	const written = features.map(tags => ({ type: 2, geometry: [9, 0, 0, 10, 200, 200], tags: Object.entries(tags).flatMap(([key, value]) => {
 		if (!keys.includes(key)) keys.push(key);
-		values.push(typeof value === 'string' ? { string_value: value } : typeof value === 'boolean' ? { bool_value: value } : key === 'lanes' ? { sint_value: value } : { double_value: value });
+		values.push(typeof value === 'string' ? { string_value: value } : typeof value === 'boolean' ? { bool_value: value } : key === 'lanes' || key === 'layer' ? { sint_value: value } : { double_value: value });
 		return [keys.indexOf(key), values.length - 1];
 	}) }));
 	(Tile as any).write({ layers: [{ version: 2, name: 'lines', extent: 4096, keys, values, features: written }] }, pbf);
@@ -71,4 +71,11 @@ test('walls against the sea are kept apart from the lines that are drawn', async
 	assert.equal(c.polylines.length, 1);
 	assert.deepEqual(c.seaBarriers.map((p: any) => [p.descriptor.type, p.descriptor.barrierKind, p.descriptor.width, p.descriptor.material]), [['seaBarrier', 'groyne', 4, 'rock']]);
 	assert.equal((await read([{ type: 'wall' }])).seaBarriers, undefined);
+});
+
+test('bridges are kept apart from the lines that are drawn', async () => {
+  const c = await read([{ type: 'bridge', width: 9, layer: 2 }, { type: 'bridge' }, { type: 'wall' }]);
+  assert.equal(c.polylines.length, 1);
+  assert.deepEqual(c.bridges.map((p: any) => [p.descriptor.type, p.descriptor.bridgeLayer, p.descriptor.width]), [['bridge', 2, 9], ['bridge', 0, undefined]]);
+  assert.equal((await read([{ type: 'wall' }])).bridges, undefined);
 });
