@@ -28,7 +28,7 @@ jobs:
       - name: The tools are those of tin-apocalypse
         run: |
           echo "tin-apocalypse $(git -C old rev-parse HEAD), mapmoor $(git -C new rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
-          for f in map/{area.json,japan.json,profile.py,seawalls.py,seawalls_test.py,footprints.py,try.py,upload.py,worker.js} dem/build.py; do cmp "old/tools/$f" "new/tools/$f"; done
+          for f in map/{area.json,japan.json,profile.py,seawalls.py,seawalls_test.py,footprints.py,try.py} dem/build.py; do cmp "old/tools/$f" "new/tools/$f"; done
           diff old/tools/map/check.mjs new/tools/map/check.mjs || true       # only where the tile decoder is
       - name: Download once, for both
         env: {PBF: '${{ matrix.pbf }}'}

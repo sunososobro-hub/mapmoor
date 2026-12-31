@@ -1,0 +1,15 @@
+# Only asks the writer (tools/map/worker.js) whether this workflow has the rights it should have, and no more. Writes nothing.
+# Cutting and uploading come here with step 3 of docs/e1-plan.md. The writer knows this file by its name: do not rename it.
+name: map
+on: workflow_dispatch
+permissions: {}
+jobs:
+  rights:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 tools/map/rights.py

@@ -15,6 +15,10 @@
 - GPT：地圖畫面的視覺驗收、材質分類與素材規格建議、A/B 圖驗收。貼圖與模型素材開到 Meshmoor，shader 開到 Partmoor；涉及演算法、效能的工作拆出 Claude 工程單。
 - 先讀 `CLAUDE.md`、`README.md`；保留相容 API、手機效能、測試及發布流程。認領後在單上掛 `claimed`。分支 `item/<單號>`，PR 開到 `main`。不得為單一遊戲硬寫特例。
 
+## 上線地圖的核准（強制）
+- **工人不得自己按 `map-live` 的核准**，也不得改它的核准人、`main` 的保護或任何環境設定。只有 owner 本人能按。工人用的是 owner 的帳號，系統擋不住，所以靠這條。
+- 換玩家看到的地圖（`v/map.json`）和部署寫入端（Worker `tiecuo-map`）都要單上有 owner 放行。規則見 `docs/map-tools.md`。
+
 ## 四庫職責（強制）
 
 - **Mapmoor**：OSM 解析、圖磚、道路幾何、地形、建物生成及材質分類。
