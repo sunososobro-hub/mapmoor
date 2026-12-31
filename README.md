@@ -4,7 +4,7 @@
 
 ## 目前狀態
 
-**有套件骨架、載入方式、路面／地面材質分類，和圖磚讀取與 OSM 解析（[`docs/vector.md`](docs/vector.md)，Tin 還沒接）。幾何的共用底層搬好了，還沒有對外的函式（[`docs/geometry.md`](docs/geometry.md)）。製圖工具抄了一份來比對，線上的還是 Tin 切（[`docs/map-tools.md`](docs/map-tools.md)）。其他地圖程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)），還沒有遊戲接上。**
+**有套件骨架、載入方式、路面／地面材質分類，和圖磚讀取與 OSM 解析（[`docs/vector.md`](docs/vector.md)，Tin 還沒接）。幾何的共用底層搬好了，還沒有對外的函式（[`docs/geometry.md`](docs/geometry.md)）。製圖工具抄了一份來比對，線上的還是 Tin 切（[`docs/map-tools.md`](docs/map-tools.md)）。建物還沒搬，先存了比對基準（[`docs/d3.md`](docs/d3.md)）。其他地圖程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)），還沒有遊戲接上。**
 
 ## 材質分類
 
