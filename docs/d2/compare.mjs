@@ -42,11 +42,23 @@ async function bundle(name, isNew) {
 // every range is downloaded once: the same bytes for both, and the times are not those of the network
 const real = globalThis.fetch, got = new Map();
 globalThis.fetch = async (url, options) => {
+	// Terrain Tiles come as a picture; a made-up one of the same place does for both sides (test/browser.mjs reads a real one)
+	if (String(url).includes('elevation-tiles-prod')) return new Response(url);
 	const key = `${url} ${new Headers(options?.headers).get('range')}`;
 	if (!got.has(key)) got.set(key, real(url, options).then(async r => ({status: r.status, headers: [...r.headers], body: await r.arrayBuffer()})));
 	const {status, headers, body} = await got.get(key);
 	return new Response(body.slice(0), {status, headers});
 };
+globalThis.createImageBitmap = async blob => ({url: await blob.text(), close() {}});
+globalThis.document = {createElement: () => { let from; return {getContext: () => ({drawImage: image => { from = image.url; }, getImageData: () => ({data: paint(from)})})}; }};
+function paint(url) {
+	const [zoom, x, y] = url.match(/(\d+)\/(\d+)\/(\d+)\.png/).slice(1).map(Number), data = new Uint8ClampedArray(256 * 256 * 4), size = 2 ** (13 - zoom);
+	for (let i = 0; i < 65536; i++) {
+		const [u, v] = [(x + i % 256 / 256) * size, (y + (i >> 8) / 256) * size], value = 32768 + (u > 7200 ? 900 + 700 * Math.sin(u * 9) * Math.cos(v * 7) + 60 * Math.sin(u * 90) : 1.5 + 1.5 * Math.sin(u * 90));
+		data.set([value >> 8, value & 255, value * 256 & 255, 255], i * 4);
+	}
+	return data;
+}
 Math.random = () => 0.37;
 const say = console.log; console.log = console.warn = console.error = () => {}; // a line for every roof without its skeleton and every unknown tag
 
@@ -55,8 +67,8 @@ for (const code of [before, after])  code.setMapmoor(Mapmoor);
 
 const tileAt = (lat, lon) => [Math.floor((lon + 180) / 360 * 65536), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 65536)];
 const Places = {
-	'台北101': tileAt(25.0339, 121.5645), '綠島南寮漁港': tileAt(22.6590, 121.4740), '中壢': tileAt(24.9123, 121.1440), '高雄港': tileAt(22.6150, 120.2810),
-	'基隆港': tileAt(25.1320, 121.7420), '阿里山': tileAt(23.5100, 120.8030), '淡水河口': tileAt(25.1745, 121.4180), '自製島碼頭': tileAt(22.3515, 120.4405)
+	'台北101': tileAt(25.0339, 121.5645), '綠島南寮漁港（高度為假圖）': tileAt(22.6590, 121.4740), '中壢': tileAt(24.9123, 121.1440), '高雄港': tileAt(22.6150, 120.2810),
+	'基隆港': tileAt(25.1320, 121.7420), '阿里山': tileAt(23.5100, 120.8030), '淡水河口': tileAt(25.1745, 121.4180), '富士河口湖（高度為假圖）': tileAt(35.5000, 138.7640), '自製島碼頭': tileAt(22.3515, 120.4405)
 };
 const Size = 40075016.68 / 65536;
 
@@ -107,6 +119,15 @@ for (const [name, [x, y]] of Object.entries(Places)) {
 	const isIsland = name.startsWith('自製島'), a = await buildTile(one, x, y, isIsland), b = await buildTile(two, x, y, isIsland);
 	const parts = Object.keys(a.tile).filter(k => digest(a.tile[k]) !== digest(b.tile[k]));
 	if (digest(a.ground) !== digest(b.ground)) parts.push('ground');
+	// the tiles the ground is drawn from, near and far
+	for (const zoom of [12, 9]) {
+		const [p, q] = [one, two].map(g => { g.code.showIsland(isIsland); return g.elevation.fetch(x >> 16 - zoom, y >> 16 - zoom, zoom); });
+		if (digest(await p) !== digest(await q)) parts.push(`heights${zoom}`);
+	}
+	if (isIsland) {
+		const floor = code => Float64Array.from({length: 301 * 301}, (_, i) => { const at = code.toMap(-1800 + i % 301 * 11, -2500 + Math.floor(i / 301) * 11); return code.getIslandFloor(at.x, at.z) ?? -9999; });
+		if (digest(floor(before)) !== digest(floor(after))) parts.push('floor');
+	}
 	bad += parts.length > 0;
 	const heights = [...a.ground].filter(h => h !== -9999), blocks = a.tile.earthworks ? a.tile.earthworks.blocks.length / 672 : 0;
 	rows.push(`${name} ${x}/${y}：整地 ${blocks} 格${a.tile.earthworks?.walls ? '＋岸壁' : ''}，地面 ${Math.min(...heights).toFixed(2)}～${Math.max(...heights).toFixed(2)} m，${parts.length ? `不同：${parts}` : '全部相同'} ${digest(a.tile)} ${digest(b.tile)}`);
