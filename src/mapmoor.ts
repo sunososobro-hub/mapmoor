@@ -7,6 +7,7 @@ export * from './materials.ts';
 export * from './vector.js';
 export * from './earthworks.js';
 export * from './terrain.js';
+export * from './roads.js';
 export * from './shore.js';
 
 export const version: string = __VERSION__;

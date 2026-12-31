@@ -14,7 +14,7 @@ export const Modules = {
 	RoadBuilder: 'tile3d/builders/RoadBuilder', SurfaceBuilder: 'tile3d/builders/SurfaceBuilder', FenceBuilder: 'tile3d/builders/FenceBuilder', arrays: 'tile3d/arrays',
 	...Object.fromEntries(['roadNetwork', 'roadShape', 'kerbs', 'redLines', 'dividers', 'gutters', 'sidewalks', 'forecourts', 'bayPad', 'roadSpace', 'keepOffRoads', 'trafficLights',
 		'roadside', 'streetTrees', 'pots', 'weeds', 'harbourScooters', 'banks', 'orchard'].map(name => [name, `tile3d/taiwan/${name}`])),
-	ProjectedBuilder: 'tile3d/builders/Tile3DProjectedGeometryBuilder', PolylineHandler: 'tile3d/handlers/VectorPolylineHandler', BankHandler: 'tile3d/handlers/BankHandler', RoadSurface: 'tile3d/taiwan/RoadSurfaceHandler'
+	ProjectedBuilder: 'tile3d/builders/Tile3DProjectedGeometryBuilder', PolylineHandler: 'tile3d/handlers/VectorPolylineHandler', BankHandler: 'tile3d/handlers/BankHandler', NodeHandler: 'tile3d/handlers/VectorNodeHandler', PowerlineHandler: 'tile3d/handlers/PowerlineHandler', RoadSurface: 'tile3d/taiwan/RoadSurfaceHandler'
 };
 /** What has another name here than in Tin */
 const OnlyHere = {skeleton: 'tile3d/builders/skeleton', ground: 'tile3d/groundMaterials', Streets: 'tile3d/taiwan/StreetHandler'};
@@ -107,6 +107,21 @@ export function askMadeUpRoads(all) {
 	}
 	roads.push({points: [at[1][1], at[1][2], at[2][2], at[2][1], at[1][1]], width: 5, group: 1}, {points: [at[3][3], [130, 131], at[3][3]], width: 2, group: 2});
 	return askRoads(all, roads, Array.from({length: 100}, () => [next() * 320, next() * 320]));
+}
+
+/** Every kind of single point the map has, by a road and a footpath, and a line of poles and one of towers */
+export function askPoints(all) {
+	const Vec2 = all.Vec2.default, scale = 1.1, out = {}, graph = new all.RoadGraph.default(), node = (x, y, descriptor) => ({type: 'node', osmReference: {type: 1, id: 5}, descriptor, x, y, rotation: 0});
+	const finish = handler => { handler.setMercatorScale(scale); handler.setRoadGraph(graph); const asked = handler.getRequestedHeightPositions(); asked?.callback(asked.positions.filter((_, i) => i % 2 === 0).map(x => 20 + x * 0.1)); return digest([asked?.positions, handler.getFeatures()]); };
+	graph.addRoad([new Vec2(0, 100), new Vec2(300, 140), new Vec2(600, 90)], 8, 0);
+	graph.addRoad([new Vec2(50, 0), new Vec2(80, 600)], 2, 1);
+	graph.initIntersections();
+	for (const type of ['tree', 'rock', 'hydrant', 'transmissionTower', 'artwork', 'adColumn', 'windTurbine', 'bench', 'picnicTable', 'busStop', 'memorial', 'statue', 'sculpture', undefined]) {
+		out[type ?? 'nothing'] = digest([[70, 90], [310, 300], [-1, 50], [611.6, 5]].flatMap(([x, y]) => [{type}, {type, height: 12, minHeight: 3, direction: 70, treeType: 'fir'}].map(d => finish(new all.NodeHandler.default(node(x, y, d))))));
+	}
+	const row = (type, step) => Array.from({length: 7}, (_, i) => node(30 + i * step, 200 + (i * i) % 5 * 20, {type})), poles = row('utilityPole', 45), towers = row('transmissionTower', 110), wire = nodes => ({type: 'polyline', osmReference: null, descriptor: {type: 'powerLine'}, nodes});
+	out.wires = finish(new all.PowerlineHandler.default({nodes: [...poles, ...towers], polylines: [wire(poles), wire(towers), wire([poles[3], node(170, 400, {})])], areas: []}));
+	return out;
 }
 
 /** What comes of the areas and roads of one tile, by name. `map`: as `createVectorTileReader` gives it */

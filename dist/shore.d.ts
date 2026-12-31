@@ -1,7 +1,8 @@
 // Types of what lies along the water. Places are map units in the tile, x to the north and z to the east; `scale` is how many of them
-// make a meter. The tile is one of zoom 16.
-import type {Coast, Earthworks, GetHeight, GetHeights, GroundPoint} from './earthworks.js';
-import type {VectorArea, VectorPolyline} from './vector.js';
+// make a meter. `map` is a tile with its nodes moved to such places, as in roads.d.ts. Tiles are of zoom 16.
+import type {Coast, GetHeight, GetHeights, GroundPoint} from './earthworks.js';
+import type {Box, FarGround} from './roads.js';
+import type {VectorArea, VectorFeatureCollection} from './vector.js';
 
 /** The game's number for each material in `textureIdBuffer`, 0 to 255. Its table of all materials will do; one that is missing throws */
 export interface ShoreMaterialNumbers {
@@ -9,12 +10,6 @@ export interface ShoreMaterialNumbers {
 	/** Water whose U is the distance to the bank in meters */
 	shore: number;
 	concrete: number;
-}
-
-/** What the map has on a tile, moved into its coordinates */
-export interface TileMap {
-	areas: VectorArea[];
-	polylines: VectorPolyline[];
 }
 
 /** One area of the map with its holes */
@@ -52,34 +47,23 @@ export interface WaterFlow {
 	getBuffer(position: ArrayLike<number>): Int8Array;
 }
 
-export interface ShoreBox {
-	min: {x: number; y: number; z: number};
-	max: {x: number; y: number; z: number};
-}
-export interface ShoreBuffers {
-	positionBuffer: Float32Array;
-	normalBuffer: Float32Array;
-	uvBuffer: Float32Array;
-	textureIdBuffer: Uint8Array;
-}
-
 /** Lies on the ground: y is 0 and counts from there */
-export interface ShoreGround extends ShoreBuffers {
+export interface ShoreGround extends FarGround {
 	type: 'projected';
 	/** Drawn in this order */
 	zIndex: number;
 	/** null for a piece without a corner */
-	boundingBox: ShoreBox | null;
+	boundingBox: Box | null;
 	/** Where the water runs, see `WaterFlow.getBuffer` */
 	flowBuffer?: Int8Array;
 	/** The same for a tile in the distance, only where it differs */
-	far?: ShoreBuffers & {flowBuffer?: Int8Array};
+	far?: FarGround & {flowBuffer?: Int8Array};
 }
 
 /** Stands on the ground, as a fence does */
-export interface QuayWalls extends ShoreBuffers {
+export interface QuayWalls extends FarGround {
 	type: 'hugging';
-	boundingBox: ShoreBox;
+	boundingBox: Box;
 }
 
 export interface QuayFitting {
@@ -105,12 +89,13 @@ export interface ShoreMarks {
 export declare function getShoreMarks(): ShoreMarks;
 
 /** Before `layQuays`, which takes the harbours out */
-export declare function getShoreOnTile(tile: Pick<TileMap, 'areas'>): ShoreOnTile;
+export declare function getShoreOnTile(map: Pick<VectorFeatureCollection, 'areas'>): ShoreOnTile;
 export declare function moveShore(shore: ShoreOnTile, x: number, z: number): ShoreOnTile;
 /** The areas with ground on the land of harbours in place of the harbours; the same list where there is none */
-export declare function layQuays(options: TileMap & {scale: number}): VectorArea[];
+export declare function layQuays(options: {map: Pick<VectorFeatureCollection, 'areas' | 'polylines'>; scale: number}): VectorArea[];
 /** null where the tile has no sea. `around`: the eight tiles around, moved to where they lie. `getNatural`: the untouched land, in map units */
-export declare function createTileCoast(options: TileMap & {
+export declare function createTileCoast(options: {
+	map: Pick<VectorFeatureCollection, 'areas' | 'polylines'>;
 	own: ShoreOnTile;
 	around: ShoreOnTile[];
 	getNatural: GetHeight;
@@ -123,13 +108,16 @@ export declare function createWaterFlow(options: {
 	getHeights: GetHeights;
 	scale: number;
 }): Promise<WaterFlow | null>;
-/** Streams, the banks of all water, and the middle of rivers. `flow`: null where all water stands still. `earthworks`: null where the land is as it was */
-export declare function getShoreGround(options: TileMap & {
+/**
+ * Streams, the banks of all water, and the middle of rivers; it asks for no heights. `flow`: null where all water stands still.
+ * Ask for the features within `useEarthworks` where the land of the tile is changed
+ */
+export declare function createShoreGround(options: {
+	map: Pick<VectorFeatureCollection, 'areas' | 'polylines'>;
 	flow?: WaterFlow | null;
-	earthworks?: Earthworks | null;
 	scale: number;
 	materialNumbers: ShoreMaterialNumbers;
-}): ShoreGround[];
+}): {getRequestedHeightPositions(): null; getFeatures(): ShoreGround[]};
 
 /** null where the tile has no quay. `roads`: beside them the curb is marked, see `ShoreMarks.stripe` */
 export declare function getQuayWalls(options: {
@@ -148,13 +136,13 @@ export declare function getQuayFittings(options: {
 
 /** Lifts the water of the sea off the ground, in the buffers themselves: see `ShoreMarks.seaLevel`. Rivers and ponds stay */
 export declare function levelSea(options: {
-	projected: ShoreBuffers[];
+	projected: FarGround[];
 	coast: Coast;
 	materialNumbers: Pick<ShoreMaterialNumbers, 'water' | 'shore'>;
 }): void;
 /** Lets the water go on behind the walls of quays, in the buffers themselves. After `levelSea` and `getWaterMap` */
 export declare function extendSeaToWalls(options: {
-	projected: Pick<ShoreBuffers, 'positionBuffer' | 'uvBuffer' | 'textureIdBuffer'>[];
+	projected: Pick<FarGround, 'positionBuffer' | 'uvBuffer' | 'textureIdBuffer'>[];
 	coast: Coast;
 	materialNumbers: Pick<ShoreMaterialNumbers, 'shore'>;
 }): void;
@@ -164,7 +152,7 @@ export declare function extendSeaToWalls(options: {
  * it has from here. `isBelowWall`: where the water is deep right from its edge (`Coast.isBelowWall`), comes as a second map behind the first
  */
 export declare function getWaterMap(options: {
-	projected: (ShoreBuffers & {zIndex: number})[];
+	projected: (FarGround & {zIndex: number})[];
 	isBelowWall?: ((x: number, z: number) => boolean) | null;
 	materialNumbers: Pick<ShoreMaterialNumbers, 'water' | 'shore'>;
 }): Uint8Array | null;
