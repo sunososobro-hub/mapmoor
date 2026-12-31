@@ -5,13 +5,13 @@ import {execFileSync} from 'node:child_process';
 import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {askMadeUpRoads, askMath, askPoints, askStreets, askSurfaces, askTile, getMaterialNumbers, load, loadHere, makeHere, Modules} from '../../test/geometry.mjs';
-import {loadSkeletonPackage, recordSkeletons} from '../../test/skeletons.mjs';
+import {loadSkeletonBuilder, recordSkeletons} from '../../test/skeletons.mjs';
 
 const tin = path.resolve(process.argv[2] ?? '../tin-apocalypse'), root = path.resolve(import.meta.dirname, '../..');
 const Elsewhere = {'earthworks/earthworksCutter': 'tile-processing/tile3d/builders/earthworksCutter', 'tile3d/arrays': 'tile-processing/utils'};
 const inTin = p => `~/lib/${Elsewhere[p] ?? p.replace(/^tile3d\/typedArrays$/, 'tile-processing/typedArrays').replace(/^tile3d\//, 'tile-processing/tile3d/')}`;
-const skeletons = await loadSkeletonPackage(tin), build = rings => skeletons.SkeletonBuilder.buildFromPolygon(rings);
-const old = await load(inTin, {alias: {'~': path.join(tin, 'src')}, tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}}, {...Modules, mapmoor: 'mapmoor', ground: 'tile3d/groundMaterials', Town: 'tile3d/taiwan/TaiwanTownHandler'}, skeletons), here = await loadHere(build);
+const build = await loadSkeletonBuilder(tin);
+const old = await load(inTin, {alias: {'~': path.join(tin, 'src')}, tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}}, {...Modules, mapmoor: 'mapmoor', ground: 'tile3d/groundMaterials', Town: 'tile3d/taiwan/TaiwanTownHandler'}), here = await loadHere(build);
 const Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 const folder = path.join(tin, 'src/lib/tile-processing/tile3d/roadScan'), wanted = {}, rows = [];
 let bad = 0;

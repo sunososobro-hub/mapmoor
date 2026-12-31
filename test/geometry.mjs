@@ -19,11 +19,11 @@ export const Modules = {
 /** What has another name here than in Tin */
 const OnlyHere = {skeleton: 'tile3d/builders/skeleton', ground: 'tile3d/groundMaterials', Streets: 'tile3d/taiwan/StreetHandler'};
 
-/** Bundles the modules and runs them; `where` turns a name above into what is imported, `skeletons` is the package of that name */
-export async function load(where, options = {}, modules = Modules, skeletons = null) {
+/** Bundles the modules and runs them; `where` turns a name above into what is imported */
+export async function load(where, options = {}, modules = Modules) {
 	const contents = Object.entries(modules).map(([name, path]) => `export * as ${name} from ${JSON.stringify(where(path))};`).join('\n');
-	const {outputFiles} = await build({stdin: {contents, resolveDir: fileURLToPath(new URL('../', import.meta.url)), loader: 'ts'}, bundle: true, external: ['straight-skeleton'], write: false, format: 'iife', globalName: 'All', target: 'es2020', logLevel: 'error', ...options});
-	return new Function('require', `${outputFiles[0].text}\nreturn All;`)(() => skeletons);
+	const {outputFiles} = await build({stdin: {contents, resolveDir: fileURLToPath(new URL('../', import.meta.url)), loader: 'ts'}, bundle: true, write: false, format: 'iife', globalName: 'All', target: 'es2020', logLevel: 'error', ...options});
+	return new Function(`${outputFiles[0].text}\nreturn All;`)();
 }
 /** `buildSkeleton`: what a game hands over, see skeletons.mjs */
 export async function loadHere(buildSkeleton) {

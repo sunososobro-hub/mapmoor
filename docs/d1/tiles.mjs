@@ -7,13 +7,13 @@ import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {build} from 'esbuild';
-import {loadSkeletonPackage} from '../../test/skeletons.mjs';
+import {loadSkeletonBuilder} from '../../test/skeletons.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..'), args = process.argv.slice(2), tin = path.resolve(args.find(a => !a.startsWith('--')) ?? '../tin-apocalypse');
 const wired = args.find(a => a.startsWith('--wired='))?.slice(8), readCode = folder => new Function(`${readFileSync(path.join(folder, 'mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 const T = '~/lib/tile-processing/tile3d', Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 const Moved = /^~\/lib\/(?:tile-processing\/(tile3d\/(?:builders|handlers|taiwan)\/\w+|powerline-graph\/\w+)|(road-graph\/\w+))$/, used = new Set();
-const StandIns = ['docs/d1/shim', 'docs/d3/shim', 'test/buildings/tin'], skeletons = wired ? null : await loadSkeletonPackage(tin);
+const StandIns = ['docs/d1/shim', 'docs/d3/shim', 'test/buildings/tin'], buildSkeleton = await loadSkeletonBuilder(tin);
 const here = {name: 'here', setup: ({onResolve}) => onResolve({filter: Moved}, ({path: file, importer}) => {
 	const name = path.basename(file), [, inTiles, graph] = file.match(Moved), shim = StandIns.map(folder => path.join(root, folder, `${name}.ts`)).find(existsSync);
 	const own = name === 'earthworksCutter' ? `earthworks/${name}` : inTiles ?? graph, target = shim ?? path.join(root, 'src', `${own}.ts`);
@@ -27,15 +27,15 @@ async function load(isHere, tin = wired && isHere ? path.resolve(wired) : path.r
 		stdin: {contents: `export {default as Provider} from '${T}/providers/Tile3DFromVectorProvider'; export {setMapmoor} from '~/lib/mapmoor'; export {ProjectedTextures} from '${T}/textures';
 			export {setGroundChoices} from '${T}/groundMaterials'; export {GroundMaterialNames} from ${JSON.stringify(path.join(root, 'src/tile3d/groundMaterials.ts'))}; export {setSkeletonBuilder} from ${JSON.stringify(path.join(root, 'src/tile3d/builders/skeleton.ts'))};
 			export {default as Town} from '${T}/taiwan/TaiwanTownHandler';`, resolveDir: tin, loader: 'ts'},
-		bundle: true, write: false, format: 'cjs', platform: 'node', external: ['straight-skeleton'], alias: {'~': path.join(tin, 'src')}, nodePaths: [path.join(root, 'node_modules')], logLevel: 'error',
+		bundle: true, write: false, format: 'cjs', platform: 'node', alias: {'~': path.join(tin, 'src')}, nodePaths: [path.join(root, 'node_modules')], logLevel: 'error',
 		tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}, define: {'process.env.NODE_ENV': '"production"'},
 		// the game calls this one as a namespace, which only its own bundler lets through
 		plugins: [...isHere && !wired ? [here] : [], {name: 'simplify', setup: ({onLoad}) => onLoad({filter: /VectorAreaHandler\.ts$/}, ({path: file}) => ({loader: 'ts', contents: readFileSync(file, 'utf8').replace('* as Simplify', 'Simplify')}))}]
 	});
 	const made = {exports: {}};
-	new Function('exports', 'module', 'require', outputFiles[0].text)(made.exports, made, name => name === 'straight-skeleton' ? skeletons : createRequire(import.meta.url)(name));
+	new Function('exports', 'module', 'require', outputFiles[0].text)(made.exports, made, createRequire(import.meta.url));
 	made.exports.setMapmoor(wired ? readCode(path.join(tin, 'mapmoor')) : Mapmoor);
-	if (!wired) made.exports.setSkeletonBuilder(rings => skeletons.SkeletonBuilder.buildFromPolygon(rings));
+	made.exports.setSkeletonBuilder(buildSkeleton);
 	return made.exports;
 }
 const sides = {tin: await load(false), here: await load(true)};
