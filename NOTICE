@@ -61,7 +61,7 @@ src/tile3d and src/road-graph also use these, which are bundled as soon as a pub
 - quickselect, Copyright (c) 2018 Vladimir Agafonkin, ISC (used by rbush)
 - simplify-js, Copyright (c) 2017 Vladimir Agafonkin, BSD-2-Clause
 Straight skeletons for hipped roofs come from a function the game hands over; no package for them is installed or bundled
-here. test/fixtures/skeletons.*.json are answers of the one tin-apocalypse used, recorded for the tests.
+here. test/fixtures/skeletons.*.json are answers of the one tin-apocalypse uses (@proc-geo/core, MIT), recorded for the tests.
 src/tile3d/arrays.ts follows stardazed (https://github.com/stardazed/stardazed), Copyright (c) 2015-present Arthur Langereis, MIT.
 
 tools/map and tools/dem come from tin-apocalypse at 70a35d5b. tools/map/profile.py holds changes to StreetsProfile.java of

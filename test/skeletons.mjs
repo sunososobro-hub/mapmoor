@@ -1,8 +1,8 @@
-// Straight skeletons for the tests. The package the game uses holds GPL code, so it is not installed here: the tests read the
-// answers it gave (fixtures/skeletons.*.json), and the comparisons in docs/ take it from the packages of a Tin checkout.
+// Straight skeletons for the tests. They come from the game (docs/geometry.md): the tests read the answers it gave
+// (fixtures/skeletons.*.json), and the comparisons in docs/ take its own `buildSkeleton` from a Tin checkout.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
+import { build } from 'esbuild';
 
 const fileOf = name => new URL(`fixtures/skeletons.${name}.json`, import.meta.url);
 const keyOf = rings => JSON.stringify(rings);
@@ -30,12 +30,8 @@ export function recordSkeletons(build) {
 	};
 }
 
-/** The package itself, from the node_modules of a Tin checkout */
-export async function loadSkeletonPackage(tin) {
-	const file = createRequire(path.join(path.resolve(tin), 'package.json')).resolve('straight-skeleton'), made = { exports: {} };
-	// It runs in a page or a worker, not in Node: this looks like a worker to it
-	new Function('exports', 'module', 'process', 'self', 'importScripts', readFileSync(file, 'utf8'))(
-		made.exports, made, undefined, { location: { href: 'https://map.test/' } }, () => {});
-	await made.exports.SkeletonBuilder.init();
-	return made.exports;
+/** `buildSkeleton` of a Tin checkout, bundled with the packages it has there */
+export async function loadSkeletonBuilder(tin) {
+	const { outputFiles } = await build({ entryPoints: [path.join(path.resolve(tin), 'src/lib/tile-processing/tile3d/builders/straightSkeleton.ts')], bundle: true, write: false, format: 'iife', globalName: 'Skeletons', target: 'es2020', logLevel: 'error' });
+	return new Function(`${outputFiles[0].text}\nreturn Skeletons;`)().buildSkeleton;
 }
