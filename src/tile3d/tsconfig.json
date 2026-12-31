@@ -1,5 +1,5 @@
 {
   "//": "Moved as it was, see vector/tsconfig.json",
   "extends": "../vector/tsconfig.json",
-  "include": [".", "../math"]
+  "include": [".", "../math", "../road-graph"]
 }

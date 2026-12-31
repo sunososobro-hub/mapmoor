@@ -4,7 +4,7 @@
 import {execFileSync} from 'node:child_process';
 import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {askMath, askTile, load, loadHere} from '../../test/geometry.mjs';
+import {askMadeUpRoads, askMath, askTile, load, loadHere} from '../../test/geometry.mjs';
 
 const tin = path.resolve(process.argv[2] ?? '../tin-apocalypse'), root = path.resolve(import.meta.dirname, '../..');
 const inTin = p => `~/lib/${p.replace(/^tile3d\/typedArrays$/, 'tile-processing/typedArrays').replace(/^tile3d\//, 'tile-processing/tile3d/')}`;
@@ -16,11 +16,13 @@ let bad = 0;
 function compare(what, before, after) {
 	const other = Object.keys(before).filter(k => before[k] !== after[k]);
 	bad += other.length;
-	rows.push(`${what}: ${other.length ? `NOT the same: ${other.join(', ')}` : `the same (${Object.keys(before).length} answers)`}${before.counts ? `, ${before.counts}` : ''}`);
+	rows.push(`${what}: ${other.length ? `NOT the same: ${other.join(', ')}` : `the same (${Object.keys(before).length} answers)`}${before.counts ? `, ${before.counts}` : ''}${before.junctions ? `, ${before.junctions}` : ''}`);
 }
 
 wanted.math = askMath(old);
 compare('made-up numbers', wanted.math, askMath(here));
+wanted.roads = askMadeUpRoads(old);
+compare('made-up roads', wanted.roads, askMadeUpRoads(here));
 
 for (const file of readdirSync(folder).filter(f => f.endsWith('.pbf')).sort()) {
 	const [x, y] = file.match(/\d+/g).map(Number), data = new Uint8Array(readFileSync(path.join(folder, file)));

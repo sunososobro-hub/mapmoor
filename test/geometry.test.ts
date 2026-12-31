@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 // @ts-ignore no types
-import {askMath, askTile, loadHere} from './geometry.mjs';
+import {askMadeUpRoads, askMath, askTile, loadHere} from './geometry.mjs';
 
 const read = (f: string): Buffer => readFileSync(new URL(f, import.meta.url));
 const wanted = JSON.parse(read('fixtures/geometry.json').toString()), all = await loadHere();
 
 test('on made-up numbers', () => assert.deepEqual(askMath(all), wanted.math));
+
+test('on made-up roads', () => assert.deepEqual(askMadeUpRoads(all), wanted.roads));
 
 test('on the areas and roads of a real tile', async () => {
 	const api = new Function(`${read('../dist/mapmoor.js')}\nreturn Mapmoor;`)(), data = new Uint8Array(read('fixtures/54821_28082.pbf'));

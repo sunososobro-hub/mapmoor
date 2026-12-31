@@ -11,7 +11,8 @@ export const Modules = {
 	Vec2: 'math/Vec2', Vec3: 'math/Vec3', AABB2D: 'math/AABB2D', AABB3D: 'math/AABB3D', MathUtils: 'math/MathUtils', SeededRandom: 'math/SeededRandom',
 	OMBB: 'math/OMBB', Ring: 'tile3d/builders/Tile3DRing', Multipolygon: 'tile3d/builders/Tile3DMultipolygon', builderUtils: 'tile3d/builders/utils',
 	utils: 'tile3d/utils', tileGrid: 'tile3d/tileGrid', typedArrays: 'tile3d/typedArrays', projected: 'tile3d/features/Tile3DProjectedGeometry',
-	Grid: 'tile3d/taiwan/Grid', geometry: 'tile3d/taiwan/geometry', polygons: 'tile3d/taiwan/polygons', region: 'tile3d/taiwan/region', earthGrid: 'earthworks/grid'
+	Grid: 'tile3d/taiwan/Grid', geometry: 'tile3d/taiwan/geometry', polygons: 'tile3d/taiwan/polygons', region: 'tile3d/taiwan/region', earthGrid: 'earthworks/grid',
+	RoadGraph: 'road-graph/RoadGraph'
 };
 
 // Both sides get this one copy of the package. It runs in a page or a worker, not in Node: this looks like a worker to it
@@ -79,6 +80,37 @@ export function askMath(all) {
 	return out;
 }
 
+/** How the roads meet. `roads`: points, width and group; `spots`: where to look for the nearest road */
+function askRoads(all, roads, spots) {
+	const Vec2 = all.Vec2.default, xy = v => v && [v.x, v.y], make = () => {
+		const graph = new all.RoadGraph.default(), made = roads.map(r => graph.addRoad(r.points.map(([x, y]) => new Vec2(x, y)), r.width, r.group));
+		graph.initIntersections();
+		return {graph, made};
+	};
+	const {graph, made} = make(), groups = [...new Set(roads.map(r => r.group))].sort(), skipped = make();
+	const describe = i => i && {center: xy(i.center), skip: i.userData.skip, directions: i.directions.map(d => [made.indexOf(d.road), xy(d.vertex.vector), xy(d.trimmedEnd)])};
+	const junctions = groups.map(g => graph.buildIntersectionPolygons(g).map(({intersection, polygon}) => [describe(intersection), polygon.map(xy)]));
+	skipped.graph.skipIntersections();
+	return {
+		junctions: `${junctions.flat().length} junctions`,
+		junctionShapes: digest(junctions),
+		roadEnds: digest(made.map(r => [r.width, r.start && describe(r.start.getIntersection()), r.end && describe(r.end.getIntersection()), r.vertices.map(v => [xy(v.vector), xy(v.prev?.vector), xy(v.next?.vector), v.getIntersection()?.directions.length])])),
+		skipped: digest(skipped.made.map(r => r.vertices.map(v => v.getIntersection()?.userData))),
+		nearest: digest(spots.map(([x, y]) => [graph.getClosestProjection(new Vec2(x, y)), ...groups.map(g => graph.getClosestProjection(new Vec2(x, y), g)), graph.getClosestProjection(new Vec2(x, y), 99)]))
+	};
+}
+
+/** Streets on a crooked grid that cross at shared points: junctions of three, four and more, dead ends, a road that ends where it began */
+export function askMadeUpRoads(all) {
+	const next = lehmer(11), at = Array.from({length: 8}, (_, i) => Array.from({length: 8}, (_, k) => [i * 40 + next() * 25, k * 40 + next() * 25])), roads = [];
+	for (let i = 0; i < 8; i++) {
+		roads.push({points: at[i].slice(i % 3), width: 4 + i, group: 0}, {points: at.map(row => row[i]).slice(0, 8 - i % 2), width: 12 - i, group: 0});
+		if (i < 7) roads.push({points: [at[i][i], at[i + 1][i + 1]], width: 3, group: i % 2});
+	}
+	roads.push({points: [at[1][1], at[1][2], at[2][2], at[2][1], at[1][1]], width: 5, group: 1}, {points: [at[3][3], [130, 131], at[3][3]], width: 2, group: 2});
+	return askRoads(all, roads, Array.from({length: 100}, () => [next() * 320, next() * 320]));
+}
+
 /** What comes of the areas and roads of one tile, by name. `map`: as `createVectorTileReader` gives it */
 export function askTile(all, map) {
 	const Vec2 = all.Vec2.default, Ring = all.Ring.default, {Outer, Inner} = all.Ring.Tile3DRingType, Multipolygon = all.Multipolygon.default, P = all.polygons;
@@ -88,6 +120,8 @@ export function askTile(all, map) {
 		return shape;
 	});
 	const roads = map.polylines.filter(p => p.descriptor.pathType === 'roadway').map(p => ({points: p.nodes.map(({x, y}) => [x, y]), width: p.descriptor.width}));
+	const groups = ['roadway', 'footway', 'cycleway', 'railway', 'tramway'], paths = map.polylines.filter(p => groups.includes(p.descriptor.pathType));
+	const graphs = askRoads(all, paths.map(p => ({points: p.nodes.map(({x, y}) => [x, y]), width: p.descriptor.width, group: groups.indexOf(p.descriptor.pathType)})), map.nodes.slice(0, 60).map(({x, y}) => [x, y]));
 	const buildings = map.areas.flatMap((a, i) => a.descriptor.type === 'building' ? [shapes[i]] : []);
 	const errors = console.error;
 	console.error = () => {}; // a skeleton that cannot be built says so
@@ -95,6 +129,7 @@ export function askTile(all, map) {
 		const skeletons = buildings.map(s => s.getStraightSkeleton());
 		const strips = P.unite(...roads.map(r => P.getStrip(r.points, r.width))), blocks = P.getArea(buildings.map(s => s.rings[0].getGeoJSONVertices()));
 		return {
+			...graphs,
 			counts: `${shapes.length} areas, ${buildings.length} buildings, ${roads.length} roads`,
 			footprints: digest(shapes.map(s => [s.getFootprint({height: 3, flip: false}), s.getFootprint({height: 0, flip: true})])),
 			boxes: digest(shapes.map(s => [s.getAABB(), s.getArea(), s.getOMBB()])),
