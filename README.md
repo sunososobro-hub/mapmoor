@@ -15,6 +15,8 @@
 | [partmoor](https://github.com/sunososobro-hub/partmoor) | Shader、光影及通用渲染 |
 | [tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse) | 遊戲玩法、場景參數及整合 |
 
+搬遷順序見 [`docs/migration-plan.md`](docs/migration-plan.md)。
+
 mapmoor 只決定「這塊是什麼材質」，輸出材質分類代號和幾何資料；貼圖、畫法和參數不放這裡。
 
 ## 之後怎麼載入
