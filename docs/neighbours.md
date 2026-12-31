@@ -12,7 +12,7 @@ const around = await Promise.all(getTilesToAsk(own, tileY).map(async ([dx, dy]) 
 const polylines = typeLines(map, tileY, around, {own});
 ```
 - 要在改動 `map`（切房子、鋪碼頭）**之前**呼叫，不然跟隔壁圖磚看到的不一樣。
-- 有判定的線帶 `descriptor.judged`：`{rule, type, confidence, width?, waterDepth?, material?}`；`width`（圖上沒標寬度才換）和 `material` 也直接寫進 `descriptor`。沒有規則管的線是原來的物件；整塊都沒有就回傳原來的陣列，也不問鄰居。
+- 有判定的線帶 `descriptor.judged`：`{rule, type, confidence, width?, waterDepth?, material?}`；`width`（圖上沒標寬度才換）和 `material` 也直接寫進 `descriptor`；畫線的程式（`VectorPolylineHandler`）在指定表和 `surface` 都沒說時照它鋪。沒有規則管的線是原來的物件；整塊都沒有就回傳原來的陣列，也不問鄰居。
 - `rules` 可以只挑幾條，或傳自己的。
 
 ## 現有規則
