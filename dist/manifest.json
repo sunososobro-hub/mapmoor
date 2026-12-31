@@ -1,6 +1,6 @@
 {
-  "version": "0.5.0",
-  "build": "c83d7def0082de05",
+  "version": "0.6.0",
+  "build": "95f22e1381ce3fca",
   "exports": [
     "ChoiceNames",
     "MaterialNames",
@@ -30,15 +30,19 @@
     "createPowerlines",
     "createRoadSpace",
     "createRoadSurface",
+    "createShoreGround",
     "createStreet",
     "createTerrariumSource",
+    "createTileCoast",
     "createVectorTileReader",
     "createVectorTileSource",
+    "createWaterFlow",
     "cutInCell",
     "decodeHeightTile",
     "decodeTerrarium",
     "decodeVectorTile",
     "decodeVectorTileLayers",
+    "extendSeaToWalls",
     "getAreaQualifiers",
     "getBuildingMaterials",
     "getBuildingParams",
@@ -50,22 +54,32 @@
     "getPathParams",
     "getPathParamsFromTags",
     "getPolygonTools",
+    "getQuayFittings",
+    "getQuayWalls",
     "getReach",
     "getRoadStrips",
+    "getShoreMarks",
+    "getShoreOnTile",
     "getSurroundings",
     "getTilesToAsk",
+    "getWaterMap",
     "isCellChanged",
     "isInTaiwan",
     "keepOffRoads",
+    "layQuays",
+    "levelSea",
     "loadFineLand",
     "loadLandHeights",
     "mapmoorInfo",
     "movePolesOffRoads",
+    "moveShore",
     "neighbourRules",
     "parseGroundChoices",
     "pathRule",
     "planTown",
     "readVectorTileLayers",
+    "readWallWater",
+    "readWaterMap",
     "setSkeletonBuilder",
     "typeLines",
     "useEarthworks",
@@ -75,14 +89,14 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 479668,
-      "gzip": 158291,
-      "sha256": "1ca2538ebd9df223d8f9a2564c3c56123280f21104e4f38b250e6ba17c0d77ae"
+      "bytes": 502218,
+      "gzip": 166846,
+      "sha256": "e060901fd13731f1815c2145ec778d5bb6650714c41b58d1ed0d94e0e0d9c44a"
     },
     "loader.js": {
       "bytes": 8946,
       "gzip": 3108,
-      "sha256": "76c1c0d3cdb658819e1bfca94e368ec68187db173b07462b9057f95f129abcdb"
+      "sha256": "a211fb3688098fd54b600723603c72b0cc22086a601a1fd03c6f7b3b52a140a4"
     },
     "vector.d.ts": {
       "bytes": 8150,
@@ -109,10 +123,15 @@
       "gzip": 3076,
       "sha256": "c90fa60e5cbe7e191c3e60b5d613c7607f3adf1227ba0df79a2cc1859b1382c6"
     },
+    "shore.d.ts": {
+      "bytes": 6521,
+      "gzip": 2278,
+      "sha256": "23eb067b7a733d0dfc7ca824a03478822a1f47973f64b49d75dfb32b30071e14"
+    },
     "mapmoor.d.ts": {
-      "bytes": 572,
-      "gzip": 264,
-      "sha256": "e4d6a6d2135fefb8f7fe121626dfbfbf0e40c9a4964f6f44e0dcc9cdc0cc0e5b"
+      "bytes": 600,
+      "gzip": 269,
+      "sha256": "2525d0f7e319b492b888a1aa844bfd142ef79b380a952e37877da104b4197696"
     },
     "loader.d.ts": {
       "bytes": 3503,

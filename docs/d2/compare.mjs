@@ -1,5 +1,5 @@
 // Whole tiles built by two tin-apocalypse checkouts, the first from before its earthworks and terrain code moved here (a126801a, or
-// 347a677b for the day it was connected), the second after that, on the real map and heights. Both need their packages:
+// 347a677b for the day it was connected; 28f85104 for the shore), the second after that, on the real map and heights. Both need their packages:
 //   NODE_USE_ENV_PROXY=1 node docs/d2/compare.mjs ../tin-before ../tin-apocalypse [repeats]
 import {build} from 'esbuild';
 import {createHash} from 'node:crypto';
@@ -63,7 +63,8 @@ for (const code of [before, after])  code.setMapmoor(Mapmoor);
 const tileAt = (lat, lon) => [Math.floor((lon + 180) / 360 * 65536), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 65536)];
 const Places = {
 	'台北101': tileAt(25.0339, 121.5645), '綠島南寮漁港（高度為假圖）': tileAt(22.6590, 121.4740), '中壢': tileAt(24.9123, 121.1440), '高雄港': tileAt(22.6150, 120.2810),
-	'基隆港': tileAt(25.1320, 121.7420), '阿里山': tileAt(23.5100, 120.8030), '淡水河口': tileAt(25.1745, 121.4180), '富士河口湖（高度為假圖）': tileAt(35.5000, 138.7640), '自製島碼頭': tileAt(22.3515, 120.4405)
+	'基隆港': tileAt(25.1320, 121.7420), '阿里山': tileAt(23.5100, 120.8030), '淡水河口': tileAt(25.1745, 121.4180), '富士河口湖（高度為假圖）': tileAt(35.5000, 138.7640), '自製島碼頭': tileAt(22.3515, 120.4405),
+	'新竹南寮漁港': tileAt(24.8485, 120.9270), '烏石港': tileAt(24.8710, 121.8370), '愛河口': tileAt(22.6190, 120.2880), '日月潭': tileAt(23.8640, 120.9120), '關渡（河口溼地）': tileAt(25.1170, 121.4640)
 };
 const Size = 40075016.68 / 65536;
 
