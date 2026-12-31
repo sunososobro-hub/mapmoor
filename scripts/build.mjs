@@ -1,0 +1,31 @@
+// src/ -> dist/, which is committed because the CDN serves it from the commit. `--check` fails if dist/ is out of date.
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'; import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { gzipSync } from 'node:zlib'; import vm from 'node:vm';
+import { build } from 'esbuild'; import { FILES, sha256 } from './files.mjs';
+const root = fileURLToPath(new URL('../', import.meta.url)), dist = path.join(root, 'dist'), check = process.argv.includes('--check');
+const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')), Blank = '0'.repeat(16);
+const banner = what => `/* mapmoor ${version} ${what} | MIT (c) 2026 sunososobro-hub | https://github.com/sunososobro-hub/mapmoor | see NOTICE | built from src/, do not edit */`;
+const bundle = async (entry, options) => (await build({ entryPoints: [path.join(root, 'src', entry)], bundle: true, write: false, target: 'es2020', charset: 'utf8', legalComments: 'inline', logLevel: 'warning', absWorkingDir: root, ...options })).outputFiles[0].text;
+const out = {};
+const blank = await bundle('mapmoor.ts', { format: 'iife', globalName: 'Mapmoor', minify: true, banner: { js: banner('code') }, define: { __VERSION__: JSON.stringify(version), __BUILD__: JSON.stringify(Blank) } });
+if (blank.split(Blank).length !== 2) throw new Error('the build number has to appear once in the code');
+const id = sha256(blank).slice(0, 16);
+out['mapmoor.js'] = blank.replace(Blank, id);
+out['loader.js'] = await bundle('loader.ts', { format: 'esm', banner: { js: banner('loader') } });
+if (!out['loader.js'].includes('webpackIgnore')) throw new Error('loader.js lost the webpackIgnore comment');
+const types = mkdtempSync(path.join(tmpdir(), 'mapmoor-'));
+try {
+  execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', path.join(root, 'tsconfig.types.json'), '--outDir', types], { stdio: 'inherit' });
+  for (const f of FILES.filter(f => f.endsWith('.d.ts'))) out[f] = readFileSync(path.join(types, f), 'utf8').replace(/(from\s+'\.\/[\w/-]+)\.ts'/g, "$1'");   // games may use an older TypeScript
+} finally { rmSync(types, { recursive: true, force: true }); }
+const api = vm.runInNewContext(`${out['mapmoor.js']};Mapmoor`);
+out['manifest.json'] = JSON.stringify({ version, build: id, exports: Object.keys(api).sort(), files: Object.fromEntries(FILES.map(f => [f, { bytes: Buffer.byteLength(out[f]), gzip: gzipSync(out[f], { level: 9 }).length, sha256: sha256(out[f]) }])) }, null, 2) + '\n';
+if (check) {
+  let have = []; try { have = readdirSync(dist); } catch { /* none */ }
+  const read = f => { try { return readFileSync(path.join(dist, f), 'utf8'); } catch { return null; } };
+  const bad = [...Object.keys(out).filter(f => f !== 'manifest.json' ? read(f) !== out[f] : withoutGzip(read(f)) !== withoutGzip(out[f])), ...have.filter(f => !(f in out))];
+  if (bad.length) { console.error(`dist/ is out of date (${bad.join(', ')}): run npm run build`); process.exit(1); }
+} else { rmSync(dist, { recursive: true, force: true }); mkdirSync(dist); for (const [f, s] of Object.entries(out)) writeFileSync(path.join(dist, f), s); }
+/** The gzip size depends on the zlib in Node */
+function withoutGzip(s) { return s && s.replace(/\n\s*"gzip": \d+,/g, ''); }
+const m = JSON.parse(out['manifest.json']); console.log(`mapmoor ${version} build ${id}: dist ok; ` + ['mapmoor.js', 'loader.js'].map(f => `${f} ${m.files[f].bytes} B (${m.files[f].gzip} gzip)`).join(', '));

@@ -4,7 +4,7 @@
 
 ## 目前狀態
 
-**只有架構，程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)），尚無可用的發布版本。**
+**只有套件骨架、載入方式和一個示範函式（`mapmoorInfo`）。地圖程式還在 Tin（[tin-apocalypse](https://github.com/sunososobro-hub/tin-apocalypse)），還沒有遊戲接上。**
 
 ## 四個 repo 的分工
 
@@ -19,9 +19,19 @@
 
 mapmoor 只決定「這塊是什麼材質」，輸出材質分類代號和幾何資料；貼圖、畫法和參數不放這裡。
 
-## 之後怎麼載入
+## 怎麼載入
 
-第一個版本發布後，遊戲以線上版本優先載入，載不到時用遊戲內同版的本地副本。網址和版本寫法到時寫在這裡。
+線上版本優先，載不到就用遊戲內的本地副本；主執行緒和 Worker 一定是同一版。用法、換版、退版見 [`docs/release.md`](docs/release.md)。
+
+## 開發
+
+```
+npm ci
+npm run build          # src/ → dist/，dist/ 要一起提交
+npm test               # 型別、dist/ 是否最新、發布檢查、單元測試
+npm run test:browser   # 真的 Chromium：主執行緒＋兩種 Worker，WebGPU 和 WebGL2
+npm run test:online    # 從真的 CDN 載入目前這個 commit（要先推上去）
+```
 
 ## 授權與出處
 

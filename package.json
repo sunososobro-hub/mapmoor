@@ -1,0 +1,27 @@
+{
+  "name": "mapmoor",
+  "version": "0.1.0",
+  "description": "Shared code that turns OpenStreetMap data into game maps",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": { "types": "./dist/mapmoor.d.ts", "default": "./src/mapmoor.ts" },
+    "./loader": { "types": "./dist/loader.d.ts", "default": "./dist/loader.js" },
+    "./dist/*": "./dist/*"
+  },
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && node scripts/build.mjs --check && node scripts/check-release.mjs && node --test test/*.test.ts",
+    "test:browser": "node test/browser.mjs",
+    "test:online": "node test/online.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0",
+    "typescript": "5.9.3"
+  }
+}

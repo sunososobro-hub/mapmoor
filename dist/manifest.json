@@ -1,0 +1,31 @@
+{
+  "version": "0.1.0",
+  "build": "e1ed7c784f2ce78f",
+  "exports": [
+    "build",
+    "mapmoorInfo",
+    "version"
+  ],
+  "files": {
+    "mapmoor.js": {
+      "bytes": 799,
+      "gzip": 506,
+      "sha256": "93c27c2eb61f56aea547b09dd0db36c99e3e23d67a60b708cef20a4fda883064"
+    },
+    "mapmoor.d.ts": {
+      "bytes": 361,
+      "gzip": 211,
+      "sha256": "454764df5899ac245e64f7e40b8411c0d46f4f07f3dadabf98eb3376cc48a939"
+    },
+    "loader.js": {
+      "bytes": 8946,
+      "gzip": 3108,
+      "sha256": "ffec2b1fbbc246ada43ad997ffda73a0c772bafd855f1274865c04cd42a84d4e"
+    },
+    "loader.d.ts": {
+      "bytes": 3503,
+      "gzip": 1312,
+      "sha256": "4229aea4f8811d82344b9bb56c9b8083a40384dae0ecb60d0d4245c453a6bf34"
+    }
+  }
+}
