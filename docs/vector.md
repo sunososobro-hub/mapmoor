@@ -18,6 +18,10 @@
 - `src/vector/` 沿用原專案的非嚴格型別設定（`src/vector/tsconfig.json`）。
 - `vector/math/` 只複製用到的函式（`docs/math.md`）。
 
+## 接線時補的
+- 線狀防波堤、突堤、靠海海堤（`seaBarrier`，照 tin-apocalypse#1081）：另放在 `seaBarriers`，沒有就沒有這個欄位。
+- 新匯出：`decodeVectorTileLayers`、`vectorTileTagTypes`、`convertCommandsToPoints`、`convertCommandsToLineString`。
+
 ## 比對
 `node docs/c1/compare.mjs ../tin-apocalypse`（要連得到圖磚；走代理時前面加 `NODE_USE_ENV_PROXY=1`）。
 2026-12-31，Tin `e055b13a`，build `ffc091e7bcea24eb`，台灣 6 塊、富士山一帶 3 塊：解析結果全部相同；

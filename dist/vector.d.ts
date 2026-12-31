@@ -2,6 +2,7 @@
 
 export interface Point {x: number; y: number}
 export type OMBBResult = [Point, Point, Point, Point];
+export type SeaBarrierKind = 'breakwater' | 'groyne' | 'seawall';
 type TreeType = 'genericBroadleaved' | 'genericNeedleleaved' | 'beech' | 'fir' | 'linden' | 'oak';
 
 export interface VectorNodeDescriptor {
@@ -14,7 +15,9 @@ export interface VectorNodeDescriptor {
 }
 
 export interface VectorPolylineDescriptor {
-	type: 'path' | 'fence' | 'wall' | 'powerLine' | 'waterway';
+	type: 'path' | 'fence' | 'wall' | 'powerLine' | 'waterway' | 'seaBarrier';
+	barrierKind?: SeaBarrierKind;
+	material?: string;
 	pathType?: 'roadway' | 'footway' | 'cycleway' | 'railway' | 'tramway' | 'runway';
 	wallType?: 'stone' | 'concrete' | 'hedge';
 	/** OSM highway value of a roadway */
@@ -40,7 +43,13 @@ export interface VectorAreaDescriptor {
 		'grass' | 'sand' | 'rock' | 'pitch' | 'manicuredGrass' | 'helipad' | 'forest' | 'garden' | 'construction' |
 		'buildingConstruction' | 'shrubbery' | 'roadwayArea' |
 		/** As the map has it, and the ground made from it: `quays.ts` */
-		'harbour' | 'quay';
+		'harbour' | 'quay' |
+		/** A wall against the sea, kept apart from the ground: `VectorFeatureCollection.seaBarriers` */
+		'seaBarrier';
+	barrierKind?: SeaBarrierKind;
+	material?: string;
+	/** Meters, of a sea barrier */
+	width?: number;
 	/** Water with boats, or land: a port, a breakwater */
 	harbourKind?: 'basin' | 'land';
 	/** Which land of a harbour it is. Tiles cut before #1018 do not say */
@@ -87,7 +96,7 @@ export interface VectorPolyline {type: 'polyline'; osmReference: OSMReference; d
 /** Ring type: 0 inner, 1 outer */
 export interface VectorAreaRing {nodes: VectorNode[]; type: number}
 export interface VectorArea {type: 'area'; osmReference: OSMReference; descriptor: VectorAreaDescriptor; rings: VectorAreaRing[]; isBuildingPartInRelation?: boolean}
-export interface VectorFeatureCollection {nodes: VectorNode[]; polylines: VectorPolyline[]; areas: VectorArea[]}
+export interface VectorFeatureCollection {nodes: VectorNode[]; polylines: VectorPolyline[]; areas: VectorArea[]; seaBarriers?: (VectorPolyline | VectorArea)[]}
 export interface TileAddress {x: number; y: number; zoom: number}
 export interface VectorReader {getCollection(tile: TileAddress): Promise<VectorFeatureCollection>}
 
@@ -127,5 +136,11 @@ export declare function createKeptSource(url: string, cacheName?: string): {
 export declare function readVectorTileLayers(data: ArrayBuffer): any;
 export declare function decodeVectorTile(data: ArrayBuffer, size: number, tagTypes?: Record<string, number>): any;
 export declare function convertCommandsToPolygon(commands: number[], extent: number, size: number): TilePoint[][];
+/** As `decodeVectorTile`, of layers already read with `readVectorTileLayers` */
+export declare function decodeVectorTileLayers(tile: any, tagTypes: Record<string, number>, size: number): any;
+/** The type of every tag the tiles carry, as `decodeVectorTile` takes it */
+export declare const vectorTileTagTypes: Readonly<Record<string, number>>;
+export declare function convertCommandsToPoints(commands: number[], extent: number, size: number): TilePoint[];
+export declare function convertCommandsToLineString(commands: number[], extent: number, size: number): TilePoint[][];
 export declare function getBuildingParams(tags: FeatureTags): VectorAreaDescriptor;
 export declare function getAreaQualifiers(tags: FeatureTags): any[];

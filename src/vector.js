@@ -21,4 +21,8 @@ export const createKeptSource = (url, cacheName) => new KeptSource(url, cacheNam
 export const readVectorTileLayers = data => Tile.read(new Pbf(data));
 export const decodeVectorTile = (data, size, tagTypes = PBFTagTypesMap) => Decoder.decode(readVectorTileLayers(data), tagTypes, size);
 export const convertCommandsToPolygon = (commands, extent, size) => Geometry.convertCommandsToPolygon(commands, extent, size);
+export const decodeVectorTileLayers = (tile, tagTypes, size) => Decoder.decode(tile, tagTypes, size);
+export const vectorTileTagTypes = PBFTagTypesMap;
+export const convertCommandsToPoints = (commands, extent, size) => Geometry.convertCommandsToPoints(commands, extent, size);
+export const convertCommandsToLineString = (commands, extent, size) => Geometry.convertCommandsToLineString(commands, extent, size);
 export const getAreaQualifiers = tags => new AreaQualifiers().fromTags(tags);

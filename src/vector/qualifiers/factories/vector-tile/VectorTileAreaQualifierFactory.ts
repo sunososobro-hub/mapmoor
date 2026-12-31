@@ -8,6 +8,7 @@ import getPitchType from './helpers/getPitchType.ts';
 import getBuildingParams from './helpers/getBuildingParams.ts';
 import getTreeType from './helpers/getTreeType.ts';
 import Vec3 from '../../../math/Vec3.ts';
+import getSeaBarrier from './helpers/getSeaBarrier.ts';
 
 export default class VectorTileAreaQualifierFactory extends AbstractQualifierFactory<VectorAreaDescriptor, VectorTile.FeatureTags> {
 	private static isTagsContainOMBB(tags: VectorTile.FeatureTags): boolean {
@@ -227,6 +228,15 @@ export default class VectorTileAreaQualifierFactory extends AbstractQualifierFac
 					...(tags.harbourType ? {harbourType: <VectorAreaDescriptor['harbourType']>tags.harbourType} : {}),
 					...(tags.surface ? {surface: <string>tags.surface} : {})
 				}
+			}];
+		}
+
+		const seaBarrier = getSeaBarrier(tags);
+
+		if (seaBarrier) {
+			return [{
+				type: QualifierType.Descriptor,
+				data: seaBarrier
 			}];
 		}
 

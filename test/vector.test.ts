@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+// @ts-ignore no types
+import Pbf from 'pbf';
+import { Tile } from '../src/vector/providers/pbf/vector_tile.cjs';
 
 // the built code, as a game runs it
 const api = new Function(`${readFileSync(new URL('../dist/mapmoor.js', import.meta.url), 'utf8')}\nreturn Mapmoor;`)();
@@ -35,4 +38,37 @@ test('no tile is an error for the reader, and null from a source that cannot be 
 		globalThis.fetch = real;
 		console.warn = warn;
 	}
+});
+
+/** A tile of one layer of lines; values of a whole number are `sint`, other numbers `double` */
+function lines(features: Record<string, string | number | boolean>[]): ArrayBuffer {
+	const keys: string[] = [], values: object[] = [], pbf = new Pbf();
+	const written = features.map(tags => ({ type: 2, geometry: [9, 0, 0, 10, 200, 200], tags: Object.entries(tags).flatMap(([key, value]) => {
+		if (!keys.includes(key)) keys.push(key);
+		values.push(typeof value === 'string' ? { string_value: value } : typeof value === 'boolean' ? { bool_value: value } : key === 'lanes' ? { sint_value: value } : { double_value: value });
+		return [keys.indexOf(key), values.length - 1];
+	}) }));
+	(Tile as any).write({ layers: [{ version: 2, name: 'lines', extent: 4096, keys, values, features: written }] }, pbf);
+	return pbf.finish().slice().buffer;
+}
+const read = (features: Record<string, string | number | boolean>[]) =>
+	api.createVectorTileReader(async () => lines(features)).getCollection({ x: 1, y: 2, zoom: 16 });
+
+test('lanes of a road without a lanes tag', async () => {
+	const road = (tags: Record<string, string | number | boolean>) => ({ type: 'path', pathType: 'secondary', ...tags });
+	const c = await read([road({ oneway: true }), road({ pathType: 'tertiary', oneway: true }), road({ pathType: 'residential', oneway: true }),
+		road({ pathType: 'primary_link', oneway: true }), road({ oneway: true, lanes: 3 })]);
+	assert.deepEqual(c.polylines.map((p: any) => p.descriptor.lanesForward + p.descriptor.lanesBackward), [2, 2, 1, 1, 3]);
+});
+
+test('a seawall is a low parapet, unless the map gives its height', async () => {
+	const c = await read([{ type: 'wall', wallType: 'seawall' }, { type: 'wall', wallType: 'seawall', height: 2.5 }, { type: 'wall' }]);
+	assert.deepEqual(c.polylines.map((p: any) => p.descriptor.height), [1, 2.5, 3]);
+});
+
+test('walls against the sea are kept apart from the lines that are drawn', async () => {
+	const c = await read([{ type: 'seaGroyne', width: 4, material: 'rock' }, { type: 'wall' }]);
+	assert.equal(c.polylines.length, 1);
+	assert.deepEqual(c.seaBarriers.map((p: any) => [p.descriptor.type, p.descriptor.barrierKind, p.descriptor.width, p.descriptor.material]), [['seaBarrier', 'groyne', 4, 'rock']]);
+	assert.equal((await read([{ type: 'wall' }])).seaBarriers, undefined);
 });

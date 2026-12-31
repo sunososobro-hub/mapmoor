@@ -13,6 +13,7 @@ import getRoadExtensionSide
 import getWallParams from './helpers/getWallParams.ts';
 import getFenceParams from './helpers/getFenceParams.ts';
 import getRailwayParams from './helpers/getRailwayParams.ts';
+import getSeaBarrier from './helpers/getSeaBarrier.ts';
 import getFeatureHeightAndMinHeight
 	from './helpers/getHeightAndMinHeight.ts';
 
@@ -226,6 +227,15 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 					height: params.height,
 					minHeight: params.minHeight
 				}
+			}];
+		}
+
+		const seaBarrier = getSeaBarrier(tags);
+
+		if (seaBarrier) {
+			return [{
+				type: QualifierType.Descriptor,
+				data: seaBarrier
 			}];
 		}
 
