@@ -8,7 +8,7 @@
 
 - 路面／地面材質分類（下一節）
 - 圖磚讀取與 OSM 解析：[`docs/vector.md`](docs/vector.md)
-- 整地（路切進山坡、海岸和碼頭的高低）：[`docs/ground.md`](docs/ground.md)
+- 地形高度的抓取與解碼、整地（路切進山坡、海岸和碼頭的高低）、外加一塊地：[`docs/ground.md`](docs/ground.md)
 - 製圖工具：抄了一份來比對，線上的還是 Tin 切，[`docs/map-tools.md`](docs/map-tools.md)
 - 建物：還沒搬，先存了比對基準，[`docs/d3.md`](docs/d3.md)
 
