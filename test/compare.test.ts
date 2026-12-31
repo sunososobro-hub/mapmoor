@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
 import {createRequire} from 'node:module';
-import {compareArchives, compareTiles, readArchive} from '../tools/map/compare.mjs';
+import {compareArchives, compareTiles, countLayer, readArchive} from '../tools/map/compare.mjs';
 
 type Pbf = {finish(): Uint8Array; writeVarint(value: number): void};
 const require = createRequire(import.meta.url);
@@ -85,4 +85,10 @@ test('every tile of a file is looked at, also those in a row and in leaves', () 
 
 	const bad = compareArchives(old, readArchive(archive([[100, 2, a], [200, 1, a], [201, 1, b]])));
 	assert.deepEqual(bad, {bytes: 2, packing: 0, order: 0, different: [200], missing: [102], added: [201]});
+});
+
+test('a layer is counted per zoom, and one that is not there shows', () => {
+	const own = readArchive(archive([[100, 3, tile([road(1), road(2)], {name: 'bridge'})], [200, 1, tile([road(1)])], [400, 1, tile([road(1)], {name: 'bridge'})]]));
+	assert.deepEqual([...countLayer(own, 'bridge')], [[4, {tiles: 3, things: 6}], [5, {tiles: 1, things: 1}]]);
+	assert.equal(countLayer(own, 'water').size, 0);
 });
