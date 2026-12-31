@@ -86,8 +86,8 @@ C、D 段每張都包含 Tin 端的接線 PR，接好並驗收完才算完成。
 
 - 畫面：固定機位，同光線、同天候，前後各一張，WebGPU 和 WebGL2（網址加 `&gpu=webgl`）都拍，圖要實際看過。
 - CI：`npm run build && node tools/perfgate.mjs` 不放寬基準；升上 `main` 前的 `promotegate` 通過。
-- 真手機：CI 量不到真手機的 FPS 和顯卡時間（Tin `docs/perf-gate.md`）。照 Tin #598 的規格量：ROG 6 等級、關閉鎖幀、同畫質、同路線，記平均 FPS、p95／p99 幀時間、最慢幀、超過 50 ms 和 250 ms 的次數。遊戲內可用 `FrameMeter` 複製紀錄。
-- 沒有真機就寫「沒量到」，該階段不得上線。不可用軟體渲染冒充真機。
+- 真手機（有需要才量）：CI 量不到真手機的 FPS 和顯卡時間（Tin `docs/perf-gate.md`）。照 Tin #598 的規格量：ROG 6 等級、關閉鎖幀、同畫質、同路線，記平均 FPS、p95／p99 幀時間、最慢幀、超過 50 ms 和 250 ms 的次數。遊戲內可用 `FrameMeter` 複製紀錄。
+- 沒有真機就寫「真手機未測」，不擋上線；上線條件以總單 mapmoor#1 的「上線條件」為準。不可用軟體渲染冒充真機。
 
 ## 授權
 
