@@ -2,6 +2,7 @@
 // call has changed: shim/, ../d3/shim, and test/buildings/tin with the values of the game). Everything of a tile is compared. Run from this repo, with `npm ci` done in both:
 //   node docs/d1/tiles.mjs ../tin-apocalypse [--time]
 //   node docs/d1/tiles.mjs <tin before> --wired=<tin after> [--time]    each with the mapmoor.js of its own mapmoor/, as the game runs
+//   NODE_USE_ENV_PROXY=1 node docs/d1/tiles.mjs ... --online=54881/28531,58034/25853    these tiles of the live map instead, with the tiles around them
 import {createHash} from 'node:crypto';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -49,18 +50,30 @@ const digest = value => value === undefined ? 'none' : createHash('sha256').upda
 /** The masks are drawn into one picture of one color: which comes first does not show, and the game no longer puts those of the streets between those of the houses */
 const isSamePieces = (a, b) => String(a.map(digest).sort()) === String(b.map(digest).sort());
 const Lands = {flat: () => 0, slope: (x, z) => 60 + x * 0.35 + 9 * Math.sin(z / 45)}, folders = [path.join(tin, 'src/lib/tile-processing/tile3d/roadScan'), path.join(root, 'test/fixtures')];
-const tiles = new Map(folders.flatMap(folder => readdirSync(folder).filter(f => f.endsWith('.pbf')).map(f => [f, path.join(folder, f)])));
+const online = args.find(a => a.startsWith('--online='))?.slice(9).split(','), fetched = new Map();
+const {fetchVectorTile} = Mapmoor.createVectorTileSource({endpoint: 'https://map.jovenven.com', index: 'v/map.json',
+	// Mount Fuji has a file of its own
+	smallMapFile: x => x > 57000 ? 't/18d9c93c7c6f9191b74b79a66eef5e0f049560f8.pmtiles' : null});
+/** Once for both sides */
+const fetchOnline = async (x, y) => {
+	if (!fetched.has(`${x}/${y}`)) fetched.set(`${x}/${y}`, fetchVectorTile(x, y, 16));
+	return (await fetched.get(`${x}/${y}`))?.slice(0) ?? null;
+};
+const tiles = online ? new Map(online.map(at => [at, at])) : new Map(folders.flatMap(folder => readdirSync(folder).filter(f => f.endsWith('.pbf')).map(f => [f, path.join(folder, f)])));
+
+/** The game's own numbers, where it has bridges for people (tin-apocalypse#1160) */
+const Footbridges = JSON.parse(readFileSync(path.join(tin, 'src/resources/config.json'), 'utf8')).bridges?.foot;
 
 async function make(side, file, land) {
-	const [x, y] = path.basename(file).match(/\d+/g).map(Number), data = readFileSync(file), {error} = console;
-	const reader = Mapmoor.createVectorTileReader(async (tx, ty) => tx === x && ty === y ? new Uint8Array(data).buffer : null);
+	const [x, y] = (online ? file : path.basename(file)).match(/\d+/g).map(Number), data = online ? null : readFileSync(file), {error} = console;
+	const reader = Mapmoor.createVectorTileReader(online ? fetchOnline : async (tx, ty) => tx === x && ty === y ? new Uint8Array(data).buffer : null);
 	const map = await reader.getCollection({x, y, zoom: 16}), way = map.polylines.filter(p => p.descriptor.pathType === 'roadway' && p.osmReference?.id).slice(0, 3).map(p => p.osmReference.id);
 	let s = 1;
 	Math.random = () => (s = s * 16807 % 2147483647) / 2147483647;
 	// a few roads with a material of their own, as the config of the game may give them
 	side.setGroundChoices(Object.fromEntries(way.map((id, i) => [`way/${id}`, ['concrete', 'cobblestone', 'grass'][i]])));
 	const provider = new side.Provider({
-		overpassEndpoint: '', smoothNormalsAngle: 30, hasEarthworks: true, isForestDense: false,
+		overpassEndpoint: '', smoothNormalsAngle: 30, hasEarthworks: true, isForestDense: false, footbridges: Footbridges,
 		heightPromise: async p => new Float64Array(p.length / 2).map((_, i) => land(p[i * 2], p[i * 2 + 1])), hooks: {packRoads: roads => new Float32Array(roads.flatMap(r => [r.half, ...r.points.flat()]))}
 	});
 	provider.vectorProvider = {getCollection: at => reader.getCollection(at), getFeaturesOfTypes: (...at) => reader.getFeaturesOfTypes(...at)};
@@ -95,7 +108,7 @@ for (const [name, file] of [...tiles].sort()) {
 		bad += different.length;
 		console.log(`${name} ${landName}: ${different.length ? `NOT the same: ${different.join(', ')}` : 'the same'}; ground ${points(before.projected)} vertices in ${before.projected.length} pieces, on it ${points(before.hugging)} in ${before.hugging.length}, ${before.instances.length} things`);
 	}
-	if (!wired) {
+	if (!wired && !online) {
 		const [rows, own] = [await makeUp(sides.tin, file), await makeUp(sides.here, file)], isSame = digest(rows) === digest(own);
 		bad += isSame ? 0 : 1;
 		console.log(`${name} made-up houses: ${isSame ? 'the same' : 'NOT the same'}, ${rows.houses.length}`);
