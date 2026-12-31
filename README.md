@@ -25,7 +25,7 @@ flowchart LR
 - 路面／地面材質分類（下一節）
 - 圖磚讀取與 OSM 解析：[`docs/vector.md`](docs/vector.md)
 - 看鄰居判定這是什麼（小溪還是水溝、山徑還是鋪面步道），規則可以加，Tin 已接：[`docs/neighbours.md`](docs/neighbours.md)
-- 地形高度的抓取與解碼、整地（路切進山坡、海岸和碼頭的高低）、外加一塊地；岸邊（岸、碼頭、岸壁、水流、海面、哪裡有水，Tin 還沒接）：[`docs/ground.md`](docs/ground.md)
+- 地形高度的抓取與解碼、整地（路切進山坡、海岸和碼頭的高低）、外加一塊地；岸邊（岸、碼頭、岸壁、水流、海面、哪裡有水、水溝、消波塊，Tin 還沒接）：[`docs/ground.md`](docs/ground.md)
 - 道路、路口、人行道、標線、路邊物件、電線的幾何，和把東西鋪在地上的工具：[`docs/geometry.md`](docs/geometry.md)
 - 製圖工具：抄了一份來比對，線上的還是 Tin 切，[`docs/map-tools.md`](docs/map-tools.md)
 - 建物和各種地面：牆、屋頂、騎樓、店面、連棟、工地、果園，以及用遊戲自己的零件屋排街：[`docs/d3.md`](docs/d3.md)

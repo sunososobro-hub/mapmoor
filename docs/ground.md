@@ -42,24 +42,30 @@
 
 ## 岸邊
 
-`src/tile3d/shore/` 和 `src/tile3d/handlers/ShoreHandler.ts` 來自 Tin `28f85104`，規則一字不改，只有貼圖編號改成傳入。公開的函式（型別在 `src/shore.d.ts`）：
+`src/tile3d/shore/` 和 `src/tile3d/handlers/ShoreHandler.ts` 來自 Tin `28f85104`（`coastSource` 的線狀防波堤、消波塊、水溝是 `a5050e0b`），規則一字不改，只有貼圖編號改成傳入。公開的函式（型別在 `src/shore.d.ts`）：
 
 | 函式 | Tin 原本的名字 |
 |---|---|
-| `getShoreOnTile`、`moveShore` | 同名（`coastSource`）：這塊圖磚有哪些水、港池、港區、防波堤 |
+| `getShoreOnTile`、`moveShore` | 同名（`coastSource`）：這塊圖磚有哪些水、港池、港區、防波堤，和沒有牆的線狀防波堤、突堤（`barriers`） |
+| `getBarrierTypes()` | `BarrierTypes`：跟鄰居圖磚要 `barriers` 時用的種類名 |
 | `createTileCoast({map, own, around, getNatural, scale})` | `coastSource` 的 `getCoast`；結果就是 `createCoast` 的物件 |
 | `layQuays({map, scale})` | 同名：港區換成水泥、柏油或石頭地 |
 | `createWaterFlow({own, loadAround, getHeights, scale})` | `WaterFlow.create`：水往哪流、多陡 |
 | `createShoreGround({map, flow, scale, materialNumbers})` | `ShoreHandler`：溪、岸、河心的面 |
+| `createDitches({lines, flow, scale, materialNumbers})`、`isDitchGround({ground, materialNumbers})` | `DitchHandler`、`isDitchGround`：水泥水溝（#43 判成 `ditch` 的線） |
 | `getQuayWalls`、`getQuayFittings` | 同名：岸壁和路緣、繫船柱和輪胎 |
 | `levelSea`、`extendSeaToWalls` | `levelSea`、`reachWalls`：海面拉平、水延伸到岸壁後面。直接改傳入的陣列 |
 | `getWaterMap`、`readWaterMap`、`readWallWater` | 同名：哪裡看得到水 |
-| `getShoreMarks()` | `SeaLevelFlag`、`StripeMark`、`WaterCells` 三個數字，shader 要對得上 |
+| `stackArmour(input, rules)` | 同名（`breakwaterArmour`）：防波堤外海側的消波塊，每顆的位置、方向、大小 |
+| `stampArmour(map, pieces, tileSize)` | 同名（`armourMap`）：消波塊蓋到的水格標成「牆下的水」，直接改水圖 |
+| `getShoreMarks()` | `SeaLevelFlag`、`StripeMark`、`WaterCells`、`DitchFlag` 四個數字，shader 要對得上 |
 
 - **材質**：遊戲傳入 `water`、`shore`、`concrete` 的編號（給整張地面的表也可以）。用到的代號沒有編號會直接報錯並寫出是哪個。
-- **順序**：`getShoreOnTile` → `layQuays` → `createTileCoast` → 整地 → 在 `useEarthworks` 裡取 `createShoreGround` 的面 → `levelSea` → `getWaterMap` → `extendSeaToWalls`。
+- **順序**：`getShoreOnTile` → `layQuays` → `createTileCoast` → 整地 → 在 `useEarthworks` 裡取 `createShoreGround` 的面 → `levelSea` → `stackArmour` → `getWaterMap` → `stampArmour` → `extendSeaToWalls`。
+- **水溝**：判成水溝的線不要給 `createShoreGround`，它的面也不要給 `levelSea`（水溝一路貼著地面）；`getWaterMap` 要給。
 - 外框是一般物件；沒有頂點的面（溪整條在圖磚外）外框是 `null`。遊戲要當成「空的」，不能當成原點上的一個點，不然整塊圖磚的外框會被拉到原點。
-- 消波塊（`breakwaterArmour`、`armourOnTile`）還在 Tin，等 sunososobro-hub/tin-apocalypse#1069。岸邊的程式沒有用到它；它要的防波堤外框在 `getShoreOnTile` 的 `breakwaters`。
+- **消波塊**（#52）：全台同一套規則，不寫地點，數字全由 `rules` 傳入；參數照 Tin 原樣，不是一個物件。堤形是 `getShoreOnTile` 的 `breakwaters`（有牆的面）和 `barriers`（轉成 `mounds`）。相鄰圖磚各算各的，接縫不重複也不漏。用哪個模型、多大、線狀堤沒標寬度時多寬、陸地高過堤頂就不放，都由遊戲決定（Tin 的 `armourOnTile.ts`）。
+- `stampArmour` 要在 `getWaterMap` 給了 `isBelowWall` 時才有用；只標水格，陸地和堤頂不變。
 
 ## 遊戲接上時要注意
 
@@ -90,3 +96,11 @@
 - `node docs/d2/shore.mjs ../tin-apocalypse`：自編的港口、高雄港、綠島南寮漁港、淡水河口、蘆洲河邊，從地圖到水面的 12 個步驟逐步比，全部相同。答案存在 `test/fixtures/shore.json`，`npm test` 不用 Tin 也會比。
 - 故意改壞 27 處（岸寬、流向、碼頭寬、路緣高 1 公釐、輪胎高 1 公釐、海面、水的範圍等），都有抓到。
 - Tin 原有的測試搬到 `test/shore/`，題目不改。
+
+### 消波塊、線狀堤、水溝
+
+2026-12-31，Tin `a5050e0b` 和同一條相容層分支：
+- `compare.mjs` 多加安平外堤、烏石線狀堤、烏石突堤、台北港北堤、豐原（水溝），共 19 塊；綠島南寮漁港那塊也有水溝和 453 顆消波塊，整塊輸出（含消波塊和水圖的碰撞格）、地面高度、高度檔全部逐位元相同。建造時間（各 5 次合計）舊 57.8 秒、新 57.6 秒，在誤差內。雲端容器量的，真手機未測。
+- `shore.mjs` 多了安平外堤、烏石線狀堤兩個地點，和消波塊、碰撞格、水溝等步驟，7 個地點全部相同。原本 4 塊真圖磚的舊答案一個都沒變。
+- 故意改壞 30 處（堆的寬度和高度、港內側、突堤兩側、接縫的格子、只標水格、沒縫、水溝牆高 1 公釐等），都有抓到；其中一處（圖磚邊緣繞到下一排）是補了測試才抓到。
+- Tin 的 `breakwaterArmour.test.ts` 搬到 `test/shore/`，題目不改；碰撞格另寫只看水圖位元的測試，遊戲的水規則留在 Tin 測。

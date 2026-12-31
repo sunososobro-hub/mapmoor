@@ -36,6 +36,7 @@ test('a material the game has no number for is an error that names it, not the p
 	expect(fails(() => api.levelSea({ projected: water, coast, materialNumbers: noWater }))).toContain('water');
 	expect(fails(() => api.extendSeaToWalls({ projected: water, coast, materialNumbers: noShore }))).toContain('shore');
 	expect(fails(() => api.getQuayWalls({ coast, scale: 1, materialNumbers: noConcrete }))).toContain('concrete');
+	expect(fails(() => api.createDitches({ lines: [], scale: 1, materialNumbers: noShore }))).toContain('shore');
 	expect(fails(() => get(Numbers))).toBe('no error');
 });
 
