@@ -36,7 +36,7 @@ SOFTWARE.
 
 src/vector/ (map tile reading and OSM tag parsing, including vector/colors.json) comes from
 tin-apocalypse at e055b13a and derives from streets.gl under the MIT license above.
-src/math/, src/tile3d/, src/road-graph/ and src/powerline-graph/ (geometry) come from tin-apocalypse at a126801a, bbac54ef and 30f20fa5 and derive from streets.gl
+src/math/, src/tile3d/, src/road-graph/ and src/powerline-graph/ (geometry) come from tin-apocalypse at a126801a, bbac54ef, 30f20fa5 and 347a677b and derive from streets.gl
 under the MIT license above.
 
 src/earthworks/ (roads cut into slopes, quays and shores) and src/terrain/ (heights of the land) come from tin-apocalypse at
@@ -59,6 +59,7 @@ src/tile3d and src/road-graph also use these, which are bundled as soon as a pub
 - tinyqueue, Copyright (c) 2017 Vladimir Agafonkin, ISC (used by polylabel)
 - rbush, Copyright (c) 2016 Vladimir Agafonkin, MIT
 - quickselect, Copyright (c) 2018 Vladimir Agafonkin, ISC (used by rbush)
+- simplify-js, Copyright (c) 2017 Vladimir Agafonkin, BSD-2-Clause
 Straight skeletons for hipped roofs come from a function the game hands over; no package for them is installed or bundled
 here. test/fixtures/skeletons.*.json are answers of the one tin-apocalypse used, recorded for the tests.
 src/tile3d/arrays.ts follows stardazed (https://github.com/stardazed/stardazed), Copyright (c) 2015-present Arthur Langereis, MIT.
