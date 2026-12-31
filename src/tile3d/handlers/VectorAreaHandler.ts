@@ -909,7 +909,8 @@ export default class VectorAreaHandler implements Handler {
 				storey: (wallTop - floor) / Math.max(1, this.descriptor.buildingLevels),
 				wallTop,
 				id: this.osmReference.id || 0,
-				colors
+				colors,
+				houseWidth
 			});
 
 			if (!arcade) {
@@ -918,7 +919,7 @@ export default class VectorAreaHandler implements Handler {
 				}));
 			}
 
-			for (const {a, b, bottomA, bottomB, top, normal, color} of panels) {
+			for (const {a, b, bottomA, bottomB, top, normal, color, isPlain} of panels) {
 				const width = Math.hypot(b[0] - a[0], b[1] - a[1]) / this.mercatorScale / ShutterTextureSize;
 				const [bu, au, tu] = [bottomB, bottomA, top].map(y => y / ShutterTextureSize);
 
@@ -931,7 +932,7 @@ export default class VectorAreaHandler implements Handler {
 					// The texture's ribs run along v, so u is the height
 					uv: [bu, width, au, 0, tu, 0, bu, width, tu, 0, tu, width],
 					color,
-					material: 'roof_metal'
+					material: isPlain ? 'facade_plaster_wall' : 'roof_metal'
 				});
 			}
 		}
