@@ -1,0 +1,100 @@
+import {classifyGround, type ChoiceName, type GroundChoices} from '../materials.ts';
+import OSMReference, {OSMReferenceType} from '../vector/features/OSMReference.ts';
+import {VectorAreaDescriptor, VectorPolylineDescriptor} from '../vector/qualifiers/descriptors.ts';
+import type {GroundSource} from './features/Tile3DProjectedGeometry.ts';
+
+/**
+ * What lies on the ground, or stands on it as a fence, a hedge or a wall. Which picture that is stays with the game.
+ * Names are only ever added, never renamed or removed. Where `MaterialNames` has the same thing it has the same name
+ */
+export const GroundMaterialNames = [
+	'water', 'paving_stones', 'asphalt', 'cobblestone', 'football_pitch', 'basketball_pitch', 'tennis_court', 'manicured_grass',
+	'cycleway', 'railway', 'rock', 'sand', 'hedge', 'wood_fence', 'concrete_fence',
+	/** With its lanes: U tells how many there are, see `getRoadUV` */
+	'asphalt_road', 'asphalt_unmarked_road', 'concrete_road', 'concrete_unmarked_road',
+	'concrete_intersection', 'wood_road', 'helipad', 'garden', 'soil', 'grass', 'forest_floor', 'chain_link_fence', 'metal_fence',
+	'stone_wall', 'concrete_wall', 'farmland_1', 'farmland_2', 'farmland_3', 'gravel', 'dirt_road', 'sand_road',
+	/** Over the bed of the rails: what lies between them, and the rails */
+	'railway_top', 'rail',
+	'generic_pitch', 'concrete', 'drain_grate', 'manhole', 'road_paint', 'red_paint',
+	/** Water whose U is the distance to the bank in meters */
+	'shore'
+] as const;
+export type GroundMaterial = typeof GroundMaterialNames[number];
+
+/** The game's table: the number each material gets in `textureIdBuffer`, 0 to 127; one without a fringe may have up to 255 */
+export type GroundMaterialNumbers = Readonly<Record<GroundMaterial, number>>;
+
+/** Added to the number of an area in its ragged edge, see `addFringe` */
+export const FringeFlag = 128;
+
+/** What a game says about the ground */
+export interface GroundSettings {
+	materialNumbers: GroundMaterialNumbers;
+	/** "way/123" -> the material of this very object; as `parseGroundChoices` gives it */
+	choices?: GroundChoices;
+}
+
+/** One repeat of the pavement: eight bricks of 20 cm. Meters */
+export const PavementSize = 1.6;
+/** One repeat of the slabs of concrete. Meters */
+export const SlabSize = 3;
+
+export interface ChosenGround {
+	material: GroundMaterial;
+	/** Of one repeat of the picture, for `addPolygon` and `addPath` */
+	uvScale: number;
+}
+
+const Repeats: Record<ChoiceName, {meters?: number; units?: number}> = {
+	paving_stones: {meters: PavementSize},
+	concrete: {meters: SlabSize},
+	// these repeat in map units, as the areas that have them always did
+	asphalt: {units: 20},
+	cobblestone: {units: 6},
+	grass: {units: 25},
+	soil: {units: 25},
+	sand: {units: 12},
+	rock: {units: 32}
+};
+
+const Types: Partial<Record<OSMReferenceType, string>> = {
+	[OSMReferenceType.Way]: 'way',
+	[OSMReferenceType.Relation]: 'relation'
+};
+
+const getObject = (reference: OSMReference | null): string | null =>
+	reference && Types[reference.type] ? `${Types[reference.type]}/${reference.id}` : null;
+
+/** What a line or an area is and says, as its descriptor has it */
+export interface Ground {
+	kind: VectorAreaDescriptor['type'] | VectorPolylineDescriptor['pathType'];
+	surface?: string;
+	pathMaterial?: VectorPolylineDescriptor['pathMaterial'];
+	intersectionMaterial?: VectorAreaDescriptor['intersectionMaterial'];
+}
+
+/** `chosen` takes the place of the usual material of this ground; null leaves it as it is */
+export function chooseGround(
+	reference: OSMReference | null, {kind, surface, pathMaterial, intersectionMaterial}: Ground, mercatorScale: number, choices: GroundChoices = {}
+): {chosen: ChosenGround | null; source: GroundSource} {
+	const object = getObject(reference);
+	const {material, basis} = classifyGround({
+		// a sea barrier is no ground and never comes here: it is kept apart from the lines and areas
+		kind: <Exclude<Ground['kind'], 'seaBarrier'>>kind, tags: {surface}, object, choices, pathMaterial: pathMaterial ?? null, intersectionMaterial
+	});
+	// A road of asphalt or concrete has its own material already, with the lanes
+	const isChosen = basis === 'object' || basis === 'surface' && (kind !== 'roadway' || material === 'paving_stones');
+	const repeat = Repeats[<ChoiceName>material];
+
+	return {
+		chosen: isChosen && repeat ? {material: <ChoiceName>material, uvScale: repeat.units ?? repeat.meters * mercatorScale} : null,
+		// water and rails take no material of their own, but it can be told when the list has one for them
+		source: {object, choice: choices[object] ? 'object' : basis}
+	};
+}
+
+/** The material the list gives this very object, or null */
+export function getOwnMaterial(reference: OSMReference | null, choices: GroundChoices = {}): ChoiceName | null {
+	return choices[getObject(reference)] ?? null;
+}

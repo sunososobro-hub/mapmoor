@@ -28,6 +28,13 @@
 		"skipped": "a4aecd6f0deaade4",
 		"nearest": "c01c2b8fabf97ab2"
 	},
+	"dividedRoads": {
+		"linesOverJunctions": "e6b1dab55a3875bc",
+		"linesUpToJunctions": "e6b1dab55a3875bc",
+		"roadSurface": "631cefaa8bdf348d",
+		"areas": "4ec57f454d98a202",
+		"banks": "4f53cda18c2baa0c"
+	},
 	"tile": {
 		"junctions": "60 junctions",
 		"junctionShapes": "922ebfc8fd41ce5c",
@@ -65,5 +72,12 @@
 		"onCutLand": "a643c308d4f64fee",
 		"appendArray": "87f39773a69b0892",
 		"counts": "32 kerbs, 283 painted, 591 paved, 22 lights, 50 pots, 405 trees, 490 at the roadside, 1136 weeds, 1358 scooters"
+	},
+	"surfaces": {
+		"linesOverJunctions": "9149cf9ca3de0613",
+		"linesUpToJunctions": "9149cf9ca3de0613",
+		"roadSurface": "495495a0ebd1fda7",
+		"areas": "05ad8e5b45a4f7b1",
+		"banks": "6b1f119ae32d54a6"
 	}
 }

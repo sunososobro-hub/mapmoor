@@ -13,7 +13,8 @@ export const Modules = {
 	RoadGraph: 'road-graph/RoadGraph', Earthworks: 'earthworks/Earthworks', roadStrips: 'earthworks/roadStrips', cutter: 'earthworks/earthworksCutter',
 	RoadBuilder: 'tile3d/builders/RoadBuilder', SurfaceBuilder: 'tile3d/builders/SurfaceBuilder', FenceBuilder: 'tile3d/builders/FenceBuilder', arrays: 'tile3d/arrays',
 	...Object.fromEntries(['roadNetwork', 'roadShape', 'kerbs', 'redLines', 'dividers', 'gutters', 'sidewalks', 'forecourts', 'bayPad', 'roadSpace', 'keepOffRoads', 'trafficLights',
-		'roadside', 'streetTrees', 'pots', 'weeds', 'harbourScooters', 'banks', 'orchard'].map(name => [name, `tile3d/taiwan/${name}`]))
+		'roadside', 'streetTrees', 'pots', 'weeds', 'harbourScooters', 'banks', 'orchard'].map(name => [name, `tile3d/taiwan/${name}`])),
+	ProjectedBuilder: 'tile3d/builders/Tile3DProjectedGeometryBuilder', PolylineHandler: 'tile3d/handlers/VectorPolylineHandler', BankHandler: 'tile3d/handlers/BankHandler', RoadSurface: 'tile3d/taiwan/RoadSurfaceHandler'
 };
 
 /** Bundles the modules and runs them; `where` turns a name above into what is imported, `skeletons` is the package of that name */
@@ -24,7 +25,7 @@ export async function load(where, options = {}, modules = Modules, skeletons = n
 }
 /** `buildSkeleton`: what a game hands over, see skeletons.mjs */
 export async function loadHere(buildSkeleton) {
-	const all = await load(path => `./src/${path}.${path === 'math/OMBB' ? 'js' : 'ts'}`, {}, {...Modules, skeleton: 'tile3d/builders/skeleton'});
+	const all = await load(path => `./src/${path}.${path === 'math/OMBB' ? 'js' : 'ts'}`, {}, {...Modules, skeleton: 'tile3d/builders/skeleton', ground: 'tile3d/groundMaterials'});
 	all.skeleton.setSkeletonBuilder(buildSkeleton);
 	return all;
 }
@@ -195,4 +196,49 @@ export async function askStreets(all, map, {x, y}) {
 	out.appendArray = digest(all.arrays.appendArrayInPlace([1], Array.from({length: 50001}, (_, i) => i)));
 	out.counts = `${kerbs.length} kerbs, ${shape.paint.length} painted, ${paved.length} paved, ${lights.length} lights, ${pots.length} pots, ${trees.length} trees, ${roadside.length} at the roadside, ${weeds.length} weeds, ${scooters.length} scooters`;
 	return out;
+}
+
+/** The roads, fences, walls and banks of one tile, on a slope the roads are cut into. `make`: how a line, the surface of the roads and an area are made, which is what differs */
+export function askSurfaces(all, map, {x, y}, make) {
+	const size = all.tileGrid.TileSize, scale = all.MathUtils.default.getMercatorScaleFactorForTile(x, y, 16), slope = (px, pz) => 60 + px * 0.3 + Math.sin(pz / 40) * 12, out = {};
+	const named = map.polylines.filter(p => p.descriptor.pathType === 'roadway' && p.osmReference?.id).slice(0, 4), choices = Object.fromEntries(named.map(({osmReference: {id}}, i) => [`way/${id}`, ['concrete', 'cobblestone', 'grass', 'paving_stones'][i]]));
+	const roads = map.polylines.filter(p => p.descriptor.pathType === 'roadway').map(p => ({points: p.nodes.map(n => [n.x, n.y]), halfWidth: p.descriptor.width / 2 * scale}));
+	// the map of one tile has few kinds of path: the same lines again as all the others, with a fence and a wall of each kind
+	const kinds = [
+		...['asphalt', 'concrete', 'wood', 'cobblestone', 'dirt', 'sand', 'gravel'].flatMap(pathMaterial => [true, false].map(isRoadwayMarked => ({type: 'path', pathType: 'roadway', pathMaterial, isRoadwayMarked, roadClass: 'primary', lanesForward: 2, lanesBackward: 1, width: 9}))),
+		...['wood', 'asphalt', 'dirt'].map(pathMaterial => ({type: 'path', pathType: 'footway', pathMaterial, width: 2, side: 'left'})), {type: 'path', pathType: 'footway', surface: 'concrete', width: 2, side: 'right'},
+		...['cycleway', 'tramway', 'railway', 'runway'].map(pathType => ({type: 'path', pathType, width: 3})),
+		...['wood', 'concrete', 'chainLink', 'metal'].map(fenceMaterial => ({type: 'fence', fenceMaterial, height: 2, minHeight: 0.5})), ...['stone', 'concrete', 'hedge'].map(wallType => ({type: 'wall', wallType, height: 1.5}))
+	];
+	const lines = [...map.polylines, ...kinds.map((descriptor, i) => ({...map.polylines[i], descriptor}))], works = new all.Earthworks.default(all.roadStrips.default(roads, size, slope), slope);
+	for (const isPaved of [true, false]) {
+		const graph = new all.RoadGraph.default(), handlers = lines.map(line => make.line(line, choices));
+		for (const handler of handlers) { handler.setMercatorScale(scale); handler.setRoadGraph(graph); }
+		graph.initIntersections();
+		if (isPaved) graph.skipIntersections();
+		out[isPaved ? 'linesOverJunctions' : 'linesUpToJunctions'] = digest(all.cutter.useEarthworks(works, () => handlers.map(h => [h.getFeatures(), h.getIntersectionMaterial()])));
+	}
+	const surface = make.surface(map, scale), banks = new all.BankHandler.default(map.polylines);
+	out.roadSurface = digest([all.cutter.useEarthworks(works, () => surface.getFeatures()), surface.getKerbLines(), map.polylines.map(line => surface.isViaduct(line))]);
+	const areas = map.areas.slice(0, 40).map((area, i) => {
+		const shape = new all.Multipolygon.default(), {Outer, Inner} = all.Ring.Tile3DRingType;
+		for (const {type, nodes} of area.rings) shape.addRing(new all.Ring.default(type === 0 ? Inner : Outer, nodes.map(n => new all.Vec2.default(n.x, n.y))));
+		return make.area(shape, ['water', 'shore', 'grass', 'asphalt', 'farmland_2'][i % 5]);
+	});
+	out.areas = digest(all.cutter.useEarthworks(works, () => areas.map(({builder, look, fringe}, i) => {
+		builder.addPolygon({...look, height: i % 3, uvScale: 5, addUsageMask: true, isOriented: i % 2 === 0, isPlanted: i % 7 === 0});
+		if (fringe) builder.addFringe({...look, width: 4});
+		return [builder.getGeometry(), builder.getTerrainMaskGeometry()];
+	})));
+	banks.setMercatorScale(scale);
+	banks.getRequestedHeightPositions()?.callback(new Float64Array(9999).fill(90));
+	out.banks = digest(banks.getFeatures());
+	return out;
+}
+/** The numbers tin-apocalypse has for the materials of the ground: their order, and 255 for the shore */
+export const getMaterialNumbers = names => Object.fromEntries(names.map((name, i) => [name, name === 'shore' ? 255 : i]));
+export function makeHere(all) {
+	const materialNumbers = getMaterialNumbers(all.ground.GroundMaterialNames);
+	return {line: (line, choices) => new all.PolylineHandler.default(line, {materialNumbers, choices}), surface: (map, scale) => new all.RoadSurface.default(map, scale, materialNumbers),
+		area: (shape, material) => ({builder: new all.ProjectedBuilder.default(materialNumbers, shape), look: {material}, fringe: material !== 'shore'})};
 }

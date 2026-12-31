@@ -1,0 +1,84 @@
+// Whole tiles as tin-apocalypse makes them, and again with every file that has moved here in place of its own (shim/ where a call
+// has changed). Everything of a tile is compared. Run from this repo, with `npm ci` done in both:
+//   node docs/d1/tiles.mjs ../tin-apocalypse [--time]
+import {createHash} from 'node:crypto';
+import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+import {build} from 'esbuild';
+
+const root = path.resolve(import.meta.dirname, '../..'), args = process.argv.slice(2), tin = path.resolve(args.find(a => !a.startsWith('--')) ?? '../tin-apocalypse');
+const T = '~/lib/tile-processing/tile3d', Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
+const Moved = /^~\/lib\/(?:tile-processing\/(tile3d\/(?:builders|handlers|taiwan)\/\w+)|(road-graph\/\w+))$/, used = new Set();
+const here = {name: 'here', setup: ({onResolve}) => onResolve({filter: Moved}, ({path: file, importer}) => {
+	const name = path.basename(file), [, inTiles, graph] = file.match(Moved), shim = path.join(root, 'docs/d1/shim', `${name}.ts`);
+	const own = name === 'earthworksCutter' ? `earthworks/${name}` : inTiles ?? graph, target = existsSync(shim) ? shim : path.join(root, 'src', `${own}.ts`);
+	// walls and roofs are compared in docs/d3
+	if (!existsSync(target) || importer === shim || /^(WallsBuilder|Tile3DExtrudedGeometryBuilder)$/.test(name)) return undefined;
+	used.add(name);
+	return {path: target};
+})};
+
+async function load(isHere) {
+	const {outputFiles} = await build({
+		stdin: {contents: `export {default as Provider} from '${T}/providers/Tile3DFromVectorProvider'; export {setMapmoor} from '~/lib/mapmoor'; export {ProjectedTextures} from '${T}/textures';
+			export {setGroundChoices} from '${T}/groundMaterials'; export {GroundMaterialNames} from ${JSON.stringify(path.join(root, 'src/tile3d/groundMaterials.ts'))};`, resolveDir: tin, loader: 'ts'},
+		bundle: true, write: false, format: 'cjs', platform: 'node', external: ['straight-skeleton'], alias: {'~': path.join(tin, 'src')}, nodePaths: [path.join(root, 'node_modules')], logLevel: 'error',
+		tsconfigRaw: {compilerOptions: {useDefineForClassFields: false}}, define: {'process.env.NODE_ENV': '"production"'},
+		// the game calls this one as a namespace, which only its own bundler lets through
+		plugins: [...isHere ? [here] : [], {name: 'simplify', setup: ({onLoad}) => onLoad({filter: /VectorAreaHandler\.ts$/}, ({path: file}) => ({loader: 'ts', contents: readFileSync(file, 'utf8').replace('* as Simplify', 'Simplify')}))}]
+	});
+	const made = {exports: {}};
+	// roofs that need a skeleton stay flat on both sides: they belong to #7
+	new Function('exports', 'module', 'require', outputFiles[0].text)(made.exports, made, name => name === 'straight-skeleton' ? {SkeletonBuilder: {buildFromPolygon: () => null}} : createRequire(import.meta.url)(name));
+	made.exports.setMapmoor(Mapmoor);
+	return made.exports;
+}
+const sides = {tin: await load(false), here: await load(true)};
+
+// The two lists of names have to mean the same
+const other = {Pavement: 'paving_stones', Farmland0: 'farmland_1', Farmland1: 'farmland_2', Farmland2: 'farmland_3'};
+const names = Object.keys(sides.tin.ProjectedTextures).map(n => other[n] ?? n.replace(/(?!^)[A-Z]/g, '_$&').toLowerCase());
+if (String(names) !== String(sides.here.GroundMaterialNames)) throw new Error(`the names of the materials do not fit: ${names}`);
+
+const digest = value => value === undefined ? 'none' : createHash('sha256').update(JSON.stringify(value, (_, v) => ArrayBuffer.isView(v) ? [v.constructor.name, createHash('sha256').update(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)).digest('hex')] : Object.is(v, -0) ? '-0' : v)).digest('hex').slice(0, 16);
+const Lands = {flat: () => 0, slope: (x, z) => 60 + x * 0.35 + 9 * Math.sin(z / 45)}, folders = [path.join(tin, 'src/lib/tile-processing/tile3d/roadScan'), path.join(root, 'test/fixtures')];
+const tiles = new Map(folders.flatMap(folder => readdirSync(folder).filter(f => f.endsWith('.pbf')).map(f => [f, path.join(folder, f)])));
+
+async function make(side, file, land) {
+	const [x, y] = path.basename(file).match(/\d+/g).map(Number), data = readFileSync(file), {error} = console;
+	const reader = Mapmoor.createVectorTileReader(async (tx, ty) => tx === x && ty === y ? new Uint8Array(data).buffer : null);
+	const map = await reader.getCollection({x, y, zoom: 16}), way = map.polylines.filter(p => p.descriptor.pathType === 'roadway' && p.osmReference?.id).slice(0, 3).map(p => p.osmReference.id);
+	let s = 1;
+	Math.random = () => (s = s * 16807 % 2147483647) / 2147483647;
+	// a few roads with a material of their own, as the config of the game may give them
+	side.setGroundChoices(Object.fromEntries(way.map((id, i) => [`way/${id}`, ['concrete', 'cobblestone', 'grass'][i]])));
+	const provider = new side.Provider({
+		overpassEndpoint: '', smoothNormalsAngle: 30, hasEarthworks: true, isForestDense: false,
+		heightPromise: async p => new Float64Array(p.length / 2).map((_, i) => land(p[i * 2], p[i * 2 + 1])), hooks: {packRoads: roads => new Float32Array(roads.flatMap(r => [r.half, ...r.points.flat()]))}
+	});
+	provider.vectorProvider = {getCollection: at => reader.getCollection(at), getFeaturesOfTypes: (...at) => reader.getFeaturesOfTypes(...at)};
+	console.error = () => {};
+	try {
+		const t = performance.now(), tile = await provider.getCollection({x, y, zoom: 16});
+		return {tile, ms: performance.now() - t};
+	} finally { console.error = error; }
+}
+
+let bad = 0;
+const middle = list => list.sort((a, b) => a - b)[list.length >> 1].toFixed(0), points = list => list.reduce((sum, g) => sum + g.positionBuffer.length / 3, 0);
+for (const [name, file] of [...tiles].sort()) {
+	for (const [landName, land] of Object.entries(Lands)) {
+		const [before, after] = [(await make(sides.tin, file, land)).tile, (await make(sides.here, file, land)).tile];
+		const different = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(k => digest(before[k]) !== digest(after[k]));
+		bad += different.length;
+		console.log(`${name} ${landName}: ${different.length ? `NOT the same: ${different.join(', ')}` : 'the same'}; ground ${points(before.projected)} vertices in ${before.projected.length} pieces, on it ${points(before.hugging)} in ${before.hugging.length}, ${before.instances.length} things`);
+	}
+	if (args.includes('--time')) {
+		const ms = {tin: [], here: []};
+		for (let i = 0; i < 12; i++) for (const side of i % 2 ? ['tin', 'here'] : ['here', 'tin']) ms[side].push((await make(sides[side], file, Lands.slope)).ms);
+		console.log(`  middle of 12 on the slope: tin ${middle(ms.tin)} ms, here ${middle(ms.here)} ms`);
+	}
+}
+console.log(`in place of Tin's: ${[...used].sort().join(', ')}`);
+process.exit(bad ? 1 : 0);
