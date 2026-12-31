@@ -1,0 +1,6 @@
+{
+  "//": "Moved as it was from a project without strict mode (docs/vector.md). esbuild reads this too",
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "strict": false, "noUnusedLocals": false, "noUnusedParameters": false, "noImplicitReturns": false, "erasableSyntaxOnly": false, "verbatimModuleSyntax": false, "resolveJsonModule": true, "esModuleInterop": true, "useDefineForClassFields": false },
+  "include": ["."]
+}
