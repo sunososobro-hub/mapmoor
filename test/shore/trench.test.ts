@@ -200,3 +200,23 @@ it('ends before the bank of a stream, with a pipe in the wall, and is left out w
 	expect(getLevels(strip, 300.1, 338)).toEqual([]);
 	expect(new Trench([ditch([[300, 335], [300, 340]])], 1, null, numbers, DefaultSizes, [stream]).getConcrete()).toBe(null);
 });
+
+it('leaves out a ditch that runs in the water from end to end, and digs the others of the tile', () => {
+	const river = ditch([[300, 280], [300, 420]], 20);
+	const lost = [ditch([[300, 300], [300, 340]]), ditch([[302, 360], [303, 361]])];
+	const trench = new Trench([...lost, ditch([[500, 300], [500, 340]])], 1, null, numbers, DefaultSizes, [river]);
+
+	expect(getLevels(trench.getConcrete(), 500.1, 320).length).toBeGreaterThan(0);
+	expect(getLevels(trench.getConcrete(), 300.1, 320)).toEqual([]);
+	expect(new Trench(lost, 1, null, numbers, DefaultSizes, [river]).getConcrete()).toBe(null);
+});
+
+it('makes nothing of a ditch of one point, or of which one point is outside the water', () => {
+	const river = ditch([[300, 280], [300, 420]], 20);
+
+	for (const points of <Point[][]>[[[300, 300]], [[500, 300]], [[300, 300], [300, 300]], [[300, 300], [311.6, 300]], [[311.6, 300], [300, 300]], []]) {
+		const trench = new Trench([ditch(points)], 1, null, numbers, DefaultSizes, [river]);
+
+		expect([trench.getConcrete(), trench.getWater()]).toEqual([null, null]);
+	}
+});
