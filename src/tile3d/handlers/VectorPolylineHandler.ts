@@ -14,10 +14,13 @@ import Road from '../../road-graph/Road.ts';
 import Intersection, {IntersectionDirection} from '../../road-graph/Intersection.ts';
 import {VectorAreaDescriptor, VectorPolylineDescriptor} from '../../vector/qualifiers/descriptors.ts';
 import {getRank} from '../taiwan/roadNetwork.ts';
-import {chooseGround, GroundMaterial, GroundSettings, PavementSize} from '../groundMaterials.ts';
+import {chooseGround, GroundMaterial, GroundSettings, isPartOfGround, PavementSize, SlabSize} from '../groundMaterials.ts';
 
 /** By rank: a driveway lies under a street, a street under a big road */
 const AsphaltLevels = [ZIndexMap.AsphaltRoadway, ZIndexMap.AsphaltDriveway, ZIndexMap.AsphaltLane, ZIndexMap.AsphaltRoadway];
+
+/** A way that is a part of the quay around it lies below the streets it leads into, and over all that is no road */
+const WharfLevel = 19.2;
 
 export default class VectorPolylineHandler implements Handler {
 	private readonly osmReference: OSMReference;
@@ -92,7 +95,26 @@ export default class VectorPolylineHandler implements Handler {
 		return this.graphRoad;
 	}
 
+	/** A way over a quay is the same slabs as all around it: no lanes, no paint */
+	private handleWharf(): Tile3DFeature[] {
+		const builder = new Tile3DProjectedGeometryBuilder(this.ground.materialNumbers);
+
+		builder.setZIndex(WharfLevel);
+		builder.addRing(Tile3DRingType.Outer, this.vertices);
+		builder.addPath({
+			width: this.descriptor.width * this.mercatorScale, material: 'concrete', uvFollowRoad: false, uvScale: SlabSize * this.mercatorScale
+		});
+
+		const {source} = chooseGround(this.osmReference, {kind: this.descriptor.pathType}, this.mercatorScale, this.ground.choices);
+
+		return [{...builder.getGeometry(), ground: source} as Tile3DFeature, builder.getTerrainMaskGeometry()];
+	}
+
 	private handlePath(): Tile3DFeature[] {
+		if (isPartOfGround(this.descriptor)) {
+			return this.handleWharf();
+		}
+
 		const features: Tile3DFeature[] = [];
 		const side = VectorPolylineHandler.getRoadSideFromDescriptor(this.descriptor.side);
 		const params = VectorPolylineHandler.getPathParams(

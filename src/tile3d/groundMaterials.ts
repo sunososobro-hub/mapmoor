@@ -90,6 +90,9 @@ export interface Ground {
 	intersectionMaterial?: VectorAreaDescriptor['intersectionMaterial'];
 }
 
+/** By its neighbours it is no way of its own (`JudgedType.partOf`) */
+export const isPartOfGround = ({judged}: VectorPolylineDescriptor): boolean => judged?.partOf !== undefined;
+
 /** `chosen` takes the place of the usual material of this ground; null leaves it as it is */
 export function chooseGround(
 	reference: OSMReference | null, {kind, surface, pathMaterial, judged, intersectionMaterial}: Ground, mercatorScale: number, choices: GroundChoices = {}

@@ -19,7 +19,9 @@ import type {BuildingColors, ShopSignShape} from '../taiwan/gameValues.ts';
 import {getOrchard, suitsGround} from '../taiwan/orchard.ts';
 import {getRoofPosts, MaxPostHeight} from '../taiwan/roofPosts.ts';
 import {isSanheyuan} from '../taiwan/sanheyuan.ts';
+import type {OpeningRect, WallLine} from '../openings.ts';
 import getShopFront, {getWallSigns, hasShopFront, hasTallShopFront, Point, WallSign} from '../taiwan/shopFront.ts';
+import {MaxBuried, planFloor} from '../slopeFloor.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
 import Vec2 from '../../math/Vec2.ts';
 import Vec3 from '../../math/Vec3.ts';
@@ -46,7 +48,13 @@ const FringeWidths: Partial<Record<GroundMaterial, number>> = {
 	manicured_grass: 5, garden: 5, soil: 5, grass: 5,
 	rock: 5, sand: 5, forest_floor: 5, generic_pitch: 5,
 	farmland_1: 5, farmland_2: 5, farmland_3: 5,
-	asphalt: 2
+	asphalt: 2, gravel: 3
+};
+
+/** One repeat of the picture on ground the map says nothing about: meters, or map units as the areas that have it always did */
+const BareGround: Partial<Record<GroundMaterial, {meters?: number; units?: number}>> = {
+	concrete: {meters: SlabSize}, paving_stones: {meters: PavementSize}, gravel: {meters: 2}, forest_floor: {units: 15}, soil: {units: 25}, grass: {units: 25},
+	sand: {units: 12}, rock: {units: 32}, asphalt: {units: 20}, cobblestone: {units: 6}
 };
 
 /** What the game says about its buildings */
@@ -54,6 +62,8 @@ export interface BuildingSettings {
 	materialNumbers: BuildingMaterialNumbers;
 	/** Those of Taiwan; a building elsewhere has the colors of the map */
 	colors: BuildingColors;
+	/** In Taiwan: how many levels a house-sized building gets that the map says nothing about, least and most. 2 to 4 when left out */
+	houseLevels?: readonly [number, number];
 	/** Of a house made of parts, in meters: a front has one shop sign for each */
 	houseWidth: number;
 	signShape: ShopSignShape;
@@ -61,6 +71,11 @@ export interface BuildingSettings {
 	smoothNormalsAngle?: number;
 	/** A mark on a building by its use on the map (`school`…, undefined where it says none): comes back as `isFlagged` */
 	flagBuilding?: (kind: string | undefined) => boolean;
+	/**
+	 * On a slope the ground floor is level with the ground along the wall facing the nearest road, and the ground is asked for
+	 * all along the walls, not only at the corners (#69). Left out: the lowest corner, or the highest for `buildingFoundation`
+	 */
+	floorToRoad?: boolean;
 }
 
 export interface AreaSettings {
@@ -84,6 +99,9 @@ export default class VectorAreaHandler implements Handler {
 	private arcadeRoads: ArcadeRoad[] = [];
 	private isHouse: (x: number, y: number) => boolean;
 	private readonly groundHeights: Map<string, number> = new Map();
+	/** The highest ground along the front, with `floorToRoad`; -Infinity where no road is near */
+	private frontHeight: number = -Infinity;
+	private floorRoads: Point[][] | null = null;
 	private templeRidge: boolean = false;
 	private site: Site = null;
 	private schoolCorridors: boolean = false;
@@ -140,7 +158,7 @@ export default class VectorAreaHandler implements Handler {
 			isCourtyard: this.rings.length === 1 && isSanheyuan(
 				this.rings[0].nodes.slice(1).map(n => [n.x / this.mercatorScale, n.y / this.mercatorScale])
 			)
-		}, this.settings.buildings.colors);
+		}, this.settings.buildings.colors, this.settings.buildings.houseLevels);
 
 		this.descriptor = descriptor;
 		this.ironRoof = ironRoof;
@@ -157,6 +175,11 @@ export default class VectorAreaHandler implements Handler {
 	public addShopFront(roads: Point[][], arcadeRoads: ArcadeRoad[] = []): void {
 		this.shopFrontRoads = roads;
 		this.arcadeRoads = arcadeRoads;
+	}
+
+	/** The roads the ground floor is level with, for `floorToRoad`; without them those of the shop front */
+	public setFloorRoads(roads: Point[][]): void {
+		this.floorRoads = roads;
 	}
 
 	/** A half-built high-rise on this construction site, if there is room between these houses and roads (#199) */
@@ -275,6 +298,16 @@ export default class VectorAreaHandler implements Handler {
 				}
 			}
 
+			const corners = positions.length / 2;
+			const outer = this.settings.buildings?.floorToRoad ? this.rings.find(ring => ring.type !== VectorAreaRingType.Inner) : null;
+			const plan = outer ? planFloor(
+				outer.nodes.map(node => <Point>[node.x, node.y]), this.floorRoads ?? this.shopFrontRoads ?? [], this.mercatorScale
+			) : null;
+
+			for (const [x, z] of plan?.samples ?? []) {
+				positions.push(x, z);
+			}
+
 			return {
 				positions: new Float64Array(positions),
 				callback: (heights: Float64Array): void => {
@@ -282,7 +315,12 @@ export default class VectorAreaHandler implements Handler {
 					let maxHeight = -Infinity;
 
 					for (let i = 0; i < heights.length; i++) {
-						this.groundHeights.set(`${positions[i * 2]},${positions[i * 2 + 1]}`, heights[i]);
+						if (i < corners) {
+							this.groundHeights.set(`${positions[i * 2]},${positions[i * 2 + 1]}`, heights[i]);
+						} else if (plan.isFront[i - corners]) {
+							this.frontHeight = Math.max(this.frontHeight, heights[i]);
+						}
+
 						minHeight = Math.min(minHeight, heights[i]);
 						maxHeight = Math.max(maxHeight, heights[i]);
 					}
@@ -559,6 +597,19 @@ export default class VectorAreaHandler implements Handler {
 					addUsageMask: true,
 				});
 			}
+			case 'ground': {
+				const material = <GroundMaterial>this.descriptor.material;
+				const repeat = BareGround[material];
+
+				// A name from another version of the rules: the land is left as it is
+				return repeat ? this.handleGenericSurface({
+					material,
+					isOriented: false,
+					zIndex: ZIndexMap.Quay,
+					uvScale: repeat.units ?? repeat.meters * this.mercatorScale,
+					addUsageMask: material === 'concrete'
+				}) : [];
+			}
 			case 'helipad': {
 				return [
 					...this.handleGenericSurface({
@@ -622,7 +673,7 @@ export default class VectorAreaHandler implements Handler {
 		const noDefaultRoof = builder.getAreaToOMBBRatio() < 0.75 || multipolygon.getArea() < 10;
 		const roofParams = this.getRoofParams(noDefaultRoof);
 
-		const facadeMinHeight = this.descriptor.buildingFoundation ? this.terrainMaxHeight : this.terrainMinHeight;
+		const facadeMinHeight = this.getFloorHeight();
 		const foundationHeight = this.terrainMaxHeight - this.terrainMinHeight;
 
 		// A canopy stands on posts; where none can stand it is left out, not left hanging (#949)
@@ -712,10 +763,8 @@ export default class VectorAreaHandler implements Handler {
 
 		// A tall block without an arcade keeps its plain ground floor
 		const signs: WallSign[] = [...arcade?.signs ?? []];
-
-		if (isLow || arcade) {
-			this.addShutters(signs, builder, facadeMinHeight, facadeMinHeight + wallHeight, arcade);
-		}
+		const fronts = isLow || arcade ?
+			this.addShutters(signs, builder, facadeMinHeight, facadeMinHeight + wallHeight, arcade) : [];
 
 		// On a slope the walls go on down into the ground: the drawn ground can be a bit lower than
 		// the heights sampled at the corners, which shows as a gap under the building
@@ -777,8 +826,15 @@ export default class VectorAreaHandler implements Handler {
 			});
 		}
 
+		// Only now: on a slope there are more windows below the floor
+		builder.clearWindowsUnder(fronts);
+
 		const geometry = builder.getGeometry();
 		geometry.isFlagged = this.settings.buildings.flagBuilding?.(this.descriptor.buildingKind);
+		// Only where it is not where the walls start: a game that opens the house puts its floor here (#69)
+		if (this.settings.buildings?.floorToRoad) {
+			geometry.floorHeight = facadeMinHeight * this.mercatorScale;
+		}
 
 		const features: Tile3DFeature[] = [
 			geometry,
@@ -800,6 +856,21 @@ export default class VectorAreaHandler implements Handler {
 		// No names over buildings (#187): OpenStreetMap names show brands. The label still keeps named buildings from being replaced
 
 		return features;
+	}
+
+	/** Where the walls start */
+	private getFloorHeight(): number {
+		const fallback = this.descriptor.buildingFoundation ? this.terrainMaxHeight : this.terrainMinHeight;
+
+		if (!this.settings.buildings?.floorToRoad || this.frontHeight === -Infinity) {
+			return fallback;
+		}
+
+		// A low house is let into the hill no more than half its walls: the ground stays off its roof
+		const walls = this.descriptor.buildingHeight - this.descriptor.buildingRoofHeight - this.descriptor.buildingMinHeight;
+		const buried = Math.max(0, Math.min(MaxBuried, walls / 2));
+
+		return Math.max(this.frontHeight, this.terrainMaxHeight - buried);
 	}
 
 	/** Posts of a roof with no walls; null for one so high that it is not a canopy */
@@ -889,8 +960,9 @@ export default class VectorAreaHandler implements Handler {
 	/** Without an arcade the shops have their signs on the wall: they are added to `signs` */
 	private addShutters(
 		signs: WallSign[], builder: Tile3DExtrudedGeometryBuilder, floor: number, wallTop: number, arcade: Arcade | null
-	): void {
+	): {line: WallLine; rects: OpeningRect[]}[] {
 		const {colors, houseWidth, signShape} = this.settings.buildings;
+		const fronts: {line: WallLine; rects: OpeningRect[]}[] = [];
 
 		for (const {type, nodes} of this.getMultipolygon().rings) {
 			if (type !== Tile3DRingType.Outer) {
@@ -919,6 +991,18 @@ export default class VectorAreaHandler implements Handler {
 				}));
 			}
 
+			if (panels.length > 0) {
+				// The panels run along one wall, from the first to the last: shutters and the bare wall beside them
+				const line: WallLine = [...panels[0].a, ...panels[panels.length - 1].b];
+				const [x0, z0, x1, z1] = line;
+				const length = Math.hypot(x1 - x0, z1 - z0) || 1;
+				const along = ([x, z]: Point): number => ((x - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / length;
+
+				fronts.push({line, rects: panels.map(({a, b, bottomA, bottomB, top}) => ({
+					from: along(a), to: along(b), bottom: Math.min(bottomA, bottomB), top
+				}))});
+			}
+
 			for (const {a, b, bottomA, bottomB, top, normal, color, isPlain} of panels) {
 				const width = Math.hypot(b[0] - a[0], b[1] - a[1]) / this.mercatorScale / ShutterTextureSize;
 				const [bu, au, tu] = [bottomB, bottomA, top].map(y => y / ShutterTextureSize);
@@ -936,6 +1020,8 @@ export default class VectorAreaHandler implements Handler {
 				});
 			}
 		}
+
+		return fronts;
 	}
 
 	private addIronRoof(builder: Tile3DExtrudedGeometryBuilder, terrainHeight: number): void {
