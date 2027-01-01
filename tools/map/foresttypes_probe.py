@@ -1,5 +1,8 @@
 """Temporary (#141): downloads the forest type map of the Ministry of Agriculture and says what is in it. Goes before the merge."""
 import concurrent.futures, glob, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request, zipfile
+if '--ready' not in sys.argv:             # what pip installs is only seen by a Python started afterwards
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--break-system-packages', 'pyogrio', 'shapely', 'numpy', 'pyproj'], check=True)
+    os.execv(sys.executable, [sys.executable, '-u', __file__, '--ready', *sys.argv[1:]])
 LIST = 'https://data.moa.gov.tw/api/FileToJson.ashx?DataId=E31&DataTable=OpenDataList'
 AGENT = {'User-Agent': 'mapmoor map tools (github.com/sunososobro-hub/mapmoor)'}
 START = time.time()
@@ -13,39 +16,43 @@ def ask(url, **headers):
     return urllib.request.urlopen(urllib.request.Request(url, headers=AGENT | headers), timeout=90)
 
 
-url = json.load(ask(LIST))[0]['FileUrl']
-with ask(url, Range='bytes=0-99') as answer:
-    say(answer.status, dict(answer.headers))
-    ranged = answer.status == 206
-    total = int(re.search(r'/(\d+)', answer.headers.get('Content-Range', '/0'))[1]) or int(answer.headers.get('Content-Length') or 0)
-
-
-def part(span):
-    for attempt in range(4):
-        try:
-            with ask(url, Range=f'bytes={span[0]}-{span[1]}') as answer:
-                return answer.read()
-        except Exception as error:
-            say(span, type(error).__name__, error)
-            time.sleep(5)
-    raise SystemExit('FAIL')
-
-
-if ranged:
-    step = 8 << 20
-    with concurrent.futures.ThreadPoolExecutor(4) as pool, open('e31.bin', 'wb') as out:
-        for i, data in enumerate(pool.map(part, [(at, min(total, at + step) - 1) for at in range(0, total, step)])):
-            out.write(data)
-            if i % 5 == 0:
-                say('part', i, 'of', total // step)
+LOCAL = os.environ.get('PROBE_FILE')
+url = LOCAL or json.load(ask(LIST))[0]['FileUrl']
+if LOCAL:
+    shutil.copy(LOCAL, 'e31.bin')
 else:
-    with ask(url) as answer, open('e31.bin', 'wb') as out:
-        n = 0
-        while data := answer.read(1 << 20):
-            out.write(data)
-            n += 1
-            if n % 20 == 0:
-                say(n, 'MB')
+    with ask(url, Range='bytes=0-99') as answer:
+        say(answer.status, dict(answer.headers))
+        ranged = answer.status == 206
+        total = int(re.search(r'/(\d+)', answer.headers.get('Content-Range', '/0'))[1]) or int(answer.headers.get('Content-Length') or 0)
+
+
+    def part(span):
+        for attempt in range(4):
+            try:
+                with ask(url, Range=f'bytes={span[0]}-{span[1]}') as answer:
+                    return answer.read()
+            except Exception as error:
+                say(span, type(error).__name__, error)
+                time.sleep(5)
+        raise SystemExit('FAIL')
+
+
+    if ranged:
+        step = 8 << 20
+        with concurrent.futures.ThreadPoolExecutor(4) as pool, open('e31.bin', 'wb') as out:
+            for i, data in enumerate(pool.map(part, [(at, min(total, at + step) - 1) for at in range(0, total, step)])):
+                out.write(data)
+                if i % 5 == 0:
+                    say('part', i, 'of', total // step)
+    else:
+        with ask(url) as answer, open('e31.bin', 'wb') as out:
+            n = 0
+            while data := answer.read(1 << 20):
+                out.write(data)
+                n += 1
+                if n % 20 == 0:
+                    say(n, 'MB')
 say('size', os.path.getsize('e31.bin'), 'sha256', hashlib.sha256(open('e31.bin', 'rb').read()).hexdigest(), open('e31.bin', 'rb').read(16))
 if not zipfile.is_zipfile('e31.bin'):
     sys.exit('no zip')
@@ -66,7 +73,6 @@ with zipfile.ZipFile('e31.bin') as pack:
         if not info.is_dir() and info.file_size < 4 << 30:
             with pack.open(info) as from_, open('e31/' + os.path.basename(name), 'wb') as to:
                 shutil.copyfileobj(from_, to, 1 << 22)
-subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--break-system-packages', 'pyogrio', 'shapely', 'numpy', 'pyproj'], check=True)
 import numpy as np, pyogrio, shapely, pyproj
 PLACES = {'台7乙': (24.84278, 121.33326), '竹山 竹林': (23.69, 120.73), '雪見': (24.43, 121.02), '武陵 松': (24.36, 121.31), '棲蘭 檜木': (24.53, 121.40), '阿里山': (23.51, 120.81),
           '合歡山 冷杉': (24.14, 121.28), '大雪山 鐵杉': (24.26, 121.03), '塔塔加': (23.49, 120.89), '淡水 紅樹林': (25.155, 121.453), '四草 紅樹林': (23.02, 120.13), '東石 紅樹林': (23.45, 120.16),
