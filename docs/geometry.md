@@ -10,18 +10,67 @@
 | `createMapObjects({map, scale, ground, hasRoadSurface})` | 地圖上的點（樹、長椅、站牌，轉向最近的路）、線（路、鐵軌、圍籬、牆），和路口要鋪的面 |
 | `createRoadSurface({map, scale, materialNumbers})` | 台灣的路面：轉角、路口、標線、分隔島、路緣 |
 | `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車 |
+| `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
+| `packLaneGraph`、`unpackLaneGraph`、`joinLaneGraphs` | 車道圖變成數字陣列傳給別的執行緒；跟隔壁圖磚的車道對上 |
 | `createPowerlines({map, scale})`、`createBanks({map, scale})` | 地圖上的電塔和電線；溪邊的石頭和姑婆芋 |
 | `createRoadSpace`、`createMapRoadSpace`、`movePolesOffRoads`、`keepOffRoads` | 車道淨空，東西不站在路上 |
 | `createGroundBuilder({rings, materialNumbers, zIndex, ombb})` | 遊戲自己要鋪在地上的面、線、圍籬，切法跟路一樣 |
 | `useEarthworks`、`isCellChanged`、`cutInCell` | 鋪地時依整地切開 |
 | `getGroundMaterials`、`getPolygonTools`、`isInTaiwan` | 材質代號清單；面的聯集、外擴（Clipper）；在不在台灣 |
 
-- 前五個回傳「一部分圖磚」，用法都一樣：先問 `getRequestedHeightPositions()`，把高度給它的 `callback`，再在 `useEarthworks` 裡叫 `getFeatures()`。
+- `createMapObjects`、`createRoadSurface`、`createStreet`、`createPowerlines`、`createBanks` 回傳「一部分圖磚」，用法都一樣：先問 `getRequestedHeightPositions()`，把高度給它的 `callback`，再在 `useEarthworks` 裡叫 `getFeatures()`。
 - `map` 是 `createVectorTileReader` 讀出來的圖磚，節點要先轉到上面的座標：`[x, y] = [圖磚邊長 - y, x]`。
 - 只收發一般物件和 typed array。`boundingBox` 只有 `min`、`max` 的數字；沒有三角形的那種全是 0。
 - `ground` 是 `{materialNumbers, choices}`：每種材質在遊戲裡的編號，和指定給單一物件的材質。
 - **正在蓋哪一塊圖磚的整地，只由這裡的 `useEarthworks` 記著**。遊戲自己鋪的地（建物的地面、岸邊）也要經過 `createGroundBuilder` 或 `cutInCell`，不能自己另留一份，不然路和旁邊的地會切得不一樣。
 - `getPolygonTools` 用的 Clipper 有 25 KB（gzip）。遊戲要用同樣的東西就跟這裡拿，不要自己再帶一份。
+
+## 車道圖
+
+![四塊真實圖磚的車道和轉彎連線，疊在路面上](shots/112/lanes.jpg)
+
+```js
+const graph = map.createLaneGraph({map: tile, scale});          // drivesLeft: true 是靠左行駛
+const lane = graph.lanes[0];
+const way = graph.connectors[lane.next[0]];                     // 從 lane 接到 graph.lanes[way.to]
+```
+
+- **單位全是公尺**，點是 `[往北, 往東]`，從圖磚西南角起算，也就是地圖座標除以 `scale`。只有平面位置，高度由遊戲自己問。
+- `lanes`：中心線（照行駛方向）、寬度、路的等級（3 大路、2 街道、1 巷道和車道出入口）。`road` 相同的是同向並排的車道，`index` 從路中間往外數。有停止線時，車道的終點就是停止線的中間；`scooterBox` 是汽車要再往後停幾公尺，讓出機車停等區。
+- `connectors`：從一條車道的終點到另一條的起點，中間的點是轉彎曲線。轉角的弧跟路緣同心。
+- `junctions`：`roads` 是幾條路相接。1 是死路，2 是車道數改變的地方。
+- `turnBoxes`：機車兩段式左轉等待的位置和朝向。只有位置，沒有大小；地圖上沒畫這個格子。`behind` 是它後面那條車道，那條綠燈它就能走。
+- **跟地上畫的一致**：停止線在哪、哪條道往哪走只寫在 `src/tile3d/taiwan/approach.ts`，標線和車道圖都問它。
+- 幾種情況：
+  - 單行道沒有逆向的車道和連線。單行道走到底沒路時，車道的 `next` 是空的。
+  - 死路在路底迴轉（`turn: 'back'`）。一般路口不迴轉，除非沒有別的路可走。
+  - 箭頭指的方向沒有路能合法開進去時，那條道跟著旁邊的車道走。四塊測試圖磚裡查了 41 個箭頭，有 1 個這樣（台北 54894/28055）。
+  - 有箭頭的道，不會轉進箭頭沒說的巷道出入口。
+- 不含高速公路和它的匝道（路網本來就不收），也不含沒鋪柏油或水泥的路。
+
+**圖磚邊界**：每個路口只屬於一塊圖磚。車道在邊界切開，`isCutAtEnd`、`isCutAtStart` 是真的那一端就在隔壁接著走：
+
+```js
+// offset：從 here 的西南角到 there 的西南角；there 在東邊時是 [0, 圖磚邊長 / scale]
+for (const [from, to] of map.joinLaneGraphs(here, there, offset)) { /* here.lanes[from] 接到 there.lanes[to] */ }
+```
+
+反方向要對調再問一次。路口緊貼邊界時，車道會越過邊界幾公尺到路口為止。
+
+**傳給別的執行緒**：`const data = map.packLaneGraph(graph); postMessage(data, [data.buffer]);`，另一邊 `map.unpackLaneGraph(data)`。一塊圖磚 38 到 66 KB，位置誤差小於 0.1 公釐。
+
+**花多久**：不叫它就不算，別的函式也不會叫它。雲端容器量的，41 次的中位數，真手機未測：
+
+| 圖磚 | 車道 | 連線 | 車道圖（毫秒） | 對照：同一塊的路面 |
+|---|---|---|---|---|
+| 斗六 54735/28238 | 277 | 558 | 9.7 | 240 |
+| 中壢 54821/28082 | 159 | 286 | 5.7 | 109 |
+| 蘆洲 54882/28049 | 302 | 524 | 5.2 | 283 |
+| 台北市區 54894/28055 | 266 | 369 | 4.6 | 404 |
+
+第一次叫比較久，最多量到 30 毫秒，建議放在 Worker。
+
+車道、連線、進路口的分法參考 [hxtnv/citygen](https://github.com/hxtnv/citygen)（MIT）的 `laneGraph`，沒有搬它的程式。圖用 `node docs/lanes/draw.mjs 輸出.jpg` 重畫。
 
 ## 內部
 
@@ -40,7 +89,8 @@
 | | `StreetHandler`：路邊的東西。電線桿和電線、人行道和水泥地、紅線、水溝蓋、號誌、路燈、樹、盆栽、雜草、停著的機車 |
 | | `townDensity`：這裡算不算市區 |
 | | `Grid`、`geometry`、`polygons`（clipper-lib）、`region` |
-| | 路面：`roadNetwork`、`roadShape`、`junctionPaint`、`dividers`、`kerbs`、`redLines`、`gutters`、`sidewalks`、`forecourts`、`bayPad` |
+| | 路面：`roadNetwork`、`networkRoads`、`roadShape`、`approach`（停止線在哪、哪條道往哪走）、`junctionPaint`、`dividers`、`kerbs`、`redLines`、`gutters`、`sidewalks`、`forecourts`、`bayPad` |
+| | 車道圖：`laneGraph`、`laneData`（傳送、跟隔壁對上） |
 | | 站在路邊的東西：`roadSpace`、`keepOffRoads`、`trafficLights`、`roadside`、`streetTrees`、`pots`、`weeds`、`harbourScooters`、`banks`、`orchard`。輸出種類代號和座標，用哪個模型由遊戲決定 |
 | `src/tile3d/` | `utils`、`tileGrid`、`typedArrays`、`arrays`（Tin 的 `tile-processing/utils`） |
 | `src/road-graph/` | 路網：路怎麼相接、路口的形狀、離某一點最近的路。照 Tin 原檔，一字不改（只有引用的寫法不同） |

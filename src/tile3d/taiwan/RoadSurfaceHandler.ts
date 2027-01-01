@@ -13,6 +13,7 @@ import Vec3 from '../../math/Vec3.ts';
 import Grid from './Grid.ts';
 import getDividers from './dividers.ts';
 import getRoadShape, {Piece, RoadShape} from './roadShape.ts';
+import {getNetworkRoads, getSignals, TileSize} from './networkRoads.ts';
 import {getRank, NetworkRoad, Point} from './roadNetwork.ts';
 import {close, getArea, getPieces, getRings, grow, round} from './polygons.ts';
 import {getKerbMesh, getWallMesh, getWantedLines, KerbHeight, KerbMesh, KerbWidth} from './kerbs.ts';
@@ -20,8 +21,6 @@ import {getKerbMesh, getWallMesh, getWantedLines, KerbHeight, KerbMesh, KerbWidt
 // The surface of the roads of a tile as one: corners, junctions, paint, dividers and kerbs (issue #197).
 // The rules are explained in docs/map-rules.md. All sizes are in meters
 
-const TileSize = 611.4962158203125;
-const HardMaterials = ['asphalt', 'concrete'];
 /** A big road has a kerb where buildings stand this near */
 const TownReach = 45;
 const TramHalfWidth = 1.5;
@@ -49,16 +48,7 @@ export default class RoadSurfaceHandler implements Handler {
 		const toMeters = ({x, y}: {x: number; y: number}): Point => [x / scale, y / scale];
 
 		this.size = TileSize / scale;
-		this.roads = collection.polylines
-			.filter(({descriptor, nodes}) => descriptor.type === 'path' && descriptor.pathType === 'roadway' &&
-				HardMaterials.includes(descriptor.pathMaterial) && nodes.length > 1 && !isPartOfGround(descriptor))
-			.map(({descriptor, nodes}) => ({
-				points: nodes.map(toMeters),
-				halfWidth: (descriptor.width || 2) / 2,
-				roadClass: descriptor.roadClass,
-				lanesForward: descriptor.lanesForward ?? 1,
-				lanesBackward: descriptor.lanesBackward ?? 1
-			}));
+		this.roads = getNetworkRoads(collection, scale);
 
 		const {fills, islands} = getDividers([
 			...this.roads.filter(({roadClass}) => getRank(roadClass) > 1).map(road => ({
@@ -76,7 +66,7 @@ export default class RoadSurfaceHandler implements Handler {
 			walls: collection.areas
 				.filter(({descriptor}) => descriptor.type === 'building')
 				.map(({rings}) => rings[0].nodes.map(toMeters)),
-			signals: collection.nodes.filter(({descriptor}) => descriptor.type === 'trafficSignals').map(toMeters),
+			signals: getSignals(collection, scale),
 			middles: fills,
 			size: this.size
 		});
