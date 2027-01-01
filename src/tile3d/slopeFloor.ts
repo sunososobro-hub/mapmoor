@@ -11,6 +11,17 @@ export const FrontReach = 15;
 const FrontSlack = 3;
 /** Ground may rise this high up the walls at the back before the floor goes up with it: the most a house is let into the hill. Meters */
 export const MaxBuried = 3;
+/** The top storey of a house stays out of the hill at the back: this much of its walls. Meters */
+export const TopStorey = 3;
+
+/**
+ * How deep the ground at the back may reach up walls this high before the floor goes up with it: all but the top storey,
+ * so that a tall house on a steep street keeps its front level with the road. A low house no more than half its walls,
+ * no house less than `MaxBuried` (where its walls let it)
+ */
+export function getBuried(walls: number): number {
+	return Math.max(0, Math.min(MaxBuried, walls / 2), walls - TopStorey);
+}
 
 export interface FloorPlan {
 	/** Where to ask for the ground: along every wall of the outline, corners too */
