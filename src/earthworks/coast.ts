@@ -361,6 +361,11 @@ export default class Coast {
 		return lowest;
 	}
 
+	/** Height of the quays */
+	public get top(): number {
+		return QuayTop * this.scale;
+	}
+
 	/** Height of the water, where `getSea` is above 0 */
 	public getSurface(x: number, z: number, sea: number = this.getSea(x, z)): number {
 		return this.natural(x, z) * (1 - sea);

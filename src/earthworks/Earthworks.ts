@@ -72,8 +72,8 @@ export default class Earthworks {
 
 	private readonly wallIndex: Int16Array = null;
 	private walls: Int16Array = null;
-	/** Of every corner in `blocks`, whether the shore has made it; only where there are houses to cut for */
-	private shore: Uint8Array = null;
+	/** Of every corner in `blocks`, what no house may cut it below (`PadSource.getLowest`); only where there are houses and a shore */
+	private shore: Float32Array = null;
 
 	/**
 	 * @param getNatural height of the untouched land
@@ -108,7 +108,7 @@ export default class Earthworks {
 
 			if (coast) {
 				this.wallIndex = new Int16Array(IndexSide ** 2).fill(-1);
-				this.shore = houses && new Uint8Array(this.blockCount * BlockCorners);
+				this.shore = houses && new Float32Array(this.blockCount * BlockCorners).fill(-Infinity);
 				this.addCoast(coast);
 			}
 
@@ -131,7 +131,7 @@ export default class Earthworks {
 
 				return getDrawn(cornerX * size, cornerZ * size) + this.read(cornerX, cornerZ, 0, level);
 			},
-			isShore: (cornerX, cornerZ, level) => this.shore !== null && this.shore[this.getOffset(cornerX, cornerZ, level)] === 1
+			getLowest: (cornerX, cornerZ, level) => this.shore?.[this.getOffset(cornerX, cornerZ, level)] ?? -Infinity
 		});
 		const before = this.blockCount;
 
@@ -385,8 +385,11 @@ export default class Earthworks {
 						this.blocks[out + 1] = isSea ? CoastShare : Math.max(CoastShare, this.blocks[out + 1]);
 						wall.push(...[...toWall, drop].map(v => Math.round(v * WallUnit)));
 
-						if (this.shore && (change !== 0 || isSea || toWall[0] !== 0 || toWall[1] !== 0 || drop !== 0)) {
-							this.shore[out / 2] = 1;
+						if (this.shore && (isSea || toWall[0] !== 0 || toWall[1] !== 0 || drop !== 0)) {
+							this.shore[out / 2] = Infinity;
+						} else if (this.shore && change !== 0) {
+							// A quay and the hill that comes down to it: the hill may be cut, down to the quay
+							this.shore[out / 2] = coast.top;
 						}
 					});
 				}

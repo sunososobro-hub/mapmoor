@@ -146,18 +146,20 @@ describe('what stays', () => {
 		}
 	});
 
-	test('so does the shore', () => {
-		// A harbour: a level quay, and behind it the slope up to the hill. One house stands on that slope, one behind it
-		const water: GroundPoint[][] = [[[-TileSize, -TileSize], [250, -TileSize], [250, 2 * TileSize], [-TileSize, 2 * TileSize]]], land: GetHeight = x => Math.max(0, x - 250) * 0.2;
+	test('so do the water and the quay; the hill behind a quay is cut for the houses at its foot, down to the quay', () => {
+		// A harbour with a hill right behind it: one house on the quay with its back in the hill, one half way up
+		const water: GroundPoint[][] = [[[-TileSize, -TileSize], [250, -TileSize], [250, 2 * TileSize], [-TileSize, 2 * TileSize]]], land: GetHeight = x => Math.max(0, x - 262) * 0.45;
 		const getCoast = (): any => createCoast({ water, basins: [], ports: [[[200, 200], [300, 200], [300, 400], [200, 400]]], decks: [], getNatural: land, scale: 1 });
-		const coast = getCoast(), pads = [house(286, 300), house(306, 300, 14)], [before, after] = [null, pads].map(list => build(land, [], list, { coast: getCoast() }));
-		const [shaped, hill] = [[...across(box(190, 280, 110, 60), 1.1)], [...across(box(306, 300, 20, 10))]];
+		const coast = getCoast(), low = house(273, 300, 16), pads = [low, house(300, 300, 14)], works = [null, pads].map(list => build(land, [], list, { coast: getCoast() }));
+		const [before, after] = works.map(w => groundOf(w, land)), points = [...across(box(190, 270, 140, 80), 1.1)], { quayTop } = getGroundGrid();
 		// With all the corners around it
-		const isShaped = ([x, z]: GroundPoint): boolean => [-3, 0, 3].every(i => [-3, 0, 3].every(j => coast.getHeight(x + i, z + j) !== land(x + i, z + j)));
+		const isQuay = ([x, z]: GroundPoint): boolean => [-3, 0, 3].every(i => [-3, 0, 3].every(j => coast.isWater(x + i, z + j) || coast.getQuay(x + i, z + j) === 1 && coast.getHeight(x + i, z + j) <= quayTop));
 
-		assert.ok(shaped.filter(isShaped).length > 1000);
-		for (const [x, z] of shaped.filter(isShaped)) assert.equal(after!.getChange(x, z), before!.getChange(x, z), `${x}, ${z}`);
-		assert.ok(Math.max(...hill.map(([x, z]) => before!.getChange(x, z) - after!.getChange(x, z))) > 1.5);
+		assert.ok(points.filter(isQuay).length > 1000);
+		for (const [x, z] of points.filter(isQuay)) assert.equal(after!(x, z), before!(x, z), `${x}, ${z}`);
+		for (const [x, z] of points) assert.ok(after!(x, z) >= Math.min(before!(x, z), quayTop) - 1e-5, `${x}, ${z}`);
+		assert.ok(highest(before!, low.outline) - highest(before!, along(low.front[0]!)) > 2);
+		assert.ok(highest(after!, across(low.outline)) - highest(after!, along(low.front[0]!)) < 0.05);
 	});
 
 	test('so does the ground before the door, where the street is higher than the house', () => {

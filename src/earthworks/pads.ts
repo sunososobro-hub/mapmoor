@@ -37,8 +37,8 @@ export interface PadSource {
 	kept: KeptLine[];
 	/** The ground before, at a corner of the grid of a level */
 	getGround: (cornerX: number, cornerZ: number, level: number) => number;
-	/** Is this corner part of the shore */
-	isShore: (cornerX: number, cornerZ: number, level: number) => boolean;
+	/** No house cuts a corner lower than this: the shore has its own heights. -Infinity where there is none */
+	getLowest: (cornerX: number, cornerZ: number, level: number) => number;
 }
 
 /** Ground that rises less than this under a house is left alone. Meters */
@@ -52,8 +52,8 @@ const FaceLength = [4.8, 8];
 const OtherLevel = 0.6;
 /** Roads and paths a little wider than they are: their edges stay too */
 const KeptEdge = 0.2;
-/** Where there is room the face ends so far before a road: its kerb and sidewalk lie there */
-const Shoulder = 1.5;
+/** Where there is room the face ends so far before a road: its kerb, its sidewalk and what is parked lie there */
+const Shoulder = 2.5;
 /** Between two heights asked for along a wall */
 const SampleStep = 2;
 /** So little is not worth a finer grid */
@@ -325,11 +325,15 @@ class PadGrid {
 		return road;
 	}
 
-	/** Roads and the shore have the say. Far away, where the squares are as large as a house, only as far as the house is not nearer */
+	/** Roads have the say. Far away, where the squares are as large as a house, only as far as the house is not nearer */
 	private isKept(cornerX: number, cornerZ: number, toHouse: number): boolean {
 		const {edge, isTouched} = this.getRoad(cornerX, cornerZ);
 
-		return isTouched && (this.level === 0 || edge === 0 || edge < toHouse) || this.source.isShore(cornerX, cornerZ, this.level);
+		return isTouched && (this.level === 0 || edge === 0 || edge < toHouse);
+	}
+
+	private limit(cornerX: number, cornerZ: number, height: number, depth: number): number {
+		return depth > 0 ? Math.max(0, Math.min(depth, height - this.source.getLowest(cornerX, cornerZ, this.level))) : 0;
 	}
 
 	/** How much of a cut for this house goes on at a corner: 1 under it and beside its walls, 0 where the hill goes on */
@@ -421,7 +425,7 @@ class PadGrid {
 
 			lowest = Math.min(lowest, height);
 
-			return height - share * Math.max(0, height - floor);
+			return height - this.limit(cornerX, cornerZ, height, share * Math.max(0, height - floor));
 		};
 		const getFront = (floor: number): number => Math.max(...samples.map(at => interpolate(at, size, getCutGround(floor))));
 		let high = house.floor;
@@ -453,7 +457,8 @@ class PadGrid {
 
 			for (let cornerX = Math.max(first, Math.ceil((house.minX - reach) / size)); cornerX <= Math.min(last, (house.maxX + reach) / size); cornerX++) {
 				for (let cornerZ = Math.max(first, Math.ceil((house.minZ - reach) / size)); cornerZ <= Math.min(last, (house.maxZ + reach) / size); cornerZ++) {
-					const above = this.source.getGround(cornerX, cornerZ, this.level) - house.floor;
+					const height = this.source.getGround(cornerX, cornerZ, this.level);
+					const above = height - house.floor;
 
 					if (above <= LeastCut) {
 						continue;
@@ -462,9 +467,10 @@ class PadGrid {
 					const share = this.getShare(house, cornerX, cornerZ);
 					const key = cornerX * 65536 + cornerZ;
 					const other = cuts.get(key);
+					const depth = this.limit(cornerX, cornerZ, height, share * above);
 
-					if (share * above > LeastCut && !(other?.depth > share * above)) {
-						cuts.set(key, {cornerX, cornerZ, depth: share * above, share});
+					if (depth > LeastCut && !(other?.depth > depth)) {
+						cuts.set(key, {cornerX, cornerZ, depth, share});
 					}
 				}
 			}
