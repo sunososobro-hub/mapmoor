@@ -1,36 +1,75 @@
 # 製圖工具（`tools/map`、`tools/dem`）
 
-**2026-12-31 21:25（台北）起，玩家看到的全台圖磚由這裡切**（搬遷第 4 步，[`e1-plan.md`](e1-plan.md)、#8）。Tin 不再自己切、也不再自己換版，只留手動退回。
+全台圖磚、富士山圖磚、高度檔都由這裡做（#8，方案和經過在 [`e1-plan.md`](e1-plan.md)）。Tin 只留自製島的檔和 `map-island` 流程，只能存檔，不能換線上指標。
 
-- **現在線上**：`t/3cf8514b9f0c18c4552dc732ef000c6ed0b04485.pmtiles`。以 `https://map.jovenven.com/v/map.json` 為準。
+- **現在線上**：以 `https://map.jovenven.com/v/map.json` 為準。
 - **換圖**：先切到測試位置、看過圖，再用 `point` 選 `live`，等 owner 核准才會換。見「換指標」。
-- **退回**：貼「現在要退回，貼這段」那一段，約 1～2 分鐘。
-- **改製圖規則**：改這裡，不改 Tin。Tin 的舊工具凍結到第 5 步刪掉；`map-compare` 會先核對兩邊的檔一樣，所以這裡一改，它就會失敗，這是正常的。
-- **跟 Tin 凍結的那份不同的地方**：`profile.py`、`try.py` 的 `bridge` 層多一個 `bridge:structure`（照 OSM 的值，沒標就沒有；sunososobro-hub/tin-apocalypse#1160）。2027-01-01 以後切的圖磚才有。
-- **沒有換的**：高度檔、富士山、自製島的檔由 Tin 的設定指定，不看 `v/map.json`。高度檔仍是原本 Tin 上傳的那份。
+- **退回**：貼「現在要退回，貼這段」那一段，要 owner 核准。
+- **改製圖規則**：改 `tools/map/`。PR 會用假的一角試切（`map-try`）；不該改到地圖的改動，合併前手動跑 `map-compare`。
+- **不看 `v/map.json` 的**：高度檔、富士山、自製島的檔由遊戲的設定指定。切好後把印出的 `stored:` 檔名交給遊戲。
 
-抄自 tin-apocalypse `main` 的 `0121c741`（先抄 `70a35d5b`，再補抄 `profile.py`、`try.py` 的 `bridge` 層，sunososobro-hub/tin-apocalypse#686）。除了 `check.mjs` 的解碼檔改用本庫的 `src/vector/`，以及 `worker.js`、`upload.py`，其他檔位元組不變；`map-compare` 每次都會核對。
+工具抄自 tin-apocalypse `main` 的 `0121c741`。
 
 | 檔 | 做什麼 |
 |---|---|
 | `tools/map/planetiler.sh` | 建 planetiler，加上 `profile.py` 的內容 |
-| `tools/map/cut.sh taiwan`、`cut.sh japan` | 切一份 `map.pmtiles`。步驟同 Tin 的 `map`、`map-japan` 流程 |
+| `tools/map/cut.sh taiwan`、`cut.sh japan` | 切一份 `map.pmtiles`。`map` 流程的 `area` |
 | `tools/map/profile.py`、`seawalls.py`、`footprints.py` | 多收的圖層、靠海的堤、補房子輪廓 |
-| `tools/map/try.py`、`seawalls_test.py`、`check.mjs` | 假資料試切、規則測試、上傳前抽查 |
+| `tools/map/try.sh`、`try.py`、`seawalls_test.py`、`check.mjs` | 假資料試切（`map-try`）、規則測試、上傳前抽查 |
 | `tools/map/upload.py`、`worker.js` | 上傳、寫入端。`map`、`dem` 流程用 |
 | `tools/map/point.py` | 換指標：測試、上線、退回。`map` 流程用；規則測試在 `point_test.py` |
 | `tools/map/rights.py` | 問寫入端：`map` 流程的權限對不對。不會寫任何東西 |
 | `tools/dem/build.py` | 內政部 DTM 切成高度檔；`fake.py` 做一份假的 DTM 給比對用 |
 | `tools/map/compare.mjs` | 兩份 PMTiles 每一格都比 |
-| `tools/map/old-steps.sh` | 只給 `map-compare` 用：直接執行 Tin 流程裡的步驟原文 |
+
+## 資料從哪來
+
+1. 下載 [Geofabrik 的台灣檔](https://download.geofabrik.de/asia/taiwan.html)（富士山用日本中部檔），海岸線來自 osmdata.openstreetmap.de，OpenStreetMap 沒畫的房子用 Overture 的輪廓補（`footprints.py`）。
+2. 用 [StrandedKitty/planetiler](https://github.com/StrandedKitty/planetiler) 的 `StreetsProfile` 切（縮放 9 到 16），再轉成一個 PMTiles 檔。不能叫它直接寫 PMTiles：第 16 級的編號會溢位，每一格都放錯位置。
+3. `check.mjs` 抽 12 格跟 Streets GL 的比，哪一種東西少了三成以上就停，不上傳。
+
+- 資料是 OpenStreetMap 的（ODbL），用到的畫面都要標 © OpenStreetMap，不能拿掉。其他出處見 [`NOTICE`](../NOTICE)。
+- 補的房子是 Shi 等人從衛星圖辨識的，[CC BY 4.0](https://doi.org/10.5281/zenodo.8174931)，要標出處。碰到 OpenStreetMap 已經畫的就不補；編號從 4000000000 開始。只有輪廓，沒有樓高。
+- 範圍在 `area.json`（含金門、馬祖）、`japan.json`。
+
+## 圖磚裡多收的層
+
+`profile.py` 在 `StreetsProfile` 原有的層之外加的。不認得的遊戲會略過。新增欄位要在 `src/vector/` 的欄位型別表加一行，不然只會在主控台警告、讀不到（`test/profile.test.ts` 會擋）。
+
+| 層 | 縮放 | 收什麼 |
+|---|---|---|
+| `point` 的 `trafficSignals` | 16 | 紅綠燈 |
+| `supply` | 14 | 補給點：醫院、派出所、學校、藥局、超商、水源等 |
+| `shops` | 14 | 店家、銀行、車站、加油站等 |
+| `harbour` | 16 | `harbourBasin` 港池、`harbourLand` 港區和防波堤（`harbourType`、`surface`） |
+| `seaBarrier` | 16 | 靠海的堤，見下 |
+| `bridge` | 16 | 橋，見下 |
+
+### 靠海的堤（`seaBarrier`）
+
+| `type` | 形狀 | 收什麼 |
+|---|---|---|
+| `seaBreakwater` | 線 | `man_made=breakwater` 畫成線的（畫成面的在 `harbour` 層，不重複收） |
+| `seaGroyne` | 線、面 | `man_made=groyne`，**只收靠海的**（內陸的是河裡的丁壩，有些整條河堤也掛這個標籤） |
+| `seaWall` | 線 | `man_made=dyke`／`embankment`、`barrier=retaining_wall`，**只收靠海的** |
+
+- 欄位：`type`、`width`（公尺，小數）、`surface`、`material`、`osmId`、`osmType`；沒標的欄位就沒有。
+- 靠不靠海在切圖前由 `seawalls.py` 算：整條線至少 `NEAR_SEA_SHARE`（一半）的長度離海岸線在 `NEAR_SEA_METERS` 內才算（堤、土堤 100 公尺，擋土牆 40 公尺，突堤 500 公尺）。整條算，所以只有尾端碰到海的河堤不會收。海岸線會伸進河口，所以另外扣掉一半以上在河道中心線（`waterway=river`）`NEAR_RIVER_METERS`（150 公尺）內的。它列出 way 編號，用 `-Dtiecuo.seawalls=` 交給 `StreetsProfile`。
+
+### 橋（`bridge`）
+
+`highway`／`railway` 有 `bridge=*`（`no` 除外）的線。路本身照舊在原來的層，這層只標出哪幾段是橋。
+
+- 欄位：`type`（`bridge`）、`layer`（0 或沒標就沒有）、`width`、`bridge:structure`（照 OSM 的值，沒標就沒有；2027-01-01 以後切的才有，sunososobro-hub/tin-apocalypse#1160）、`osmId`、`osmType`。道路種類用 `osmId` 對原來那條路。
+- 跨圖磚的橋會被切開，用 `osmId` 接回來。
 
 ## 寫入端（Worker `tiecuo-map`）
 
-**2026-12-31 已部署，線上跟 `tools/map/worker.js` 相同**（版本 `0f2e2d62-7771-4533-ade4-b6614f05da7f`；上一版是 `cc986d2b-a613-420f-8d85-9793e36e214a`，mapmoor 還不能上線；再前一版 `e6f135fb-e98a-40f2-abaa-5e80f21b6be2`，只認 Tin）。以後改 `worker.js`，合併不會自動部署，要照下面「部署與退回」做，再改這一句。
+線上跟 `tools/map/worker.js` 相同，版本編號記在 #8。上一版是 `0f2e2d62-7771-4533-ade4-b6614f05da7f`（Tin 還能換 `v/map.json`）。以後改 `worker.js`，合併不會自動部署，要照下面「部署與退回」做。
 
 | 誰（都只限 `main`，push、手動、排程） | 存 `t/` | `v/map-test.json` | `v/map.json` |
 |---|---|---|---|
-| Tin 的任何流程（照舊） | 可 | 不可 | 可 |
+| Tin 的任何流程（自製島用） | 可 | 不可 | **不可** |
 | mapmoor 的 `map` 流程 | 可 | 可 | **不可** |
 | 同上，手動，而且 owner 在 `map-live` 核准過的那個工作 | 可 | 可 | 可 |
 | mapmoor 的 `dem` 流程 | 可 | 不可 | **不可** |
@@ -58,13 +97,14 @@ Tin 的 `upload.py` 不送 sha256，走原本的路：直接存成 `t/`，再讀
 
 ## 切一份放到測試位置（`map` 流程）
 
-Actions 的 `map` 手動跑，`cut` 打勾：問權限 → 下載 → 切 → `check.mjs` 抽查 → 跟線上版每一格比 → 上傳、讀回核對 → 寫 `v/map-test.json` → 確認 `v/map.json` 沒變。任何一步不過就停在那裡。
+Actions 的 `map` 手動跑，`cut` 打勾，`area` 選 `taiwan`：問權限 → 下載 → 切 → `check.mjs` 抽查 → 跟線上版每一格比 → 上傳、讀回核對 → 寫 `v/map-test.json` → 確認 `v/map.json` 沒變。任何一步不過就停在那裡。
 
 - **跟線上版比**：資料日期相同時，除了 `water` 層都要一樣，而且最多 500 格不同，不然不上傳；日期不同時只印出來參考。製圖規則新增一欄時用 `--new-key 層/欄` 講明是哪一欄（現在是 `bridge/bridge:structure`）：只有那一欄不算差異，同一個物件的其他欄位、形狀、數量變了照樣擋；線上版已經有那一欄之後，這個選項就不起作用。
 - **海岸線每次抓當天的**，不留快取（Tin 的快取從 2026-12-25 起沒更新過）。所以跟線上版會差幾十格水面。
 - 每切一次 R2 多 0.4 GB，不會自動刪，所以只有手動。上傳失敗先看原因，不要一直重跑。
 - 在遊戲裡看：Tin 的 `tools/preview.mjs` 加 `REAL=1 MAP_POINTER=v/map-test.json`。
-- 高度檔用 `dem` 流程：從 Tin 的 `dem-data` 分支接起來，雜湊要是線上那份（`c13d807c…`）才往下，不換任何指標。
+- **富士山**：`area` 選 `japan`。抽查後只存進 R2，不動任何指標；印出的 `stored:` 檔名填進遊戲的設定。遊戲裡的範圍另外寫，改 `japan.json` 兩邊一起改。
+- **高度檔**用 `dem` 流程：從本庫的 Release `dem-2026` 拿 `dem.pmtiles`，雜湊要是線上那份（`c13d807c…`）才往下，不換任何指標。Tin 的 `dem-data` 分支留著當備份。換新年版：用台灣的瀏覽器從 tgos.tw 下載（擋 GitHub 的機器），`tools/dem/build.py` 切好，放新的 Release，改 `dem.yml` 的標籤和雜湊。
 
 ## 換指標：測試、上線、退回（`map` 流程的 `point`）
 
@@ -73,13 +113,13 @@ Actions 的 `map` 手動跑，`cut` 打勾：問權限 → 下載 → 切 → `c
 | `point` | 換哪個 | 要 owner 核准 | 另外的條件 |
 |---|---|---|---|
 | `test` | `v/map-test.json` | 不用 | — |
-| `live`（上線） | `v/map.json` | 要 | 跟測試指標一樣才換；Tin 的 `map` 不會再自己換版，也沒有還沒跑完的 |
+| `live`（上線） | `v/map.json` | 要 | 跟測試指標一樣才換 |
 | `back`（退回） | `v/map.json` | 要 | — |
 
 - 摘要先寫現在線上是哪一份，再等核准。**退回就是把那一段貼進 `back`。**
 - 等核准的時候線上指標若變了，就不換。條件不符也不換，直接失敗，玩家不受影響。
 - 換完讀回核對，再等公開網址變成新的，把秒數寫進摘要。
-- `back` 也要核准。等不到的話，Tin 的 `map` 手動跑、填 `live` 可以直接換回去，不用核准；再不行由 owner 在 Cloudflare 後台改 `v/map.json`。
+- `back` 也要核准。等不到，由 owner 在 Cloudflare 後台改 R2 桶 `tiecuo-tiles` 的 `v/map.json`。
 
 ### 現在要退回，貼這段
 
