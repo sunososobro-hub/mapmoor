@@ -61,6 +61,8 @@ export interface BuildingSettings {
 	materialNumbers: BuildingMaterialNumbers;
 	/** Those of Taiwan; a building elsewhere has the colors of the map */
 	colors: BuildingColors;
+	/** In Taiwan: how many levels a house-sized building gets that the map says nothing about, least and most. 2 to 4 when left out */
+	houseLevels?: readonly [number, number];
 	/** Of a house made of parts, in meters: a front has one shop sign for each */
 	houseWidth: number;
 	signShape: ShopSignShape;
@@ -155,7 +157,7 @@ export default class VectorAreaHandler implements Handler {
 			isCourtyard: this.rings.length === 1 && isSanheyuan(
 				this.rings[0].nodes.slice(1).map(n => [n.x / this.mercatorScale, n.y / this.mercatorScale])
 			)
-		}, this.settings.buildings.colors);
+		}, this.settings.buildings.colors, this.settings.buildings.houseLevels);
 
 		this.descriptor = descriptor;
 		this.ironRoof = ironRoof;

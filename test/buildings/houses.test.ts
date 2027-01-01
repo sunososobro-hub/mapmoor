@@ -144,3 +144,17 @@ describe('townhouses', () => {
 		expect(message).toBe('The game has no house with 3 upper floors');
 	});
 });
+
+describe('mostUpperFloors', () => {
+	const floorsOf = (own: typeof settings): number[] => (buildAll(grid, town, flat, [], true, own) as Tile3DInstance[])
+		.filter(feature => /^house\d+$/.test(feature.instanceType)).map(({instanceType}) => HouseFloors[+instanceType.slice(5)]);
+
+	it('should keep every house along the streets at this many upper floors', () => {
+		expect(Math.max(...floorsOf(settings))).toBe(3);
+
+		const low = floorsOf({...settings, mostUpperFloors: 2} as typeof settings);
+
+		expect(Math.max(...low)).toBe(2);
+		expect(low.length).toBe(floorsOf(settings).length);
+	});
+});
