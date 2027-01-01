@@ -1,5 +1,5 @@
 // Look into a fresh cut before it goes to R2, and compare it with what the server of Streets GL gives for the same tiles.
-//   node tools/map/check.mjs map.pmtiles      writes timestamp.txt; fails when tiles are missing or a whole kind of thing is gone
+//   node tools/map/check.mjs map.pmtiles [japan.json]     the area it should hold, area.json when left out. Writes timestamp.txt; fails when tiles are missing or a whole kind of thing is gone
 import {openAsBlob, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {PMTiles, FileSource} from 'pmtiles';
@@ -16,7 +16,7 @@ const path = process.argv[2];
 const archive = new PMTiles(new FileSource(new File([await openAsBlob(path)], path)));
 const header = await archive.getHeader();
 const metadata = await archive.getMetadata();
-const {bounds, name} = JSON.parse(readFileSync(new URL('area.json', import.meta.url)));
+const {bounds, name} = JSON.parse(readFileSync(new URL(process.argv[3] ?? 'area.json', import.meta.url)));
 const [west, south, east, north] = bounds.split(',').map(Number);
 
 const tileX = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);

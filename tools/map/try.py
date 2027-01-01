@@ -1,4 +1,4 @@
-"""On a pull request: cut a made-up corner and look that the new kinds arrive (map.yml).
+"""On a pull request: cut a made-up corner and look that the new kinds arrive (map-try.yml, by way of try.sh).
   python3 tools/map/try.py write try.osm      then seawalls.py of it, and cut it to try.mbtiles with -Dtiecuo.seawalls
   python3 tools/map/try.py read try.mbtiles"""
 import gzip, sqlite3, struct, sys

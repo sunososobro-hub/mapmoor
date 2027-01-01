@@ -1,9 +1,11 @@
 // Compares two cuts tile by tile, all of them (docs/e1-plan.md, step 1). For PMTiles files of the map and of the heights.
-//   node tools/map/compare.mjs old.pmtiles new.pmtiles [--again old-again.pmtiles] [--title text] [--layer name] [--may-differ layer:tiles] [--new-key layer/key] [--out report.md]
+//   node tools/map/compare.mjs old.pmtiles new.pmtiles [--again old-again.pmtiles] [--title text] [--layer name] [--may-differ layer:tiles] [--new-key layer/key] [--added-from number] [--out report.md]
 //   --again: a second cut of the old tool. Shows which tiles differ from one run to the next without any change
 //   --layer: a layer the new cut must hold. Fails when no tile has anything in it
 //   --may-differ: a layer that may be another in so many of the tiles both have, for cuts that were not made of the same outlines of the coast
 //   --new-key: a tag the things of this layer have from now on. Only while the old file does not know it, and only the tag itself: any other change of the same things fails
+//   --added-from: for cuts of other days. Buildings from this way on (FIRST_WAY in footprints.py) and the water of the coast only have running
+//     numbers: one less, and all after it are numbered anew. Says how many tiles differ in more than that, and in which layers
 // Fails when a tile is missing, added or different. Things in another order inside a tile are counted, not failed.
 import {appendFileSync, readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -207,6 +209,41 @@ export function differentBeyond(a, b, ids, name, added = null) {
 	});
 }
 
+/** The things of a tile without the numbers that only count them: those of the buildings we add (ways from `first` on), of the water of the coast and of the woods we add */
+export function withoutNumbers(content, first) {
+	return content.map(text => {
+		const [layer, id, type, named, ...rest] = JSON.parse(text);
+		if (!Array.isArray(named)) return text;
+		// planetiler makes the id of a way: its number, then one digit for the kind
+		const isAdded = layer === 'buildings' && id >= first * 10;
+		const isCoast = layer === 'water' && !named.some(([key]) => key === 'osmId');
+		return isAdded || isCoast || layer === 'woodFill' ? JSON.stringify([layer, 0, type, named.filter(([key]) => key !== 'osmId'), ...rest]) : text;
+	}).sort();
+}
+
+/** Of the tiles `ids`: how many differ in more than such numbers, and layer -> {tiles, gone, come} of what does */
+export function changesBeyondNumbers(a, b, ids, first) {
+	const layers = {};
+	let tiles = 0;
+
+	for (const id of ids) {
+		const [x, y] = [a, b].map(({header, tiles}) => withoutNumbers(contentOf(unpack(tiles.get(id), header.tileCompression)), first));
+		const counts = new Map();
+		for (const text of x) counts.set(text, (counts.get(text) ?? 0) - 1);
+		for (const text of y) counts.set(text, (counts.get(text) ?? 0) + 1);
+		const seen = new Set();
+		for (const [text, count] of counts) {
+			if (!count) continue;
+			const [name] = JSON.parse(text), layer = layers[name] ??= {tiles: 0, gone: 0, come: 0};
+			if (!seen.has(name)) layer.tiles++;
+			seen.add(name);
+			layer[count < 0 ? 'gone' : 'come'] += Math.abs(count);
+		}
+		if (seen.size) tiles++;
+	}
+	return {tiles, layers};
+}
+
 /** The first things that only one of two different tiles has */
 function detail(a, b, id) {
 	const read = archive => new Set(contentOf(unpack(archive.tiles.get(id), archive.header.tileCompression)));
@@ -264,6 +301,12 @@ function main(args) {
 	if (unstable) {
 		const own = new Set(unstable.different);
 		lines.push('', `舊工具自己兩次就不同的格子：${own.size}；新的不同而舊的兩次相同：${result.different.filter(id => !own.has(id)).length}。`);
+	}
+
+	if (isVector && result.different.length && options['added-from']) {
+		const {tiles, layers} = changesBeyondNumbers(old, fresh, result.different, Number(options['added-from']));
+		lines.push('', `其中 ${result.different.length - tiles} 格只有流水編號不同（補的房子、海面），**內容真的變了的有 ${tiles} 格**：`, '', '| 圖層 | 格 | 消失 | 新增 |', '|---|---|---|---|',
+			...Object.entries(layers).map(([name, {tiles, gone, come}]) => `| \`${name}\` | ${tiles} | ${gone} | ${come} |`));
 	}
 
 	if (isVector && result.different.length) {

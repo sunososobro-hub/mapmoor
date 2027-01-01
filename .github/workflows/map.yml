@@ -1,13 +1,15 @@
 # Cuts Taiwan, compares it with the live map, stores it in R2 and names it in v/map-test.json, which no game reads (docs/map-tools.md).
 # A cut does not touch the live map, v/map.json. That only moves with `point`, to a file that is there already, after the owner let it
 # through in the environment map-live; the writer (tools/map/worker.js) refuses everything else. The writer knows this file by its name: do not rename it.
+# The small part of Japan around Mount Fuji (area: japan) is only stored: the game names that file itself, no pointer moves.
 # By hand only: every cut leaves another 0.4 GB in R2, nothing there is ever deleted.
 name: map
-run-name: map ${{ inputs.point != 'no' && format('{0} {1}', inputs.point, inputs.pointer) || (inputs.cut && 'cut' || 'rights') }}
+run-name: map ${{ inputs.point != 'no' && format('{0} {1}', inputs.point, inputs.pointer) || (inputs.cut && format('cut {0}', inputs.area) || 'rights') }}
 on:
   workflow_dispatch:
     inputs:
       cut: {description: 'Cut and store a map. Without: only ask the writer whether the rights are as they should be, writes nothing', type: boolean, default: false}
+      area: {description: 'What to cut. japan: around Mount Fuji, stored only, its name is printed after "stored:"', type: choice, options: [taiwan, japan], default: taiwan}
       point: {description: 'Move a pointer to a file that is there already, cut nothing. test: v/map-test.json. live: put the tested one on the site. back: put the site back on an older one', type: choice, options: ['no', test, live, back], default: 'no'}
       pointer: {description: 'For point: all of the pointer, {"file":"t/….pmtiles","area":"taiwan","timestamp":"…"}', required: false}
 permissions: {}
@@ -29,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions: {contents: read, id-token: write}
+    env: {AREA: '${{ inputs.area }}'}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -41,26 +44,32 @@ jobs:
         run: |
           curl -fsSL https://map.jovenven.com/v/map.json -o live.json
           { echo "mapmoor $(git rev-parse HEAD)"; echo; echo "線上指標 \`$(cat live.json)\`"; echo; } | tee -a "$GITHUB_STEP_SUMMARY"
-          curl -fsSL -o live.pmtiles "https://map.jovenven.com/$(jq -r .file live.json)"
       - name: Build planetiler
         run: tools/map/planetiler.sh
       - name: Cut                     # with the outlines of the coast of today: nothing is kept from one run to the next
         run: |
           sudo apt-get update -qq && sudo apt-get install -qq -y osmium-tool >/dev/null
           pip install -q duckdb osmium shapely
-          tools/map/cut.sh taiwan
+          tools/map/cut.sh "$AREA"
           rm -rf data map.mbtiles merged.osm.pbf water
       - name: Compare with the tiles of Streets GL
-        run: node tools/map/check.mjs map.pmtiles
+        run: node tools/map/check.mjs map.pmtiles "$([ "$AREA" = taiwan ] && echo area.json || echo "$AREA.json")"
       - name: Compare every tile with the live map
+        if: inputs.area == 'taiwan'
         run: |
+          curl -fsSL -o live.pmtiles "https://map.jovenven.com/$(jq -r .file live.json)"
           if [ "$(jq -r .timestamp live.json)" = "$(cat timestamp.txt)" ]; then
             node --max-old-space-size=8000 tools/map/compare.mjs live.pmtiles map.pmtiles --title '線上版 → 這次切的' --layer bridge --may-differ water:500 --new-key bridge/bridge:structure --out "$GITHUB_STEP_SUMMARY"
           else        # other data, so other tiles: only to know
             echo "資料日期不同（線上 $(jq -r .timestamp live.json)，這次 $(cat timestamp.txt)），下面的差異只供參考，不擋。" >> "$GITHUB_STEP_SUMMARY"
-            node --max-old-space-size=8000 tools/map/compare.mjs live.pmtiles map.pmtiles --title '線上版 → 這次切的（參考）' --out "$GITHUB_STEP_SUMMARY" || true
+            node --max-old-space-size=8000 tools/map/compare.mjs live.pmtiles map.pmtiles --title '線上版 → 這次切的（參考）' --added-from 4000000000 --out "$GITHUB_STEP_SUMMARY" || true
           fi
+      - name: Put it in R2
+        if: inputs.area == 'japan'
+        run: python3 tools/map/upload.py map.pmtiles | tee -a "$GITHUB_STEP_SUMMARY"       # no area: no pointer moves
+        shell: bash                   # with pipefail
       - name: Put it in R2 and name it in v/map-test.json
+        if: inputs.area == 'taiwan'
         run: python3 tools/map/upload.py map.pmtiles "$(jq -r .name tools/map/area.json)" "$(cat timestamp.txt)" | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash                   # with pipefail
       - name: The live map is what it was
@@ -99,5 +108,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - env: {POINT: '${{ inputs.point }}', POINTER: '${{ inputs.pointer }}', BEFORE: '${{ needs.before.outputs.live }}', GH_TOKEN: '${{ github.token }}'}
+      - env: {POINT: '${{ inputs.point }}', POINTER: '${{ inputs.pointer }}', BEFORE: '${{ needs.before.outputs.live }}'}
         run: python3 tools/map/point.py "$POINT"

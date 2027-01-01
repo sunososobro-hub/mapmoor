@@ -1,21 +1,19 @@
 """Move a pointer to a cut that is in R2 already (.github/workflows/map.yml, docs/map-tools.md). Reads POINTER, all of the new pointer.
   look   says what is live and what is asked for, writes nothing
   test   v/map-test.json, which no game reads
-  live   v/map.json, the map players get: only the cut that v/map-test.json names, and only when Tin no longer moves it by itself
+  live   v/map.json, the map players get: only the cut that v/map-test.json names
   back   v/map.json, to an older cut
 live and back also read BEFORE, what was live when they were asked for: when it is another by now they stop."""
 import json, os, re, sys, time, urllib.request
 from upload import AGENT, URL, call
 
 PUBLIC = os.environ.get('MAP_PUBLIC', 'https://map.jovenven.com')       # what players read; may be a minute behind
-TIN = 'https://api.github.com/repos/sunososobro-hub/tin-apocalypse/'
 SHAPE = {'file': r't/[0-9a-f]{40}\.pmtiles', 'area': r'taiwan', 'timestamp': r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ'}
-UNFINISHED = ('queued', 'in_progress', 'waiting', 'pending', 'requested')
 WAIT_S, STEP_S = 180, 5
 
 
-def get(url, headers=None):
-    return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': AGENT, **(headers or {})}), timeout=60).read().decode()
+def get(url):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': AGENT}), timeout=60).read().decode()
 
 
 def pointer(name, base=URL):
@@ -39,23 +37,6 @@ def say(text):
             f.write(text + '\n\n')
 
 
-def starts_by_itself(workflow):
-    """Does this map.yml of Tin run when something is merged, or on a clock?"""
-    triggers = re.search(r'^on:(.*?)^\S', workflow, re.M | re.S)
-    return not triggers or bool(re.search(r'\b(push|schedule)\b', re.sub(r'#.*', '', triggers[1])))
-
-
-def check_tin():
-    """Two repositories that both move the pointer by themselves would undo each other's work"""
-    token = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN']}
-    if starts_by_itself(get(TIN + 'contents/.github/workflows/map.yml?ref=main', {**token, 'Accept': 'application/vnd.github.raw+json'})):
-        sys.exit('FAIL 沒有換：Tin 的 map 流程還會自己換版，先關掉再上線')
-    for status in UNFINISHED:
-        runs = json.loads(get(f'{TIN}actions/workflows/map.yml/runs?status={status}', token))['workflow_runs']
-        if any(run['event'] != 'pull_request' for run in runs):
-            sys.exit('FAIL 沒有換：Tin 的 map 流程還有一次沒跑完，等它結束再上線')
-
-
 def look(point, new):
     live = pointer('map')
     with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
@@ -72,10 +53,8 @@ def move(point, new):
     if point != 'test':
         if old != json.loads(os.environ['BEFORE']):
             sys.exit(f'FAIL 沒有換：線上指標在等核准時變了，現在是 {json.dumps(old)}')
-        if point == 'live':
-            if new != pointer('map-test'):
-                sys.exit('FAIL 沒有換：要上線的不是測試指標指的那一份')
-            check_tin()
+        if point == 'live' and new != pointer('map-test'):
+            sys.exit('FAIL 沒有換：要上線的不是測試指標指的那一份')
     say(f'`v/{name}.json` 換之前（退回時貼這段）：`{json.dumps(old)}`')
     start = time.time()
     call('PUT', f'v/{name}.json', json.dumps(new).encode())

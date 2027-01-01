@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gunzipSync, gzipSync} from 'node:zlib';
 import {createRequire} from 'node:module';
-import {compareArchives, compareTiles, countLayer, differentBeyond, hasKey, readArchive} from '../tools/map/compare.mjs';
+import {changesBeyondNumbers, compareArchives, compareTiles, countLayer, differentBeyond, hasKey, readArchive} from '../tools/map/compare.mjs';
 
 type Pbf = {finish(): Uint8Array; writeVarint(value: number): void};
 const require = createRequire(import.meta.url);
@@ -130,4 +130,23 @@ test('once the file itself says that it has the tag, it is not new any more', ()
 	assert.equal(hasKey(about({width: 'Number'}), 'bridge', 'bridge:structure'), false);
 	assert.equal(hasKey(about({width: 'Number', 'bridge:structure': 'String'}), 'bridge', 'bridge:structure'), true);
 	assert.equal(hasKey({header: {}, tiles: new Map(), metadata: {}}, 'bridge', 'bridge:structure'), false);
+});
+
+test('buildings and water that are only numbered anew are no change; all the rest is', () => {
+	const First = 4_000_000_000;
+	const house = (way: number, geometry = road(1).geometry): Road => road(way * 10 + 2, {tags: {osmId: {sint_value: way}}, geometry});
+	const changes = (name: string, before: Road[], after: Road[]): object => {
+		const [a, b] = [before, after].map(things => readArchive(archive([[5, 1, tile(things, {name})]])));
+		return changesBeyondNumbers(a, b, compareArchives(a, b).different, First);
+	};
+	const change = (name: string, gone: number, come: number): object => ({tiles: 1, layers: {[name]: {tiles: 1, gone, come}}});
+	const moved = road(2).geometry, sea = {tags: {type: {string_value: 'water'}}, geometry: road(1).geometry};
+
+	assert.deepEqual(changes('buildings', [house(First + 7)], [house(First + 6)]), {tiles: 0, layers: {}});
+	assert.deepEqual(changes('water', [road(180, sea)], [road(120, sea)]), {tiles: 0, layers: {}});
+	assert.deepEqual(changes('buildings', [house(First + 7)], [house(First + 6), house(First + 8, moved)]), change('buildings', 0, 1));
+	assert.deepEqual(changes('buildings', [house(First + 7)], [house(First + 7, moved)]), change('buildings', 1, 1));
+	assert.deepEqual(changes('buildings', [house(123)], [house(124)]), change('buildings', 1, 1), 'of OpenStreetMap');
+	assert.deepEqual(changes('water', [house(123)], [house(124)]), change('water', 1, 1), 'a pond of OpenStreetMap');
+	assert.deepEqual(changes('highways', [road(180, sea)], [road(120, sea)]), change('highways', 1, 1));
 });

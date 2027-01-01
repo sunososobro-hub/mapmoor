@@ -1,10 +1,12 @@
-# Do our map tools cut the same tiles as those of tin-apocalypse? docs/e1-plan.md, step 1. By hand only.
+# Do the map tools of this branch cut the same tiles as those of another commit? For a change that should not change the map. By hand only.
 # Reads only: no right to write to R2 (no id-token), and nothing here uploads a map. The reports are in the summary of the run.
+# Until 2027-01 the other side was tin-apocalypse, where the tools come from: docs/map-tools.md.
 name: map-compare
 on:
   workflow_dispatch:
     inputs:
-      tin: {description: 'Commit or branch of tin-apocalypse to compare with', default: main}
+      old: {description: 'Commit or branch of mapmoor to compare with. Needs tools/map/cut.sh', default: main}
+      new_key: {description: 'layer/key of a tag that is new on purpose: everything else has to be the same', required: false}
 permissions: {contents: read}
 jobs:
   tiles:
@@ -14,22 +16,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {area: taiwan, title: 全台圖磚, workflow: map.yml, config: area.json, pbf: asia/taiwan-latest.osm.pbf, prepare: '', walls: Which walls face the sea}
-          - {area: japan, title: 富士山圖磚, workflow: map-japan.yml, config: japan.json, pbf: asia/japan/chubu-latest.osm.pbf, prepare: OpenStreetMap data around Mount Fuji, walls: ''}
+          - {area: taiwan, title: 全台圖磚, config: area.json, pbf: asia/taiwan-latest.osm.pbf}
+          - {area: japan, title: 富士山圖磚, config: japan.json, pbf: asia/japan/chubu-latest.osm.pbf}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, path: new}
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, path: old, repository: sunososobro-hub/tin-apocalypse, ref: '${{ inputs.tin }}'}
+        with: {persist-credentials: false, path: old, ref: '${{ inputs.old }}'}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 21}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - name: The tools are those of tin-apocalypse
+      - name: What is another in the tools
         run: |
-          echo "tin-apocalypse $(git -C old rev-parse HEAD), mapmoor $(git -C new rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
-          for f in map/{area.json,japan.json,profile.py,seawalls.py,seawalls_test.py,footprints.py,try.py} dem/build.py; do cmp "old/tools/$f" "new/tools/$f"; done
-          diff old/tools/map/check.mjs new/tools/map/check.mjs || true       # only where the tile decoder is
+          echo "舊 $(git -C old rev-parse HEAD)，新 $(git -C new rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          diff -r old/tools/map new/tools/map || true
       - name: Download once, for both
         env: {PBF: '${{ matrix.pbf }}'}
         run: |
@@ -39,46 +40,19 @@ jobs:
           for f in "$PBF" "$PBF.md5" asia/taiwan.poly; do curl -fsSL --retry 6 --retry-delay 30 --retry-all-errors --retry-connrefused -O "https://download.geofabrik.de/$f"; done
           curl -fsSL --retry 3 -o water.zip https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
           unzip -q -j water.zip -d water && rm water.zip
+          mkdir cover                                # filled by the first cut, used by the others (woods.py)
           sha256sum *.pbf water/*.shp
-          for d in ../old ../new; do ln -s "$PWD"/*.pbf "$PWD"/*.md5 "$PWD/taiwan.poly" "$PWD/water" "$d/"; done
-      - name: Build planetiler with the old additions
-        working-directory: old
-        env: {WORKFLOW: '${{ matrix.workflow }}'}
-        run: GITHUB_WORKSPACE=$PWD RUNNER_TEMP=$RUNNER_TEMP ../new/tools/map/old-steps.sh ".github/workflows/$WORKFLOW" 'Build planetiler' && rm -rf "$RUNNER_TEMP/planetiler"
-      - name: Build planetiler with the new additions
-        working-directory: new
-        run: tools/map/planetiler.sh
-      - name: Try the new one on a made-up corner
-        if: matrix.area == 'taiwan'
-        working-directory: new
-        run: |
-          python3 tools/map/seawalls_test.py
-          python3 tools/map/try.py write try.osm
-          python3 tools/map/seawalls.py try.osm try-seawalls.txt
-          osmium cat try.osm -o try.osm.pbf   # planetiler reads PBF only
-          java -Dtiecuo.seawalls=try-seawalls.txt -cp planetiler.jar com.onthegomap.planetiler.examples.StreetsProfile --osm_path=try.osm.pbf --water_path=water/water_polygons.shp \
-            --bounds=121.0,25.0,121.01,25.01 --minzoom=9 --maxzoom=16 --output=try.mbtiles --force
-          python3 tools/map/try.py read try.mbtiles
-          rm -rf data try.*
-      - name: Cut twice with the old tools
-        working-directory: old
-        env: {WORKFLOW: '${{ matrix.workflow }}', PBF: '${{ matrix.pbf }}', PREPARE: '${{ matrix.prepare }}', WALLS: '${{ matrix.walls }}'}
-        run: |
-          for n in 1 2; do
-            ln -sf "$PWD/../input/${PBF##*/}" .          # one of the steps removes it
-            ../new/tools/map/old-steps.sh ".github/workflows/$WORKFLOW" ${PREPARE:+"$PREPARE"} 'Buildings OpenStreetMap does not have' ${WALLS:+"$WALLS"} Cut 'One PMTiles file'
-            mkdir "../old-$n" && mv map.pmtiles merged.osm.pbf "../old-$n/"
-            if [ -e seawalls.txt ]; then mv seawalls.txt "../old-$n/"; fi
-            rm -rf data map.mbtiles area.* drawn.* extra.osm.pbf footprints-japan.py       # map-japan leaves them, osmium does not write over them
-          done
-      - name: Cut with the new tools
-        working-directory: new
+          for d in ../old ../new; do ln -s "$PWD"/*.pbf "$PWD"/*.md5 "$PWD/taiwan.poly" "$PWD/water" "$PWD/cover" "$d/"; done
+      - name: Build planetiler with the additions of each
+        run: for d in old new; do (cd "$d" && tools/map/planetiler.sh); done
+      - name: Cut twice with the old tools, once with the new         # twice: what differs between those two was no change of ours
         env: {AREA: '${{ matrix.area }}'}
         run: |
-          tools/map/cut.sh "$AREA"
-          mkdir ../new-1 && mv map.pmtiles merged.osm.pbf ../new-1/
-          if [ -e seawalls.txt ]; then mv seawalls.txt ../new-1/; fi
-          rm -rf data map.mbtiles
+          for cut in old-1 old-2 new-1; do
+            (cd "${cut%-*}" && tools/map/cut.sh "$AREA" && mkdir "../$cut" && mv map.pmtiles merged.osm.pbf "../$cut/")
+            if [ -e "${cut%-*}/seawalls.txt" ]; then mv "${cut%-*}/seawalls.txt" "$cut/"; fi
+            (cd "${cut%-*}" && rm -rf data map.mbtiles area.osm.pbf woodfill.*)
+          done
       - name: What went in was the same
         run: |
           for d in old-1 old-2 new-1; do
@@ -87,25 +61,12 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: new
       - name: Every tile, old and new
-        run: node --max-old-space-size=8000 new/tools/map/compare.mjs old-1/map.pmtiles new-1/map.pmtiles --again old-2/map.pmtiles --title "${{ matrix.title }}" --layer bridge --out "$GITHUB_STEP_SUMMARY"
-      - name: The check before an upload says the same
-        if: '!cancelled()'
+        env: {TITLE: '${{ matrix.title }}', NEW_KEY: '${{ inputs.new_key }}'}
+        run: node --max-old-space-size=8000 new/tools/map/compare.mjs old-1/map.pmtiles new-1/map.pmtiles --again old-2/map.pmtiles --title "$TITLE" --layer bridge ${NEW_KEY:+--new-key "$NEW_KEY"} --out "$GITHUB_STEP_SUMMARY"
+      - name: The check before an upload passes
+        working-directory: new
         env: {CONFIG: '${{ matrix.config }}'}
-        run: |
-          (cd old && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
-          for d in old new; do
-            cp "$d/tools/map/$CONFIG" "$d/tools/map/area.json" 2>/dev/null || true       # as map-japan does; only this copy
-            (cd "$d" && node tools/map/check.mjs ../new-1/map.pmtiles) | tee "check-$d.txt"
-          done
-          cmp check-old.txt check-new.txt && cmp old/timestamp.txt new/timestamp.txt
-      - name: Against the live map, when it is of the same day (only to know)
-        if: matrix.area == 'taiwan' && !cancelled()
-        continue-on-error: true
-        run: |
-          curl -fsSL https://map.jovenven.com/v/map.json | tee live.json
-          if [ "$(jq -r .timestamp live.json)" != "$(cat new/timestamp.txt)" ]; then echo '線上版的資料日期不同，沒有比。' >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
-          curl -fsSL -o live.pmtiles "https://map.jovenven.com/$(jq -r .file live.json)"
-          node --max-old-space-size=8000 new/tools/map/compare.mjs live.pmtiles new-1/map.pmtiles --title '線上版 → 新工具（參考）' --out "$GITHUB_STEP_SUMMARY"
+        run: node tools/map/check.mjs ../new-1/map.pmtiles "$CONFIG"
   heights:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -113,7 +74,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, path: new}
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, path: old, repository: sunososobro-hub/tin-apocalypse, ref: '${{ inputs.tin }}'}
+        with: {persist-credentials: false, path: old, ref: '${{ inputs.old }}'}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: npm ci --ignore-scripts

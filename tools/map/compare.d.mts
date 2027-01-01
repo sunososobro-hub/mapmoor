@@ -8,3 +8,5 @@ export function compareArchives(a: Archive, b: Archive): Comparison;
 export function countLayer(archive: Archive, name: string): Map<number, {tiles: number; things: number}>;
 export function hasKey(archive: Archive, layer: string, key: string): boolean;
 export function differentBeyond(a: Archive, b: Archive, ids: number[], name: string | null, added?: [string, string] | null): number[];
+export function withoutNumbers(content: string[], first: number): string[];
+export function changesBeyondNumbers(a: Archive, b: Archive, ids: number[], first: number): {tiles: number; layers: Record<string, {tiles: number; gone: number; come: number}>};
