@@ -3,6 +3,7 @@ import type VectorArea from '../vector/features/VectorArea.ts';
 import {VectorAreaRingType} from '../vector/features/VectorArea.ts';
 import type VectorPolyline from '../vector/features/VectorPolyline.ts';
 import {FrontReach, getWalls, type Point} from './slopeFloor.ts';
+import {isHeightMadeUp} from './taiwan/buildingStyle.ts';
 import {getBesideWidth} from './taiwan/sidewalks.ts';
 import type {PartHouseSize} from './taiwan/gameValues.ts';
 import type {MappedLot} from './taiwan/mappedHouses.ts';
@@ -40,8 +41,14 @@ export function getBuildingPads({areas, polylines, scale, lots = [], houseSize}:
 		));
 
 		const {buildingHeight, buildingRoofHeight = 0} = descriptor;
+		const area = Math.abs(outline.reduce((sum, [x, z], i) => {
+			const [nextX, nextZ] = outline[(i + 1) % outline.length];
 
-		return [{outline, ...(buildingHeight > 0 && {walls: (buildingHeight - buildingRoofHeight) * scale}), front: getWalls(outline, near, scale).filter(({isFront}) => isFront).map(({a, b}): [Point, Point] => [a, b])}];
+			return sum + x * nextZ - nextX * z;
+		}, 0)) / 2 / scale ** 2;
+		const isKnown = buildingHeight > 0 && !isHeightMadeUp(descriptor, area);
+
+		return [{outline, ...(isKnown && {walls: (buildingHeight - buildingRoofHeight) * scale}), front: getWalls(outline, near, scale).filter(({isFront}) => isFront).map(({a, b}): [Point, Point] => [a, b])}];
 	});
 
 	if (lots.length > 0 && !houseSize) {

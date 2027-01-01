@@ -411,6 +411,13 @@ describe('a real town on a made-up hill', () => {
 	});
 });
 
+test('getBuildingPads tells how high the walls are only where that is known before the houses are styled', () => {
+	const area = (deep: number, more: object): any => ({ descriptor: { type: 'building', buildingHeight: 4, buildingRoofHeight: 0, ...more }, rings: [{ type: 1, nodes: box(0, 0, deep, 10).map(([x, y]) => ({ x, y })) }] });
+	const walls = getBuildingPads({ scale: 1, polylines: [], areas: [area(10, {}), area(10, { buildingFoundation: true }), area(200, { buildingFoundation: true }), area(10, { buildingHeight: 9, buildingRoofHeight: 2 })] }).map((pad: Pad) => pad.walls);
+
+	assert.deepEqual(walls, [4, undefined, 4, 7]);
+});
+
 test('houseSize has to come with lots', () => {
 	assert.throws(() => getBuildingPads({ areas: [], polylines: [], scale: 1, lots: [{ id: 1, x: 0, z: 0, fx: 0, fz: 1 }] }), /houseSize/);
 	assert.deepEqual(getBuildingPads({ areas: [], polylines: [], scale: 2, lots: [{ id: 1, x: 10, z: 20, fx: 0, fz: 1 }], houseSize: { width: 4, depth: 10 } })[0].front, [[[16, 40], [24, 40]]]);
