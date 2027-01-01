@@ -173,6 +173,89 @@ test('above `highest` there are none, and the others are as they were', async ()
 	assert.deepEqual(low.roofs, all.roofs);
 });
 
+describe('balconies and pipes', () => {
+	const balcony = { half: 1.5, bottom: 0.03, top: 2.7, out: 1.8 }, strip = { left: 0.2, right: 0.45, out: 0.6 };
+	const sideOf = ({ rotation }: any): string => Math.abs(Math.sin(rotation)) > 0.9 ? (Math.sin(rotation) > 0 ? 'east' : 'west') : (Math.cos(rotation) > 0 ? 'south' : 'north');
+
+	test('none when not asked for, and what was there before is as it was', async () => {
+		const box = { x: 100, z: 100, w: 12, d: 8, h: 9.9 }, [without, all] = [await ask([box]), await ask([box], { balcony, strip })];
+
+		assert.deepEqual([without.balconies, without.strips], [[], []]);
+		assert.deepEqual([all.windows, all.roofs], [without.windows, without.roofs]);
+	});
+
+	test('a balcony is in front of its window, on the floor line, with wall behind all of it', async () => {
+		const { windows, balconies } = await ask([{ x: 100, z: 100, w: 12, d: 8, h: 9.9 }], { balcony });
+
+		assert.ok(balconies.length > 15);
+
+		for (const { window, x, y, z, rotation, storey, lift } of balconies) {
+			const own = windows[window];
+
+			assert.deepEqual([x, z, rotation], [own.x, own.z, own.rotation]);
+			near(storey, 3.3);
+			near(y / Scale / 3.3, Math.round(y / Scale / 3.3));
+			near(lift, y / Scale);
+			const along = Math.abs(Math.sin(rotation)) > 0.9 ? z / Scale - 100 : x / Scale - 100;
+			assert.ok(along > 1.49 && along < (Math.abs(Math.sin(rotation)) > 0.9 ? 8 : 12) - 1.49);
+		}
+	});
+
+	test('no balcony into an alley, over the next window or through a sign', async () => {
+		const alley = await ask([{ x: 100, z: 100, w: 8, d: 8, h: 9.9, id: 1 }, { x: 109.5, z: 100, w: 8, d: 8, h: 9.9, id: 2 }], { balcony });
+		assert.equal(alley.balconies.filter((b: any) => b.piece === 0 && sideOf(b) === 'east' || b.piece === 1 && sideOf(b) === 'west').length, 0);
+		assert.ok(alley.balconies.length > 10);
+		assert.ok(alley.windows.some((w: any) => w.piece === 0 && sideOf(w) === 'east'));
+
+		const wide = await ask([{ x: 100, z: 100, w: 12, d: 8, h: 9.9 }], { balcony: { ...balcony, half: 3 } });
+		assert.equal(wide.balconies.length, 0);
+
+		const sign = { x: 102 * Scale, y: 3.2 * Scale, z: 99.9 * Scale, width: 3, height: 0.5 };
+		const signed = await ask([{ x: 100, z: 100, w: 12, d: 8, h: 9.9 }], { balcony, signs: [sign] });
+		assert.ok(!signed.balconies.some((b: any) => sideOf(b) === 'north' && b.x / Scale < 104 && Math.abs(b.lift - 3.3) < 0.1));
+	});
+
+	test('the number of its window holds when the ground takes others away', async () => {
+		const getHeights = async (p: Float64Array): Promise<Float64Array> => Float64Array.from({ length: p.length / 2 }, (_, i) => p[i * 2 + 1]! / Scale > 107 ? 2 : 0);
+		const { windows, balconies } = await ask([{ x: 100, z: 100, w: 12, d: 8, h: 9.9 }], { balcony, getHeights });
+
+		for (const { window, x, z, y, lift } of balconies) {
+			assert.deepEqual([windows[window].x, windows[window].z], [x, z]);
+			near(windows[window].lift - lift, (windows[window].y - y) / Scale);
+		}
+	});
+
+	test('a pipe goes from the ground to the top of the wall, at its ends, clear of windows', async () => {
+		const getHeights = async (p: Float64Array): Promise<Float64Array> => Float64Array.from({ length: p.length / 2 }, () => 0.4);
+		const { windows, strips } = await ask([{ x: 100, z: 100, w: 12, d: 8, h: 9.9 }], { strip, getHeights });
+
+		assert.ok(strips.length >= 6, `${strips.length}`);
+
+		for (const s of strips) {
+			near(s.y / Scale, 0.4);
+			near(s.height, 9.5);
+
+			for (const w of windows.filter((other: any) => sideOf(other) === sideOf(s))) {
+				const along = ((w.x - s.x) * Math.cos(s.rotation) - (w.z - s.z) * Math.sin(s.rotation)) / Scale;
+				assert.ok(along - w.width / 2 > 0.44 || along + w.width / 2 < -0.19);
+			}
+		}
+	});
+
+	test('no pipe behind a sign, in a gap, or where the wall ends in the air', async () => {
+		const box = { x: 100, z: 100, w: 8, d: 8, h: 6.6, id: 1 };
+		const gap = await ask([box, { x: 108.4, z: 100, w: 8, d: 8, h: 6.6, id: 2 }], { strip });
+		assert.equal(gap.strips.filter((s: any) => s.piece === 0 && sideOf(s) === 'east').length, 0);
+		assert.ok(gap.strips.length > 4);
+
+		const sign = { x: 104 * Scale, y: 3.2 * Scale, z: 108.1 * Scale, width: 8, height: 0.5 };
+		assert.equal((await ask([box], { strip, signs: [sign] })).strips.filter((s: any) => sideOf(s) === 'south').length, 0);
+
+		const getHeights = async (p: Float64Array): Promise<Float64Array> => Float64Array.from({ length: p.length / 2 }, () => -2);
+		assert.deepEqual((await ask([box], { strip, getHeights })).strips, []);
+	});
+});
+
 /** Strictly, or with `slack` also on a seam between two triangles */
 const Inside = (x: number, z: number, t: number[][], slack = -1e-3): boolean => {
 	const sides = t.map((a, i) => { const b = t[(i + 1) % 3]!; return (b[0]! - a[0]!) * (z - a[2]!) - (b[2]! - a[2]!) * (x - a[0]!); });
@@ -192,12 +275,13 @@ describe('real tiles', () => {
 			}));
 			const getHeights = async (p: Float64Array): Promise<Float64Array> => Float64Array.from({ length: p.length / 2 }, (_, i) => Lands[land](p[i * 2], p[i * 2 + 1]));
 			const sizes = [{ width: 3.3, depth: 3.9 }, { width: 4.6, depth: 6 }];
-			const options = { pieces, scale, isWindow, signs, getHeights, rooms: sizes };
-			const began = performance.now(), { windows, roofs, rooms } = await api.findWallPlaces(options), took = performance.now() - began;
+			const options = { pieces, scale, isWindow, signs, getHeights, rooms: sizes, balcony: { half: 1.5, bottom: 0.03, top: 2.7, out: 1.8 }, strip: { left: 0.2, right: 0.45, out: 0.6 } };
+			const began = performance.now(), { windows, roofs, rooms, balconies, strips } = await api.findWallPlaces(options), took = performance.now() - began;
 
-			console.log(tile, land, pieces.length, 'buildings', windows.length, 'windows', roofs.length, 'roofs', Math.round(took), 'ms');
+			console.log(tile, land, pieces.length, 'buildings', windows.length, 'windows', roofs.length, 'roofs', balconies.length, 'balconies', strips.length, 'strips', Math.round(took), 'ms');
 			assert.ok(windows.length > 1000 && roofs.length > 50);
-			assert.deepEqual(await api.findWallPlaces(options), { windows, roofs, rooms });
+			assert.deepEqual(await api.findWallPlaces(options), { windows, roofs, rooms, balconies, strips });
+			assert.ok(balconies.length > 100 && strips.length > 100);
 
 			const lids = pieces.map(({ positionBuffer: p }: any) => {
 				const all: number[][][] = [];
@@ -216,6 +300,14 @@ describe('real tiles', () => {
 					if (i !== w.piece) assert.ok(!all.some(t => t[0]![1]! > w.y + 0.1 && Inside(at[0]!, at[1]!, t)), `a window of ${w.piece} is in ${i}`);
 				});
 				assert.ok(w.lift >= 0.25 && w.left >= 0 && w.right >= 0, JSON.stringify(w));
+			}
+
+			// As far out as they reach, at both ends, they are in no house
+			for (const [b, ends, out] of [...balconies.map((b: any) => [b, [-1.45, 0, 1.45], 1.2]), ...strips.map((b: any) => [b, [-0.15, 0.4], 0.5])]) {
+				for (const end of ends) {
+					const [cos, sin] = [Math.cos(b.rotation), Math.sin(b.rotation)], [px, pz] = [b.x + (cos * end + sin * out) * scale, b.z + (cos * out - sin * end) * scale];
+					lids.forEach((all: number[][][], i: number) => assert.ok(i === b.piece || !all.some(t => t[0]![1]! > b.y + 0.1 && Inside(px, pz, t)), `${JSON.stringify(b)} is in ${i}`));
+				}
 			}
 
 			for (const r of roofs) {
