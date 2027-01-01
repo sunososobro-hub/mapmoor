@@ -62,6 +62,7 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 							lanesForward: lanes.forward,
 							lanesBackward: lanes.backward,
 							width: roadwayWidth,
+							...(tags.width !== undefined && {hasMappedWidth: true}),
 							isRoadwayMarked: isMarked,
 							// Lanes between houses have none, unless the map says that it was counted
 							hasCenterLine: !NarrowClasses.includes(<string>tags.pathType) || tags.lanes !== undefined || !!tags.laneMarkings
