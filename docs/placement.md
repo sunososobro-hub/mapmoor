@@ -16,3 +16,15 @@
 - `keepWeedsOffDitches(instances, ditches, scale, rim)`：拿掉會垂進水溝的雜草叢。
 
 樹林裡哪裡長樹是另一份網格（`forestRoom`，#68）。生成點和地面痕跡目前沒有依面類型的規則。
+
+## 樹林裡哪裡長得下樹（#68）
+`src/tile3d/forestRoom.ts`：一塊圖磚一張圖，每格是「離最近的空地（路、河、房子、樹林邊）幾公尺」。哪個數字長什麼、怎麼畫留在遊戲。
+
+| 函式 | 做什麼 |
+|---|---|
+| `getForestRoom({map, scale, laid})` | `map` 是節點已轉到圖磚座標（x 往北、y 往東）的圖磚，`scale` 是一公尺幾個單位，`laid` 是鋪在地上的面（人行道、屋前水泥地讓樹退開）。沒有樹林回 `null` |
+| `readForestRoom(room, north, east)` | 讀某一點的公尺數；`north`、`east` 是 0～1 |
+| `getForestRoomGrid()` | 格式：`size` 256（四邊各多 `padding` 1 格）、`reach` 16、`lowest` -4 |
+
+- 網格是 `size × size` 個 byte，先列（往北）後行（往東）；0 代表 `lowest`、255 代表 `reach` 公尺，負的是空地本身。遊戲的著色器直接讀這個格式，只能新增不能改。
+- 遊戲在地圖程式載到前就要用 `size`、`reach`、`lowest` 的話，自己寫一份，用測試比對 `getForestRoomGrid()`。
