@@ -93,7 +93,7 @@ export function findOpeningFaults(openings: readonly Opening[]): string[] {
 }
 
 /** The part of a convex polygon where side() is not negative; `between` makes the corner where an edge crosses */
-function cutAt<T>(polygon: T[], side: (p: T) => number, between?: (a: T, b: T, t: number) => T): T[] {
+export function cutAt<T>(polygon: T[], side: (p: T) => number, between?: (a: T, b: T, t: number) => T): T[] {
 	const result: T[] = [];
 	const lerp = between ?? ((a: T, b: T, t: number): T => (a as number[]).map((v, i) => v + ((b as number[])[i] - v) * t) as T);
 
