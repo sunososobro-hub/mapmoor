@@ -123,7 +123,9 @@ test('where a hill stays behind the wall of a quay, no ditch is left between the
 		expect(coast.getHeight(shoreAt + 60, 330 + away * scale)).toBeGreaterThan(QuayTop * scale - 0.01);
 	}
 
-	expect(coast.getHeight(shoreAt + 60, 330 + 12 * scale)).toBeCloseTo(high(), 1);
+	// level where the ground touches the wall, so its top is straight, and no cliff behind it
+	expect(coast.getHeight(shoreAt + 60, 330 + 3 * scale)).toBeCloseTo(QuayTop * scale, 1);
+	expect(coast.getHeight(shoreAt + 60, 330 + 19 * scale)).toBeCloseTo(high(), 1);
 
 	for (const level of [0, 1, 2]) {
 		const step = CellSize / LevelSquares[level];
