@@ -26,7 +26,7 @@ export interface VectorPolylineDescriptor {
 	pathClass?: string;
 	/** OSM waterway value: stream, river, canal, drain, ditch */
 	waterwayType?: string;
-	/** `width` of a waterway is the map's, not the usual one of its type */
+	/** `width` of a waterway or a roadway is the map's, not the usual one of its type */
 	hasMappedWidth?: boolean;
 	/** What it is by its neighbours (`typeLines`) */
 	judged?: {rule: string; type: string; confidence: number; width?: number; waterDepth?: number; material?: string};
