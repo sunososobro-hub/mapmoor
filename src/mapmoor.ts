@@ -6,6 +6,7 @@ declare const __VERSION__: string, __BUILD__: string;
 export * from './materials.ts';
 export * from './neighbours.ts';
 export * from './placement.ts';
+export * from './forestRoom.js';
 export * from './vector.js';
 export * from './earthworks.js';
 export * from './terrain.js';
