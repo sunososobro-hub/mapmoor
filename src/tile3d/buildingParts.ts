@@ -99,6 +99,26 @@ function addShopFronts(handlers: VectorAreaHandler[], {areas, polylines}: AreaOp
 	}
 }
 
+/** The roads near each building and part of one: its ground floor is level with them (#69) */
+function addFloorRoads(handlers: VectorAreaHandler[], drawnAreas: VectorArea[], {polylines}: AreaOptions['map'], scale: number): void {
+	const roads = polylines.filter(isRoadway).map(({nodes}) => toPoints(nodes)).map(points => ({points, box: getBox(points)}));
+	const reach = FrontRoadReach * scale;
+
+	drawnAreas.forEach((area, i) => {
+		const nodes = area.rings[0]?.nodes;
+
+		if (!isBuilding(area) || !nodes?.length) {
+			return;
+		}
+
+		const [minX, maxX, minZ, maxZ] = getBox(toPoints(nodes));
+
+		handlers[i].setFloorRoads(roads.filter(({box: [x0, x1, z0, z1]}) => (
+			x1 > minX - reach && x0 < maxX + reach && z1 > minZ - reach && z0 < maxZ + reach
+		)).map(({points}) => points));
+	});
+}
+
 /** Half-built high-rises, clear of the houses and roads around them */
 function planConstructionSites(handlers: VectorAreaHandler[], {areas, polylines}: AreaOptions['map']): void {
 	const buildings = areas
@@ -130,6 +150,10 @@ export function createAreas({map, drawnAreas = map.areas, scale, ground, buildin
 	}
 
 	addShopFronts(handlers, map, scale);
+
+	if (buildings.floorToRoad) {
+		addFloorRoads(handlers, drawnAreas, map, scale);
+	}
 
 	const isHouse = getHouseTest(
 		map.areas.filter(isBuilding)
@@ -190,7 +214,8 @@ export interface HouseOptions {
 	signs: number;
 	lots?: MappedLot[];
 	makeUpHouses?: boolean;
+	floorToRoad?: boolean;
 }
 
-export const createHouses = ({map, x, y, scale, ground, size, floors, signs, lots = [], makeUpHouses = false}: HouseOptions): TilePart =>
-	withScale(new HouseHandler(map, x, y, {ground, size, floors, signs}, lots, makeUpHouses), scale);
+export const createHouses = ({map, x, y, scale, ground, size, floors, signs, lots = [], makeUpHouses = false, floorToRoad = false}: HouseOptions): TilePart =>
+	withScale(new HouseHandler(map, x, y, {ground, size, floors, signs, floorToRoad}, lots, makeUpHouses), scale);
