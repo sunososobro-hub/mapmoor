@@ -41,6 +41,16 @@ test('a material the game has no number for is an error that names it, not the p
 	expect(fails(() => get(Numbers))).toBe('no error');
 });
 
+test('ditches that cannot be dug are left flat with a warning, not the whole tile lost', (t) => {
+	const warned = t.mock.method(console, 'warn', () => {});
+	const broken: any = [{ type: 'polyline', descriptor: { type: 'waterway', width: 1.2 }, nodes: null }];
+	const dug = api.digDitches({ lines: broken, scale: 1, materialNumbers: Numbers }), land: any[] = [{}];
+
+	expect([dug.concrete, dug.ground.length, dug.opening.length]).toEqual([null, 0, 0]);
+	expect(dug.cutGround(land) === land).toBe(true);
+	expect(warned.mock.callCount()).toBe(1);
+});
+
 test('the box of a piece is a plain object, and none at all where there is no corner', () => {
 	const polylines: any[] = [{ type: 'polyline', descriptor: { type: 'waterway', width: 4 }, nodes: [{ x: -90, y: 300 }, { x: -60, y: 300 }] }];
 	const [outside, shore] = api.createShoreGround({ map: { areas: [pond], polylines }, scale: 1, materialNumbers: Numbers }).getFeatures();

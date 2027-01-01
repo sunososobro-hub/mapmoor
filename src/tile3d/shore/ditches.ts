@@ -114,8 +114,9 @@ function keepOffWater(line: Point[], waters: {points: Point[]; reach: number}[])
 
 		return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < reach;
 	}));
+	// Nothing is left of one that runs in the water from end to end (tin-apocalypse#1234)
 	const trim = (points: Point[]): Point[] => {
-		if (!isIn(points[0])) {
+		if (points.length === 0 || !isIn(points[0])) {
 			return points;
 		}
 
