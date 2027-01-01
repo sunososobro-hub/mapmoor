@@ -150,16 +150,23 @@ describe('what stays', () => {
 		// A harbour with a hill right behind it: one house on the quay with its back in the hill, one half way up
 		const water: GroundPoint[][] = [[[-TileSize, -TileSize], [250, -TileSize], [250, 2 * TileSize], [-TileSize, 2 * TileSize]]], land: GetHeight = x => Math.max(0, x - 262) * 0.45;
 		const getCoast = (): any => createCoast({ water, basins: [], ports: [[[200, 200], [300, 200], [300, 400], [200, 400]]], decks: [], getNatural: land, scale: 1 });
-		const coast = getCoast(), low = house(273, 300, 16), pads = [low, house(300, 300, 14)], works = [null, pads].map(list => build(land, [], list, { coast: getCoast() }));
+		const low = house(273, 300, 16), pads = [low, house(300, 300, 14)], works = [null, pads].map(list => build(land, [], list, { coast: getCoast() }));
 		const [before, after] = works.map(w => groundOf(w, land)), points = [...across(box(190, 270, 140, 80), 1.1)], { quayTop } = getGroundGrid();
-		// With all the corners around it
-		const isQuay = ([x, z]: GroundPoint): boolean => [-3, 0, 3].every(i => [-3, 0, 3].every(j => coast.isWater(x + i, z + j) || coast.getQuay(x + i, z + j) === 1 && coast.getHeight(x + i, z + j) <= quayTop));
+		// Water, the quay and the beach: no corner around it is higher than a quay
+		const isQuay = ([x, z]: GroundPoint): boolean => x < 290 && [-3, 0, 3].every(i => [-3, 0, 3].every(j => before!(x + i, z + j) <= quayTop + 1e-4));
 
 		assert.ok(points.filter(isQuay).length > 1000);
 		for (const [x, z] of points.filter(isQuay)) assert.equal(after!(x, z), before!(x, z), `${x}, ${z}`);
 		for (const [x, z] of points) assert.ok(after!(x, z) >= Math.min(before!(x, z), quayTop) - 1e-5, `${x}, ${z}`);
 		assert.ok(highest(before!, low.outline) - highest(before!, along(low.front[0]!)) > 2);
 		assert.ok(highest(after!, across(low.outline)) - highest(after!, along(low.front[0]!)) < 0.05);
+
+		// On low land a quay is a bank: a house with its back to it does not cut into it
+		const turned: Pad = { outline: box(274, 300, 22, 10), front: [[[296, 300], [296, 310]]] }, flat: GetHeight = () => 0;
+		const getLow = (): any => createCoast({ water, basins: [], ports: [[[200, 200], [300, 200], [300, 400], [200, 400]]], decks: [], getNatural: flat, scale: 1 });
+		const [bank, same] = [null, [turned]].map(list => build(flat, [], list, { coast: getLow() }));
+		assert.ok(highest(groundOf(bank!, flat), along([[274, 300], [274, 310]])) - highest(groundOf(bank!, flat), along(turned.front[0]!)) > 0.8);
+		assertSame(same!.getBuffers(), bank!.getBuffers());
 	});
 
 	test('so does the ground before the door, where the street is higher than the house', () => {
