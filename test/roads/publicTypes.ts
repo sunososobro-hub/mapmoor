@@ -5,6 +5,7 @@ import * as parts from '../../src/tile3d/roadParts.ts';
 import {cutInCell, isCellChanged} from '../../src/earthworks/earthworksCutter.ts';
 import isInTaiwan from '../../src/tile3d/taiwan/region.ts';
 import * as laneData from '../../src/tile3d/taiwan/laneData.ts';
+import layoutParkingLot from '../../src/tile3d/taiwan/parkingLot.ts';
 import * as polygons from '../../src/tile3d/taiwan/polygons.ts';
 
 type Same<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false;
@@ -17,6 +18,6 @@ export const takes: {[Name in Exclude<keyof typeof parts, 'keepOffRoads'>]: Take
 	movePolesOffRoads: true, createGroundBuilder: true, createLaneGraph: true
 };
 export const gives: Pick<typeof Public, 'createGroundBuilder' | 'createRoadSpace' | 'createMapRoadSpace' | 'cutInCell' | 'isCellChanged' | 'isInTaiwan' |
-	'createLaneGraph' | 'packLaneGraph' | 'unpackLaneGraph' | 'joinLaneGraphs'> =
-	{...parts, ...laneData, cutInCell, isCellChanged, isInTaiwan};
+	'createLaneGraph' | 'packLaneGraph' | 'unpackLaneGraph' | 'joinLaneGraphs' | 'layoutParkingLot'> =
+	{...parts, ...laneData, layoutParkingLot, cutInCell, isCellChanged, isInTaiwan};
 export const tools: Public.PolygonTools = polygons;

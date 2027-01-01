@@ -10,6 +10,7 @@ export {
 } from './tile3d/roadParts.ts';
 export {cutInCell, isCellChanged, useEarthworks} from './earthworks/earthworksCutter.ts';
 export {joinLaneGraphs, packLaneGraph, unpackLaneGraph} from './tile3d/taiwan/laneData.ts';
+export {default as layoutParkingLot} from './tile3d/taiwan/parkingLot.ts';
 export {default as isInTaiwan} from './tile3d/taiwan/region.ts';
 
 export const getGroundMaterials = () => [...GroundMaterialNames];

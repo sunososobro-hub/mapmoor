@@ -12,6 +12,7 @@
 | `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車 |
 | `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
 | `packLaneGraph`、`unpackLaneGraph`、`joinLaneGraphs` | 車道圖變成數字陣列傳給別的執行緒；跟隔壁圖磚的車道對上 |
+| `layoutParkingLot({outline, holes, gates, kind, angle, …})` | 停車場排格：每格的位置和朝向、車道、分隔島（見下面「停車場排格」） |
 | `createPowerlines({map, scale})`、`createBanks({map, scale})` | 地圖上的電塔和電線；溪邊的石頭和姑婆芋 |
 | `createRoadSpace`、`createMapRoadSpace`、`movePolesOffRoads`、`keepOffRoads` | 車道淨空，東西不站在路上 |
 | `createGroundBuilder({rings, materialNumbers, zIndex, ombb})` | 遊戲自己要鋪在地上的面、線、圍籬，切法跟路一樣 |
@@ -72,6 +73,32 @@ for (const [from, to] of map.joinLaneGraphs(here, there, offset)) { /* here.lane
 
 車道、連線、進路口的分法參考 [hxtnv/citygen](https://github.com/hxtnv/citygen)（MIT）的 `laneGraph`，沒有搬它的程式。圖用 `node docs/lanes/draw.mjs 輸出.jpg` 重畫。
 
+## 停車場排格
+
+![長方、60 度、凹的、斜的、中間有房子、機車](shots/112/parking.jpg)
+
+```js
+const lot = map.layoutParkingLot({outline, gates: [[30, 0]]});   // 小客車、90 度
+for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好時的方向 */ }
+```
+
+- 單位是公尺，輸入什麼座標就回什麼座標。角度是格子和車道的夾角，30 到 90 度；尺寸不合理會報錯。
+- `outline` 可以是斜的、凹的，方向不限，頭尾重複也可以。`holes` 是場內的房子之類。`gates` 是出入口，放在外框上。
+- `bays`：長寬是 `bayWidth`、`bayDepth`。`aisles`：車道中心線和寬度，彼此相接，從出入口通得到每一條。`islands`：車格排兩端的分隔島，頭尾重複的外框。
+- 沿最長的邊排和橫著排都試，取格數多的。排不下、或出入口進不去，就全部回空的。不給出入口時，只保證格子彼此通得到。
+- 斜格的朝向照「一條車道去、下一條回」排，車道仍是雙向的寬度。
+
+| 預設值 | 小客車 | 機車 | 出處 |
+|---|---|---|---|
+| 格子 寬×長 | 2.5×5.5 | 0.9×2.2 | 小客車：[建築技術規則建築設計施工編](https://www.nlma.gov.tw/uploads/files/ebe2a244d126881f2dbf1f9095bec02b.pdf)第 60 條。機車：[臺北市建築物附設停車空間設計指導原則](https://laws.gov.taipei/law/LawSearch/LawExport/FL096524?type=0)第六點 |
+| 車道寬 | 6，60 度以下 5.5 | 2 | 小客車：同上第 61 條（超過 60 度的格前留深 6 公尺；雙車道 5.5 公尺）。機車：估（指導原則只要求機車道 1.2 公尺以上，沒說格前要留多少） |
+| 分隔島長 | 1.2 | 0 | 估 |
+
+- 跟 `bayPad.ts` 沒有合併：那支只算「路邊一格機車底下要鋪多大的柏油」，不排格子；停車場整塊已經是柏油，用不到。路邊的機車格是 0.8×2 公尺，跟著已經畫在地上的線走，沒有改。
+- 一塊 60×36 公尺（80 格）約 15 毫秒，120×90 公尺（428 格）約 43 毫秒（雲端容器，21 次的中位數，真手機未測）。不叫它就不算，建議放在 Worker。
+
+排法參考 [hxtnv/citygen](https://github.com/hxtnv/citygen)（MIT）的 `layoutLot`，沒有搬它的程式。圖用 `node docs/lanes/drawParking.mjs 輸出.jpg` 重畫。
+
 ## 內部
 
 | 位置 | 內容 |
@@ -90,7 +117,7 @@ for (const [from, to] of map.joinLaneGraphs(here, there, offset)) { /* here.lane
 | | `townDensity`：這裡算不算市區 |
 | | `Grid`、`geometry`、`polygons`（clipper-lib）、`region` |
 | | 路面：`roadNetwork`、`networkRoads`、`roadShape`、`approach`（停止線在哪、哪條道往哪走）、`junctionPaint`、`dividers`、`kerbs`、`redLines`、`gutters`、`sidewalks`、`forecourts`、`bayPad` |
-| | 車道圖：`laneGraph`、`laneData`（傳送、跟隔壁對上） |
+| | 車道圖：`laneGraph`、`laneData`（傳送、跟隔壁對上）；停車場：`parkingLot` |
 | | 站在路邊的東西：`roadSpace`、`keepOffRoads`、`trafficLights`、`roadside`、`streetTrees`、`pots`、`weeds`、`harbourScooters`、`banks`、`orchard`。輸出種類代號和座標，用哪個模型由遊戲決定 |
 | `src/tile3d/` | `utils`、`tileGrid`、`typedArrays`、`arrays`（Tin 的 `tile-processing/utils`） |
 | `src/road-graph/` | 路網：路怎麼相接、路口的形狀、離某一點最近的路。照 Tin 原檔，一字不改（只有引用的寫法不同） |
