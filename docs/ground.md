@@ -8,7 +8,8 @@
 
 | 函式 | Tin 原本的名字 |
 |---|---|
-| `createEarthworks({strips, getNatural, getBump, coast, getDetail})` | `new Earthworks(...)`，順序相同 |
+| `createEarthworks({strips, getNatural, getBump, coast, getDetail, houses})` | `new Earthworks(...)`，順序相同；`houses` 是 #120 新加的，選填，見下面「坡地的房子」 |
+| `getBuildingPads({areas, polylines, scale, lots, houseSize})` | 沒有舊名（#120） |
 | `createEarthworksMap()`、`getFirstCell` | `EarthworksMap` |
 | `createCoast(source)` | `Coast.create` |
 | `createBumps`、`getRoadStrips` | 同名 |
@@ -17,6 +18,19 @@
 
 - `getLie` 回傳位元，數字跟 Tin 的 `Lie` 相同。
 - `earthworksCutter`（`useEarthworks`、`cutInCell`）由道路那邊公開，見 `docs/geometry.md`。它記著「正在蓋的那一塊」，整個遊戲只能有這裡這一份。
+
+### 坡地的房子（#120）
+
+`createEarthworks` 的 `houses: {pads, kept}`，不給就逐位元不變。程式在 `src/earthworks/pads.ts`，全台同一套，不寫地點。`getBuildingPads`（`src/tile3d/buildingPads.ts`）從 `planTown` 的結果做出 `pads`：每棟的外框，和朝路的牆（跟 `floorToRoad` 認的是同一批，地圖房子和零件屋都有）。
+
+- **只往下切，不填**：腳下切到正面最高的地面，牆外也平一圈（至少 0.8 公尺）。低的一側照舊由牆往下補。
+- 底下最高的地高出正面不到 0.8 公尺就不切，平地因此不變；附近沒有路的房子也不切。
+- **切面是一道擋土面**：往外 4.8～8 公尺接回原本的山坡，切得越深越長。不分階，因為最細的格子 2.4 公尺，一階要兩格，原本的坡每公尺升 1 公尺以上時分階永遠追不上山坡，會一路切到山頂；也不限制深度，因為牆裡的切口看不到，限制了房子又會懸空。每公尺升 0.9 以上、在房子和路旁的坡，遊戲本來就畫成水泥護坡（Tin 的 `steepGround.ts`），草皮不會拉長。
+- **誰先**：`kept`（路和步道，照寬度再多 0.2 公尺）碰到的每一個格角都不動，所以路面高度逐位元相同。水面、岸壁、碼頭的平面也不動；碼頭後面接回山的坡可以切，最低切到碼頭頂（不切的話，碼頭邊的房子會整棟埋在山坡裡）。有空間時切面在路邊 2.5 公尺外就收完，留給路緣、人行道和停的機車。房子跟後面的路不到一格時，靠路那格還是斜的，屋內靠牆會有一小塊地。
+- 門前的地不切；高 0.6 公尺以上的鄰居，門前和腳下的地也不准被低的那棟切掉。
+- **跨圖磚**：兩邊都知道邊界外 57 公尺，各算各的，差不到 0.12 公尺；邊界兩側共用格角，不會裂。
+- 遠處的兩級格子各算一次。太大格時，路和房子誰近聽誰的。
+- 配 `createAreas` 的 `buildings.isGroundCut` 和 `createHouses` 的 `isGroundCut`：一樓就是正面的地面，不再因為屋後的地高而抬起來。
 
 ## 高度的抓取與解碼
 

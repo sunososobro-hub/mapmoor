@@ -4,6 +4,7 @@ import {
 import type {GetBump} from './bumps.ts';
 import type Coast from './coast.ts';
 import {CoastShare, WallBuffers, WallUnit} from './coast.ts';
+import getPadCuts, {KeptLine, Pad} from './pads.ts';
 
 /**
  * A line that something runs along at a height of its own: the land is brought to that height as far as the thing is
@@ -71,17 +72,22 @@ export default class Earthworks {
 
 	private readonly wallIndex: Int16Array = null;
 	private walls: Int16Array = null;
+	/** Of every corner in `blocks`, what no house may cut it below (`PadSource.getLowest`); only where there are houses and a shore */
+	private shore: Float32Array = null;
 
 	/**
 	 * @param getNatural height of the untouched land
 	 * @param getBump makes the banks uneven, see `bumps`
 	 * @param coast where the tile has a shore, what that makes of the land. The strips go by it
 	 * @param getDetail how much higher the untouched land is than on the grid of cells, where it is known finer than that
+	 * @param houses cuts the ground level under those on a slope, last of all, see `pads`
 	 */
 	public constructor(
 		strips: Strip[], getNatural: (x: number, z: number) => number, getBump: GetBump = null, private readonly coast: Coast = null,
-		getDetail: (x: number, z: number) => number = null
+		getDetail: (x: number, z: number) => number = null, houses: {pads: Pad[]; kept: KeptLine[]} = null
 	) {
+		const getLand = getNatural;
+
 		this.markCells(strips);
 
 		if (getDetail) {
@@ -102,6 +108,7 @@ export default class Earthworks {
 
 			if (coast) {
 				this.wallIndex = new Int16Array(IndexSide ** 2).fill(-1);
+				this.shore = houses && new Float32Array(this.blockCount * BlockCorners).fill(-Infinity);
 				this.addCoast(coast);
 			}
 
@@ -109,6 +116,56 @@ export default class Earthworks {
 				this.addDetail(getDetail);
 			}
 		}
+
+		if (houses?.pads.length > 0) {
+			this.addPads(houses, getDetail ? (x, z): number => getLand(x, z) - getDetail(x, z) : getLand);
+		}
+	}
+
+	/** getDrawn: height of the land as it is drawn where nothing is changed */
+	private addPads({pads, kept}: {pads: Pad[]; kept: KeptLine[]}, getDrawn: (x: number, z: number) => number): void {
+		const cuts = getPadCuts({
+			pads, kept,
+			getGround: (cornerX, cornerZ, level) => {
+				const size = CellSize / LevelSquares[level];
+
+				return getDrawn(cornerX * size, cornerZ * size) + this.read(cornerX, cornerZ, 0, level);
+			},
+			getLowest: (cornerX, cornerZ, level) => this.shore?.[this.getOffset(cornerX, cornerZ, level)] ?? -Infinity
+		});
+		const before = this.blockCount;
+
+		cuts.forEach((corners, level) => {
+			const squares = LevelSquares[level];
+
+			for (const {cornerX, cornerZ} of corners) {
+				// On the edge of a cell it belongs to the squares of the one before too
+				for (const x of new Set([Math.floor((cornerX - 1) / squares), Math.floor(cornerX / squares)])) {
+					for (const z of new Set([Math.floor((cornerZ - 1) / squares), Math.floor(cornerZ / squares)])) {
+						if (Math.min(x, z) >= -1 && Math.max(x, z) <= TileCells && this.index[getIndex(x, z)] === -1) {
+							this.index[getIndex(x, z)] = this.blockCount++;
+						}
+					}
+				}
+			}
+		});
+
+		if (this.blockCount > before) {
+			const blocks = new Float32Array(this.blockCount * BlockCorners * 2);
+
+			blocks.set(this.blocks);
+			this.blocks = blocks;
+		}
+
+		cuts.forEach((corners, level) => {
+			for (const {cornerX, cornerZ, depth, share} of corners) {
+				const out = this.getOffset(cornerX, cornerZ, level) * 2;
+
+				this.blocks[out] -= depth;
+				// Nothing grows on the face, and the next tile has to know of it
+				this.blocks[out + 1] = Math.max(CoastShare, share, this.blocks[out + 1]);
+			}
+		});
 	}
 
 	private markDetail(getDetail: (x: number, z: number) => number): void {
@@ -261,14 +318,19 @@ export default class Earthworks {
 	}
 
 	private read(cornerX: number, cornerZ: number, part: 0 | 1, level: number = 0): number {
+		const offset = this.getOffset(cornerX, cornerZ, level);
+
+		return offset === -1 ? 0 : this.blocks[offset * 2 + part];
+	}
+
+	/** Which of all the corners in `blocks` this is, or -1 */
+	private getOffset(cornerX: number, cornerZ: number, level: number): number {
 		const squares = LevelSquares[level];
 		const [cellX, cellZ] = [Math.floor(cornerX / squares), Math.floor(cornerZ / squares)];
 		const block = this.getBlock(cellX, cellZ);
 
-		return block === -1 ? 0 :
-			this.blocks[(
-				block * BlockCorners + LevelOffsets[level] + (cornerZ - cellZ * squares) * squares + cornerX - cellX * squares
-			) * 2 + part];
+		return block === -1 ? -1 :
+			block * BlockCorners + LevelOffsets[level] + (cornerZ - cellZ * squares) * squares + cornerX - cellX * squares;
 	}
 
 	private getBlock(cellX: number, cellZ: number): number {
@@ -322,6 +384,13 @@ export default class Earthworks {
 						this.blocks[out] = isSea ? change : this.blocks[out] + change;
 						this.blocks[out + 1] = isSea ? CoastShare : Math.max(CoastShare, this.blocks[out + 1]);
 						wall.push(...[...toWall, drop].map(v => Math.round(v * WallUnit)));
+
+						if (this.shore && (isSea || toWall[0] !== 0 || toWall[1] !== 0 || drop !== 0)) {
+							this.shore[out / 2] = Infinity;
+						} else if (this.shore && change !== 0) {
+							// A quay and the hill that comes down to it: the hill may be cut, down to the quay
+							this.shore[out / 2] = coast.top;
+						}
 					});
 				}
 

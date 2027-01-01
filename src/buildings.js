@@ -4,6 +4,7 @@
 import {BuildingMaterialNames} from './tile3d/buildingMaterials.ts';
 
 export {createAreas, createHouses, createJunctions, planTown} from './tile3d/buildingParts.ts';
+export {getBuildingPads} from './tile3d/buildingPads.ts';
 export {setSkeletonBuilder} from './tile3d/builders/skeleton.ts';
 export {clearWindows, findOpeningFaults, findPaintedWindows, fitOpenings, paintOverWindows} from './tile3d/openings.ts';
 export {default as findWallPlaces} from './tile3d/wallPlaces.ts';
