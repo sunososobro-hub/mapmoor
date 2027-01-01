@@ -2,7 +2,7 @@
 
 全台圖磚、富士山圖磚、高度檔都由這裡做（#8，方案和經過在 [`e1-plan.md`](e1-plan.md)）。Tin 只留自製島的檔和 `map-island` 流程，只能存檔，不能換線上指標。
 
-- **現在線上**：以 `https://map.jovenven.com/v/map.json` 為準。
+- **現在線上**：以 `https://map.jovenven.com/v/map.json` 為準。2027-01-02 起是 `t/de723b8249f5033132a96e288555589436af02ad.pmtiles`（資料日期 `2026-12-31T21:24:20Z`，含補的樹林，#121）。
 - **換圖**：先切到測試位置、看過圖，再用 `point` 選 `live`，等 owner 核准才會換。見「換指標」。
 - **退回**：貼「現在要退回，貼這段」那一段，要 owner 核准。
 - **改製圖規則**：改 `tools/map/`。PR 會用假的一角試切（`map-try`）；不該改到地圖的改動，合併前手動跑 `map-compare`。
@@ -121,27 +121,28 @@ Actions 的 `map` 手動跑，`cut` 打勾，`area` 選 `taiwan`：問權限 →
 - 摘要先寫現在線上是哪一份，再等核准。**退回就是把那一段貼進 `back`。**
 - 等核准的時候線上指標若變了，就不換。條件不符也不換，直接失敗，玩家不受影響。
 - 換完讀回核對，再等公開網址變成新的，把秒數寫進摘要。
-- `back` 也要核准。等不到，由 owner 在 Cloudflare 後台改 R2 桶 `tiecuo-tiles` 的 `v/map.json`。
+- `back` 也要核准，而且**還沒在正式站跑過**：演練過的是 Tin 當時的退回流程，那條已收掉。`back` 和 `live` 用同一個核准過的工作、同一段寫入程式，`live` 在正式站跑過；規則測試有顧到 `back`。等不到核准或它失敗，由 owner 在 Cloudflare 後台改 R2 桶 `tiecuo-tiles` 的 `v/map.json`。
 
 ### 現在要退回，貼這段
 
 ```json
-{"file":"t/443ffa3533318a506c0694748f974103bdc17519.pmtiles","area":"taiwan","timestamp":"2026-12-30T21:21:26Z"}
+{"file":"t/bb34b0877b95680eccafd470b2f51c8f53acde81.pmtiles","area":"taiwan","timestamp":"2026-12-31T21:24:20Z"}
 ```
 
 Actions → `map` → Run workflow，`point` 選 `back`，貼進 `pointer`，等 owner 核准。退完看 `https://map.jovenven.com/v/map.json` 是不是這一段，再重新整理遊戲。下次換圖後，要把這一段改成換圖前的那一份。
 
-更早的幾份，檔都還在 R2：
+這一份跟現在線上的只差補的樹林。更早的幾份，檔都還在 R2：
 
 | 檔 | 資料日期 | 是什麼 |
 |---|---|---|
+| `t/443ffa3533318a506c0694748f974103bdc17519.pmtiles` | `2026-12-30T21:21:26Z` | 多了 `bridge:structure` |
 | `t/3cf8514b9f0c18c4552dc732ef000c6ed0b04485.pmtiles` | `2026-12-30T21:21:26Z` | 本庫切的第一份，沒有 `bridge:structure` |
 | `t/9e8e6d0c7f4d4248e6861f51ad78bb618e0299f1.pmtiles` | `2026-12-30T21:21:26Z` | Tin 切的最後一份 |
 | `t/0eb74e648bad9b20f83b329d83bd6810c0214645.pmtiles` | `2026-12-30T21:21:26Z` | 還沒有 `bridge` 層 |
 | `t/82c86e28927692d1f636e4fffd306a8378d0f144.pmtiles` | `2026-12-30T21:21:26Z` | 還沒有 `seaBarrier` 層 |
 | `t/358ff08c90b969aba976e8404938bb3a3756fe5c.pmtiles` | `2026-12-24T21:21:14Z` | 2025-12-25 起用的那份 |
 
-### 2027-01-01 切的新圖
+### 2027-01-01 切的新圖（1 月 2 日凌晨上線，同日再換成補樹林的那份）
 
 [執行](https://github.com/sunososobro-hub/mapmoor/actions/runs/53140915223)：`t/bb34b0877b95680eccafd470b2f51c8f53acde81.pmtiles`，資料日期 `2026-12-31T21:24:20Z`。跟 `t/443ffa35…` 比，兩邊都是 651,157 格：
 
@@ -155,7 +156,7 @@ Actions → `map` → Run workflow，`point` 選 `back`，貼進 `pointer`，等
 
 - **測試指標**（2026-12-31）：甲 → 乙 → 甲，寫入加讀回不到 2 秒，公開網址約 2 秒後是新的。瀏覽器自己最多再留 60 秒。
 - **寫入端**（2026-12-31）：新版 → 退回舊版 → 新版，用部署 API 指回版本編號，一次就成。
-- **正式站**（2027-01-01，用 Tin 當時的退回流程）：`t/443ffa35…` → `t/3cf8514b…` → `t/443ffa35…`。第一次失敗：Tin 的流程引入 `upload.py` 時它自己跑了起來，指標沒送出去；修好後（sunososobro-hub/tin-apocalypse#1341）成功。從按下到公開網址變新的，去程 201 秒（多半在等 GitHub 派機器）、回程 42 秒。**沒演練過的退回不能當成有退路。**
+- **正式站**（2027-01-01，用 Tin 當時的退回流程）：`t/443ffa35…` → `t/3cf8514b…` → `t/443ffa35…`。第一次失敗：Tin 的流程引入 `upload.py` 時它自己跑了起來，指標沒送出去；修好後（sunososobro-hub/tin-apocalypse#1341）成功。從按下到公開網址變新的，去程 201 秒（多半在等 GitHub 派機器）、回程 42 秒。**沒演練過的退回不能當成有退路。** 這條路在第 5 步收掉，之後只剩本庫的 `back`，它還沒在正式站跑過。
 
 ### 2026-12-31 換上線
 
@@ -190,3 +191,4 @@ Actions → `map` → Run workflow，`point` 選 `back`，貼進 `pointer`，等
 | [2026-12-31](https://github.com/sunososobro-hub/mapmoor/actions/runs/52931327926) | Tin `70a35d5b` → 本庫 | 全台 651,157 格、富士山 3,824 格、高度檔（假資料，**未用原始檔重算**）126 格，位元組全同 |
 | [2026-12-31](https://github.com/sunososobro-hub/mapmoor/actions/runs/52941076002) | Tin `0121c741`（多了 `bridge` 層）→ 本庫 | 同上，位元組全同 |
 | 2027-01-01 | 本庫 `main` → 第 5 步的分支 | 全台 651,157 格、富士山、高度檔（假資料），逐格相同 |
+| [2027-01-02](https://github.com/sunososobro-hub/mapmoor/actions/runs/53207482639) | 同上，含補的樹林 | 全台 651,159 格、富士山 3,824 格、高度檔（假資料）126 格，逐格相同 |
