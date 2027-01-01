@@ -21,7 +21,7 @@ import {getRoofPosts, MaxPostHeight} from '../taiwan/roofPosts.ts';
 import {isSanheyuan} from '../taiwan/sanheyuan.ts';
 import type {OpeningRect, WallLine} from '../openings.ts';
 import getShopFront, {getWallSigns, hasShopFront, hasTallShopFront, Point, WallSign} from '../taiwan/shopFront.ts';
-import {MaxBuried, planFloor} from '../slopeFloor.ts';
+import {getBuried, planFloor} from '../slopeFloor.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
 import Vec2 from '../../math/Vec2.ts';
 import Vec3 from '../../math/Vec3.ts';
@@ -866,9 +866,9 @@ export default class VectorAreaHandler implements Handler {
 			return fallback;
 		}
 
-		// A low house is let into the hill no more than half its walls: the ground stays off its roof
+		// Let into the hill up to its top storey (a low house no more than half its walls): the ground stays off its roof
 		const walls = this.descriptor.buildingHeight - this.descriptor.buildingRoofHeight - this.descriptor.buildingMinHeight;
-		const buried = Math.max(0, Math.min(MaxBuried, walls / 2));
+		const buried = getBuried(walls);
 
 		return Math.max(this.frontHeight, this.terrainMaxHeight - buried);
 	}

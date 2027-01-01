@@ -11,8 +11,8 @@ import { materialNumbers } from './roadTile.mjs';
 
 // The ground floor of a house on a slope is level with the ground on the side of the road (#69). The built code, as a game runs it
 const api: typeof import('../src/buildings.d.ts') = load();
-const { values, planFloor, getFloor } = inside(`
-	export {planFloor, getFloor} from './tile3d/slopeFloor.ts';
+const { values, planFloor, getFloor, getBuried } = inside(`
+	export {planFloor, getFloor, getBuried} from './tile3d/slopeFloor.ts';
 	export * as values from '../test/buildings/tin/values.ts';`);
 const ground = { materialNumbers: materialNumbers(api) };
 const buildings: BuildingSettings = { materialNumbers: buildingNumbers(api), colors: values.Colors, houseWidth: values.House.width, signShape: values.Signs };
@@ -76,6 +76,17 @@ describe('a drawn house', () => {
 		assert.equal(floorOf(build(house([West]), steep, true)), 6 - 2.5);
 	});
 
+	test('a tall house is let into the hill up to its top storey, so that its front stays on the road', () => {
+		// Rises 18 m across the house; walls 12 m: 9 m of them may be in the hill
+		const cliff: Land = x => (x - 100) * 1.5;
+		const tall = { buildingLevels: 4, buildingHeight: 15 };
+		const floor = (pieces: BuildingPiece[]): number => Math.round(pieces[0]!.floorHeight! / 2 * 1000) / 1000;
+
+		assert.equal(floor(build(house([West], tall), cliff, true)), 18 - 9);
+		assert.equal(floor(build(house([East], tall), cliff, true)), 18, 'the road on the high side');
+		assert.equal(floor(build(house([West], { buildingLevels: 4, buildingHeight: 15 }), x => (x - 100) * 0.5, true)), 0, 'a 6 m rise: all in the hill');
+	});
+
 	test('a bump along the front between the corners is not over the door', () => {
 		const bump: Land = (x, z) => (x < 101 && Math.abs(z - 110) < 3 ? 1 : 0);
 
@@ -133,6 +144,15 @@ describe('which walls are the front', () => {
 		// Both run north of the house, 15 m and 3 m away: the far wall to the south faces neither
 		const across = planFloor(square, [[[-50, 13], [50, 13]]], 1);
 		assert.ok(across.samples.every(([, z]: number[], i: number) => !across.isFront[i] || z === 10));
+	});
+
+	test('how deep the back may be in the hill', () => {
+		assert.equal(getBuried(0), 0);
+		assert.equal(getBuried(2), 1, 'a low house: half its walls');
+		assert.equal(getBuried(5), 2.5);
+		assert.equal(getBuried(6), 3);
+		assert.equal(getBuried(9), 6, 'all but the top storey');
+		assert.equal(getBuried(12), 9);
 	});
 
 	test('the floor: highest along the front, or the fallback', () => {
