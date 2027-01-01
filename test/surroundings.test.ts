@@ -150,6 +150,9 @@ test('shingle lies between a road and the water, where the game allows it', () =
 	assert.deepEqual(at(laid, 390, 382, 376, 410), [true, true, false, false], '20 m, and not in the water');
 	assert.deepEqual(at(lay({ lines: [road(1, [[-50, 392], [700, 392]])] }), 398, 384), [true, false], 'not across the road');
 	assert.deepEqual(at(lay({ lines: [road(1, [[-50, 360], [700, 360]])], areas: [area(2, { type: 'grass' }, box(200, 300, 350, 400))] }), 390), [false], 'not on what the map draws');
+	const wall = area(2, { type: 'harbour', harbourKind: 'land', harbourType: 'breakwater' }, box(200, 390, 400, 398));
+	assert.deepEqual(at(lay({ lines: [road(1, [[-50, 360], [700, 360]])], areas: [wall] }), 384), [false], 'not behind a breakwater');
+	assert.deepEqual(at(lay({ lines: [road(1, [[-50, 360], [700, 360]])], areas: [area(2, { type: 'harbour', harbourKind: 'basin' }, box(200, 400, 400, 500))] }), 384), [false], 'not by a basin');
 	assert.deepEqual(lay({ lines: [] }), [], 'no road');
 	assert.deepEqual(lay({ lines: [road(1, [[-50, 250], [700, 250]])] }), [], 'a road too far off');
 	assert.deepEqual(lay({ lines: [road(1, [[-50, 360], [700, 360]], { pathType: 'footway' })] }), [], 'a walk is no road');

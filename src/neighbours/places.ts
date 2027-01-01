@@ -165,7 +165,7 @@ export class Places {
 		});
 	}
 
-	/** Whether the straight way from a place goes over the middle of one of these lines */
+	/** Whether the straight way from a place goes over the middle of one of these lines, or the edge of one of these areas */
 	public isCrossed(kind: NeighbourKind, [x, z]: Place, [wx, wz]: Place): boolean {
 		const reach = Math.hypot(wx, wz);
 
