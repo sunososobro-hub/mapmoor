@@ -1,0 +1,32 @@
+# A pull request that changes what goes into the map: cut a made-up corner with it and look that every kind arrives (tools/map/try.py).
+# Uploads nothing and has no right to. Whether the real map stays the same: map-compare, by hand (docs/map-tools.md)
+name: map-try
+on:
+  pull_request:
+    paths: [tools/map/planetiler.sh, tools/map/profile.py, tools/map/seawalls.py, tools/map/try.py, .github/workflows/map-try.yml]
+permissions: {contents: read}
+concurrency: {group: 'map-try-${{ github.ref }}', cancel-in-progress: true}
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 21}
+      - name: Build planetiler
+        run: tools/map/planetiler.sh
+      - name: Water outlines of the coast         # kept: any will do for a made-up corner
+        id: water
+        uses: actions/cache@v4
+        with: {path: water, key: water-polygons-split-3857-try}
+      - if: steps.water.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 3 -o water.zip https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
+          unzip -q -j water.zip -d water && rm water.zip
+      - name: Cut the made-up corner
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y osmium-tool >/dev/null
+          pip install -q osmium
+          tools/map/try.sh

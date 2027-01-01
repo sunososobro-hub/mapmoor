@@ -93,15 +93,15 @@ async function upload(own: Bucket, by: Claims, {file = content, full = sha256 as
 	return ask(own, 'POST', `${key}?${more}uploadId=${start.json.uploadId}`, by, JSON.stringify(parts));
 }
 
-test('Tin writes as it always did: any workflow, any of the three events, without the sha256', async () => {
+test('Tin only stores, without the sha256: any workflow, any of the three events, but no pointer', async () => {
 	for (const by of [tin(), tin('map-island.yml', {event_name: 'push'}), tin('dem.yml', {event_name: 'schedule'})]) {
 		const own = bucket();
 		assert.deepEqual(await upload(own, by, {full: null}), {status: 200, json: {key: name, size: content.length}});
 		assert.deepEqual(await upload(own, by, {full: null}), {status: 200, json: {key: name, there: true}});
 		assert.deepEqual([...own.files.keys()], [old, LIVE, name]);
-		assert.equal((await point(own, LIVE, by)).status, 200);
-		assert.match(String(own.files.get(LIVE)), /moved/);
-		assert.equal((await point(own, TEST, by)).status, 403, 'the test pointer is not for Tin');
+		const before = String(own.files.get(LIVE));
+		for (const path of [LIVE, TEST]) assert.equal((await point(own, path, by)).status, 403, path);
+		assert.equal(String(own.files.get(LIVE)), before);
 	}
 });
 
@@ -123,6 +123,7 @@ test('mapmoor moves the live map only from map, by hand, in a job that map-live 
 	const refused = [
 		mapmoor(), mapmoor('map.yml', {event_name: 'push'}), mapmoor('map.yml', {environment: 'preview'}), mapmoor('map.yml', {environment: ''}),
 		mapmoor('map.yml', {environment, event_name: 'push'}), mapmoor('map.yml', {environment, event_name: 'schedule'}), mapmoor('map.yml', {environment, ref: 'refs/heads/item/8'}),
+		tin(), tin('map.yml', {environment}), tin('map-island.yml', {environment}),
 		mapmoor('map.yml', {environment, repository_id: '2'}), mapmoor('dem.yml', {environment}), mapmoor('test.yml', {environment}),
 		run('sunososobro-hub/meshmoor', '4', 'map.yml', {environment})
 	];
