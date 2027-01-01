@@ -13,7 +13,7 @@ import {ZIndexMap} from '../features/Tile3DProjectedGeometry.ts';
 import {chooseGround, GroundMaterial, GroundSettings, PavementSize, SlabSize} from '../groundMaterials.ts';
 import {getForestTextureIdFromType, getTreeHeightRangeFromTextureId, getTreeTextureScaling} from '../utils.ts';
 import getArcade, {Arcade, ArcadeRoad} from '../taiwan/arcade.ts';
-import getTaiwanBuildingStyle, {IronRoof} from '../taiwan/buildingStyle.ts';
+import getTaiwanBuildingStyle, {HouseLevelHeight, HouseMaxLevels, IronRoof} from '../taiwan/buildingStyle.ts';
 import {planSite, Site, SitePoint, SiteRoad} from '../taiwan/constructionSite.ts';
 import type {BuildingColors, ShopSignShape} from '../taiwan/gameValues.ts';
 import {getOrchard, suitsGround} from '../taiwan/orchard.ts';
@@ -35,6 +35,8 @@ const TileSize = 611.4962158203125;
 // Metres
 const MinSlopeForFoundation = 0.1;
 const FoundationDepth = 1.5;
+/** A road behind a house ends so far below its roof. Meters */
+const RoofAboveGround = 0.3;
 const MaxBlankFoundation = 2.5;
 const FoundationStorey = 3;
 // Corrugated sheet turned on its side reads as a rolling shutter
@@ -97,6 +99,8 @@ export default class VectorAreaHandler implements Handler {
 	private isInTaiwan: boolean = false;
 	private instances: Tile3DInstance[] = [];
 	private ironRoof: IronRoof | null = null;
+	/** Nobody knows how many storeys it has, and its kind does not say so either */
+	private isHeightFree: boolean = false;
 	private shopFrontRoads: Point[][] | null = null;
 	private arcadeRoads: ArcadeRoad[] = [];
 	private isHouse: (x: number, y: number) => boolean;
@@ -162,6 +166,8 @@ export default class VectorAreaHandler implements Handler {
 			)
 		}, this.settings.buildings.colors, this.settings.buildings.houseLevels);
 
+		this.isHeightFree = this.descriptor.buildingFoundation && this.descriptor.buildingWindows && !templeRidge && !schoolCorridors &&
+			!(this.descriptor.buildingRoofHeight > 0) && !(descriptor.buildingRoofHeight > 0);
 		this.descriptor = descriptor;
 		this.ironRoof = ironRoof;
 		this.templeRidge = templeRidge === true;
@@ -668,6 +674,23 @@ export default class VectorAreaHandler implements Handler {
 		});
 	}
 
+	/**
+	 * A house that stands below the road behind it has its roof above that road, or the sidewalk would lie on the roof (#120). Only where the
+	 * map does not say how high it is, by whole storeys, and none at all where as many as a house here may have are not enough
+	 */
+	private raiseRoof(floor: number): void {
+		if (!this.settings.buildings?.isGroundCut || !this.isHeightFree) {
+			return;
+		}
+
+		const {buildingLevels, buildingHeight} = this.descriptor;
+		const more = Math.ceil((this.terrainMaxHeight + RoofAboveGround - floor - buildingHeight) / HouseLevelHeight);
+
+		if (more > 0 && buildingLevels + more <= (this.settings.buildings.houseLevels?.[1] ?? HouseMaxLevels)) {
+			this.descriptor = {...this.descriptor, buildingLevels: buildingLevels + more, buildingHeight: buildingHeight + more * HouseLevelHeight};
+		}
+	}
+
 	private handleBuilding(): Tile3DFeature[] {
 		const multipolygon = this.getMultipolygon();
 		const builder = this.createBuilder(multipolygon);
@@ -676,6 +699,9 @@ export default class VectorAreaHandler implements Handler {
 		const roofParams = this.getRoofParams(noDefaultRoof);
 
 		const facadeMinHeight = this.getFloorHeight();
+
+		this.raiseRoof(facadeMinHeight);
+
 		const foundationHeight = this.terrainMaxHeight - this.terrainMinHeight;
 
 		// A canopy stands on posts; where none can stand it is left out, not left hanging (#949)

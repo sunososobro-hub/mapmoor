@@ -418,6 +418,32 @@ test('getBuildingPads tells how high the walls are only where that is known befo
 	assert.deepEqual(walls, [4, undefined, 4, 7]);
 });
 
+test('a house below the road behind it gets storeys enough to stand above it, where the map knows no height', () => {
+	const nodes = (points: GroundPoint[]): any => points.map(([x, y]) => ({ x, y }));
+	/** How high the house reaches above its floor: the front is at 10, the ground at its back at `back` */
+	const rise = (back: number, isGroundCut: boolean, more: object = {}): number => {
+		const descriptor = { type: 'building', buildingHeight: 4, buildingLevels: 1, buildingMinHeight: 0, buildingRoofHeight: 0, buildingRoofType: 'flat', buildingRoofMaterial: 'default', buildingFacadeMaterial: 'plaster', buildingFacadeColor: 0xffffff, buildingWindows: true, buildingFoundation: true, ...more };
+		const house = { type: 'area', descriptor, osmReference: { type: 1, id: 12 }, rings: [{ type: 1, nodes: nodes([...box(100, 100, 12, 10), [100, 100]]) }] };
+		const road = { type: 'polyline', descriptor: { type: 'path', pathType: 'roadway', roadClass: 'residential', width: 4 }, nodes: nodes([[94, 50], [94, 160]]), osmReference: { type: 1, id: 2 } };
+		const part = api.createAreas({
+			map: { nodes: [], areas: [house], polylines: [road] }, scale: 1, isTaiwan: true, ground: { materialNumbers: materialNumbers(api) },
+			buildings: { materialNumbers: buildingNumbers(api), colors: values.Colors, houseWidth: values.House.width, signShape: values.Signs, houseLevels: [2, 4], floorToRoad: true, isGroundCut }
+		}), asked = part.getRequestedHeightPositions();
+		asked.callback(Float64Array.from({ length: asked.positions.length / 2 }, (_, i) => asked.positions[i * 2] > 111 ? back : 10));
+		const piece = part.getFeatures().find((f: any) => f.type === 'extruded');
+		assert.ok(!isGroundCut || piece.floorHeight === 10);
+		return Math.max(...Array.from(piece.positionBuffer as Float32Array).filter((_, i) => i % 3 === 1)) - piece.floorHeight;
+	};
+	const low = rise(10, true), storey = 3.3;
+
+	assert.ok(low < 9, `${low}`);
+	assert.ok(Math.abs(rise(10 + low + 0.1, true) - low - storey) < 0.01, 'one storey more');
+	assert.ok(Math.abs(rise(10 + low + 0.1, false) - low) < 0.01, 'not in a game that does not cut the ground');
+	assert.ok(Math.abs(rise(40, true) - low) < 0.01, 'nor where no house here is as high as that');
+	const known = { buildingFoundation: false, buildingHeight: 6 };
+	assert.equal(rise(18, true, known), rise(10, true, known));
+});
+
 test('houseSize has to come with lots', () => {
 	assert.throws(() => getBuildingPads({ areas: [], polylines: [], scale: 1, lots: [{ id: 1, x: 0, z: 0, fx: 0, fz: 1 }] }), /houseSize/);
 	assert.deepEqual(getBuildingPads({ areas: [], polylines: [], scale: 2, lots: [{ id: 1, x: 10, z: 20, fx: 0, fz: 1 }], houseSize: { width: 4, depth: 10 } })[0].front, [[[16, 40], [24, 40]]]);

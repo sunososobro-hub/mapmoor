@@ -90,7 +90,8 @@ export interface BuildingSettings {
 	floorToRoad?: boolean;
 	/**
 	 * With `floorToRoad`, where `createEarthworks` got `houses`: the ground under the houses is cut level, so the hill behind one never lifts its
-	 * floor off the street (#120). What is still higher at the back is the edge of a road, which is not cut
+	 * floor off the street (#120). What is still higher at the back is the edge of a road, which is not cut: a house the map knows no height of
+	 * gets more storeys where that road is higher than its roof, up to the most of `houseLevels`
 	 */
 	isGroundCut?: boolean;
 }

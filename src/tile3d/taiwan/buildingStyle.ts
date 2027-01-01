@@ -11,9 +11,9 @@ import type {BuildingColors} from './gameValues.ts';
 const HouseMinArea = 25;
 const HouseMaxArea = 250;
 const TowerMinLevels = 10;
-const HouseLevelHeight = 3.3;
+export const HouseLevelHeight = 3.3;
 const HouseMinLevels = 2;
-const HouseMaxLevels = 4;
+export const HouseMaxLevels = 4;
 
 const IronRoofMinLevels = 2;
 const IronRoofMaxLevels = 6;
