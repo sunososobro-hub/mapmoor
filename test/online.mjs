@@ -66,6 +66,3 @@ try {
   await checkTerrainTiles();
   console.log('online: ok');
 } finally { await close(); }
-
-// Temporary (#141), goes before the merge
-if (process.env.GITHUB_ACTIONS) (await import('node:child_process')).spawnSync('tools/map/foresttypes_probe.sh', {stdio: 'inherit', timeout: 800000});
