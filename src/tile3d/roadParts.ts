@@ -55,15 +55,16 @@ export interface MapObjectsOptions {
 	scale: number;
 	ground: GroundSettings;
 	hasRoadSurface?: boolean;
+	hasSeaWalls?: boolean;
 }
 
-export function createMapObjects({map: {nodes, polylines}, scale, ground, hasRoadSurface = false}: MapObjectsOptions): {
+export function createMapObjects({map: {nodes, polylines}, scale, ground, hasRoadSurface = false, hasSeaWalls = false}: MapObjectsOptions): {
 	points: TilePart;
 	lines: TilePart;
 	junctions: {material: Junction; points: Point[]}[];
 } {
 	const points = nodes.map(node => new VectorNodeHandler(node));
-	const lines = polylines.map(line => new VectorPolylineHandler(line, ground));
+	const lines = polylines.filter(({descriptor}) => !(hasSeaWalls && descriptor.isSeaWall)).map(line => new VectorPolylineHandler(line, ground));
 	const graph = new RoadGraph();
 	const materials = new Map<Road, Junction>();
 	const junctions: {material: Junction; points: Point[]}[] = [];

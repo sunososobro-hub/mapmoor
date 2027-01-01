@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "0b3d7876b0834ab1",
+  "build": "6c6db38e84868f0f",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -51,6 +51,7 @@
     "createPowerlines",
     "createRoadSpace",
     "createRoadSurface",
+    "createSeaWalls",
     "createShoreGround",
     "createSnowMap",
     "createStreet",
@@ -100,6 +101,7 @@
     "getReach",
     "getRoadBridges",
     "getRoadStrips",
+    "getSeaWallTypes",
     "getShoreMarks",
     "getShoreOnTile",
     "getSnowAmount",
@@ -157,9 +159,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 605290,
-      "gzip": 207795,
-      "sha256": "7e8759a3e3c26187d6e64fa62f73431e6efd0dcb2681a2cac13a48eb1197ee2d"
+      "bytes": 613774,
+      "gzip": 210995,
+      "sha256": "cb7682737a10ad522335686ab63bc0bd7bbd5e31004863cdc3791448a26f4e72"
     },
     "loader.js": {
       "bytes": 8946,
@@ -167,14 +169,14 @@
       "sha256": "3a365f191d20d63fe55ab8c12fb423b790c5cb40dbc464ae605bd3ae399e7e68"
     },
     "vector.d.ts": {
-      "bytes": 8766,
-      "gzip": 2926,
-      "sha256": "64913b74e3bcb94ea455c2466236a013eb41c4041ee51260708a24c6032c1053"
+      "bytes": 8961,
+      "gzip": 2973,
+      "sha256": "857073f030a3dbe53323c2bf78ff0b26a89172ac001d50d7adabc1dc53b71206"
     },
     "earthworks.d.ts": {
-      "bytes": 7554,
-      "gzip": 2522,
-      "sha256": "010c5e3bc865de00038492e6f7819695f1b5c4f04115c4d681314bdc43903da9"
+      "bytes": 7651,
+      "gzip": 2551,
+      "sha256": "e9dffb630a20ac35ee3afa10cf57649b390f9a0e7da1da4bab9df3fd76087b18"
     },
     "terrain.d.ts": {
       "bytes": 5830,
@@ -182,9 +184,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 18779,
-      "gzip": 6417,
-      "sha256": "81a32bbd45a99cf3fa1fd82e016d50c7e196bc5b8325b951d1493793e29a8b95"
+      "bytes": 18903,
+      "gzip": 6456,
+      "sha256": "3a75a905692904dc05ec81daa5f3e503850a62b909e91a39648d5a3baf51bd74"
     },
     "buildings.d.ts": {
       "bytes": 11996,
@@ -192,9 +194,9 @@
       "sha256": "eaedfeb47e3e6a97f10c217f4433d6b5dbd21d2c8920edc5af1f9b267f2bac50"
     },
     "shore.d.ts": {
-      "bytes": 14463,
-      "gzip": 4724,
-      "sha256": "a47d922f1162c3975c514f108e8ef1fe4a54d069c17a00b21d49fad39ca22882"
+      "bytes": 17436,
+      "gzip": 5592,
+      "sha256": "7991f980152334ffb4de73dcb31d60cefbb455b9859afeadd59f4a9262161149"
     },
     "bridges.d.ts": {
       "bytes": 8697,
