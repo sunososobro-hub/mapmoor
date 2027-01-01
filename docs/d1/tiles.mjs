@@ -61,8 +61,8 @@ const fetchOnline = async (x, y) => {
 };
 const tiles = online ? new Map(online.map(at => [at, at])) : new Map(folders.flatMap(folder => readdirSync(folder).filter(f => f.endsWith('.pbf')).map(f => [f, path.join(folder, f)])));
 
-/** The game's own numbers, where it has bridges for people (tin-apocalypse#1160) */
-const Footbridges = JSON.parse(readFileSync(path.join(tin, 'src/resources/config.json'), 'utf8')).bridges?.foot;
+/** The game's own numbers, where it has bridges for cars (tin-apocalypse#686) and for people (#1160) */
+const Bridges = JSON.parse(readFileSync(path.join(tin, 'src/resources/config.json'), 'utf8')).bridges;
 
 async function make(side, file, land) {
 	const [x, y] = (online ? file : path.basename(file)).match(/\d+/g).map(Number), data = online ? null : readFileSync(file), {error} = console;
@@ -73,7 +73,7 @@ async function make(side, file, land) {
 	// a few roads with a material of their own, as the config of the game may give them
 	side.setGroundChoices(Object.fromEntries(way.map((id, i) => [`way/${id}`, ['concrete', 'cobblestone', 'grass'][i]])));
 	const provider = new side.Provider({
-		overpassEndpoint: '', smoothNormalsAngle: 30, hasEarthworks: true, isForestDense: false, footbridges: Footbridges,
+		overpassEndpoint: '', smoothNormalsAngle: 30, hasEarthworks: true, isForestDense: false, roadBridges: Bridges, footbridges: Bridges?.foot,
 		heightPromise: async p => new Float64Array(p.length / 2).map((_, i) => land(p[i * 2], p[i * 2 + 1])), hooks: {packRoads: roads => new Float32Array(roads.flatMap(r => [r.half, ...r.points.flat()]))}
 	});
 	provider.vectorProvider = {getCollection: at => reader.getCollection(at), getFeaturesOfTypes: (...at) => reader.getFeaturesOfTypes(...at)};
@@ -106,7 +106,7 @@ for (const [name, file] of [...tiles].sort()) {
 		const [before, after] = [(await make(sides.tin, file, land)).tile, (await make(sides.here, file, land)).tile];
 		const different = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(k => digest(before[k]) !== digest(after[k]) && !(k === 'terrainMask' && isSamePieces(before[k], after[k])));
 		bad += different.length;
-		console.log(`${name} ${landName}: ${different.length ? `NOT the same: ${different.join(', ')}` : 'the same'}; ground ${points(before.projected)} vertices in ${before.projected.length} pieces, on it ${points(before.hugging)} in ${before.hugging.length}, ${before.instances.length} things`);
+		console.log(`${name} ${landName}: ${different.length ? `NOT the same: ${different.join(', ')}` : 'the same'}; ground ${points(before.projected)} vertices in ${before.projected.length} pieces, on it ${points(before.hugging)} in ${before.hugging.length}, ${before.instances.length} things, ${before.bridges?.length ?? 0} numbers of bridges`);
 	}
 	if (!wired && !online) {
 		const [rows, own] = [await makeUp(sides.tin, file), await makeUp(sides.here, file)], isSame = digest(rows) === digest(own);
