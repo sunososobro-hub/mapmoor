@@ -127,9 +127,56 @@ describe('blocks', () => {
 	});
 });
 
-const Inside = (x: number, z: number, t: number[][]): boolean => {
+/** The corners and the middle of a large thing, tile map units */
+const getFoot = ({ x, z, rotation, room }: any, rooms: any[], grow = 0): [number, number][] => {
+	const [c, s] = [Math.cos(rotation), Math.sin(rotation)];
+
+	return [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].map(([p, q]) => {
+		const [a, b] = [p! * (rooms[room].width / 2 + grow) * Scale, q! * (rooms[room].depth / 2 + grow) * Scale];
+		return [x + c * a + s * b, z - s * a + c * b];
+	});
+};
+
+describe('larger things on roofs', () => {
+	const rooms = [{ width: 3, depth: 4 }, { width: 5, depth: 7 }];
+
+	test('all of it is on the roof, and only where there is room', async () => {
+		for (const [w, d, kinds] of [[12, 8, [0, 1]], [8, 12, [0, 1]], [5.5, 9, [0]], [3.9, 4.9, [0]], [3.5, 20, []]] as const) {
+			const found = (await ask([{ x: 100, z: 100, w, d, h: 6.6 }], { rooms })).rooms;
+
+			assert.deepEqual(found.map(({ room }: any) => room), kinds, `${w} x ${d}`);
+
+			for (const place of found) {
+				near(place.y / Scale, 6.6);
+				for (const [x, z] of getFoot(place, rooms)) assert.ok(x / Scale > 100.35 && x / Scale < 99.65 + w && z / Scale > 100.35 && z / Scale < 99.65 + d, `${w} x ${d}`);
+			}
+		}
+	});
+
+	test('not in a higher house that stands in the roof, and none when not asked for', async () => {
+		const boxes = [{ x: 100, z: 100, w: 12, d: 8, h: 6.6, id: 1 }, { x: 104, z: 99, w: 9, d: 10, h: 13.2, id: 2 }];
+		const found = (await ask(boxes, { rooms })).rooms.filter(({ piece }: any) => piece === 0);
+
+		for (const place of found) for (const [x] of getFoot(place, rooms)) assert.ok(x / Scale < 104.1);
+		assert.ok(found.every(({ room }: any) => room === 0));
+		assert.deepEqual((await ask(boxes)).rooms, []);
+	});
+});
+
+test('above `highest` there are none, and the others are as they were', async () => {
+	const box = { x: 100, z: 100, w: 12, d: 8, h: 33 }, rooms = [{ width: 3, depth: 4 }];
+	const [all, low] = [await ask([box], { rooms }), await ask([box], { rooms, highest: 15 })];
+
+	assert.deepEqual(low.windows, all.windows.filter(({ lift }: any) => lift <= 15));
+	assert.ok(low.windows.length > 20 && low.windows.length < all.windows.length);
+	assert.deepEqual([all.rooms.length, low.rooms.length], [1, 0]);
+	assert.deepEqual(low.roofs, all.roofs);
+});
+
+/** Strictly, or with `slack` also on a seam between two triangles */
+const Inside = (x: number, z: number, t: number[][], slack = -1e-3): boolean => {
 	const sides = t.map((a, i) => { const b = t[(i + 1) % 3]!; return (b[0]! - a[0]!) * (z - a[2]!) - (b[2]! - a[2]!) * (x - a[0]!); });
-	return sides.every(s => s > 1e-3) || sides.every(s => s < -1e-3);
+	return sides.every(s => s > -slack) || sides.every(s => s < slack);
 };
 
 describe('real tiles', () => {
@@ -144,12 +191,13 @@ describe('real tiles', () => {
 				x: s.x, y: s.y + values.Signs.boardBottom * s.scale, z: s.z, width: 4.5, height: 0.84
 			}));
 			const getHeights = async (p: Float64Array): Promise<Float64Array> => Float64Array.from({ length: p.length / 2 }, (_, i) => Lands[land](p[i * 2], p[i * 2 + 1]));
-			const options = { pieces, scale, isWindow, signs, getHeights };
-			const began = performance.now(), { windows, roofs } = await api.findWallPlaces(options), took = performance.now() - began;
+			const sizes = [{ width: 3.3, depth: 3.9 }, { width: 4.6, depth: 6 }];
+			const options = { pieces, scale, isWindow, signs, getHeights, rooms: sizes };
+			const began = performance.now(), { windows, roofs, rooms } = await api.findWallPlaces(options), took = performance.now() - began;
 
 			console.log(tile, land, pieces.length, 'buildings', windows.length, 'windows', roofs.length, 'roofs', Math.round(took), 'ms');
 			assert.ok(windows.length > 1000 && roofs.length > 50);
-			assert.deepEqual(await api.findWallPlaces(options), { windows, roofs });
+			assert.deepEqual(await api.findWallPlaces(options), { windows, roofs, rooms });
 
 			const lids = pieces.map(({ positionBuffer: p }: any) => {
 				const all: number[][][] = [];
@@ -172,6 +220,16 @@ describe('real tiles', () => {
 
 			for (const r of roofs) {
 				assert.ok(lids[r.piece].some((t: number[][]) => Math.abs(t[0]![1]! - r.y) < 0.1 && Inside(r.x, r.z, t)));
+			}
+
+			assert.ok(rooms.filter(({ room }: any) => room === 0).length > 40 && rooms.some(({ room }: any) => room === 1));
+
+			for (const r of rooms) {
+				for (const [px, pz] of getFoot({ ...r, x: 0, z: 0 }, sizes)) {
+					const [at, to] = [r.x + px * scale / Scale * 0.98, r.z + pz * scale / Scale * 0.98];
+					assert.ok(lids[r.piece].some((t: number[][]) => Math.abs(t[0]![1]! - r.y) < 0.1 && Inside(at, to, t, 0.1)), `a corner of ${JSON.stringify(r)} is off the roof`);
+					lids.forEach((all: number[][][], i: number) => assert.ok(i === r.piece || !all.some(t => Math.min(...t.map(c => c[1]!)) > r.y + 0.1 && Inside(at, to, t)), `${JSON.stringify(r)} is in ${i}`));
+				}
 			}
 		});
 	}
