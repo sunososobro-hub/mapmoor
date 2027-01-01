@@ -93,6 +93,7 @@ class Rules(unittest.TestCase):
         self.assertEqual([at(*place) for place in ((121.03, 24.05), (121.015, 24.015), (121.06, 24.05), (121.097, 24.05))], [['bamboo'], ['conifer'], ['broadleaved'], ['windbreak']])
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, 'some.prj').write_text('PROJCS["x"]')
+            types.write(pieces + pieces, f'{folder}/some.prj', f'{folder}/out.shp')      # what an earlier cut left is replaced
             types.write(pieces, f'{folder}/some.prj', f'{folder}/out.shp')
             reader = shapefile.Reader(f'{folder}/out.shp')
             self.assertEqual(({record['kind'] for record in reader.records()}, len(reader)), ({'bamboo', 'conifer', 'broadleaved', 'windbreak'}, len(pieces)))

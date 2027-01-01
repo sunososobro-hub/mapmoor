@@ -204,6 +204,8 @@ def do_block(tile):
 
 
 def write(pieces, prj, out):
+    for suffix in ('.shp', '.shx', '.dbf'):                     # of an earlier cut in the same folder: pyshp would go on in them
+        Path(out).with_suffix(suffix).unlink(missing_ok=True)
     with shapefile.Writer(out, shapeType=shapefile.POLYGON) as file:
         file.field('kind', 'C', 20)
         for piece, number in pieces:

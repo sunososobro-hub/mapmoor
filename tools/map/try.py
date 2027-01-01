@@ -1,5 +1,6 @@
 """On a pull request: cut a made-up corner and look that the new kinds arrive (map-try.yml, by way of try.sh).
   python3 tools/map/try.py write try.osm      then seawalls.py of it, and cut it to try.mbtiles with -Dtiecuo.seawalls
+  python3 tools/map/try.py woods water/water_polygons.prj      the woods that come from files of their own
   python3 tools/map/try.py read try.mbtiles"""
 import gzip, sqlite3, struct, sys
 
@@ -79,6 +80,17 @@ SEA_BARRIERS = {('seaWall', 2): {202, 204}, ('seaBreakwater', 2): {206}, ('seaGr
 # layer bridge (#686): the road and the viaduct, not bridge=no (212) and not a road on the ground (213)
 BRIDGES = {210: (1, None), 211: (None, None), 214: (1, 'suspension')}   # osmId: its OSM layer, left out when 0, and bridge:structure, left out when not said
 
+# layers woodFill and woodType (#121, #141): a wood nobody drew, one half bamboo and the other planted cedars
+WOODS = {('woodFill', 'woodFill', None), ('woodType', 'woodType', 'bamboo'), ('woodType', 'woodType', 'plantedConifer')}
+
+
+def write_woods(prj):
+    import shapely
+    import foresttypes, woods
+    west, east = shapely.box(121.006, 25.005, 121.0075, 25.008), shapely.box(121.0075, 25.005, 121.009, 25.008)
+    woods.write([shapely.union(west, east)], prj, 'try-woodfill.shp')
+    foresttypes.write([(west, foresttypes.NUMBER['bamboo']), (east, foresttypes.NUMBER['plantedConifer'])], prj, 'try-woodtypes.shp')
+
 
 def fields(data):
     """(number, value) of a protobuf message: a number for wire type 0, else the bytes"""
@@ -147,16 +159,23 @@ def value(data):
 if sys.argv[1] == 'write':
     with open(sys.argv[2], 'w') as f:
         f.write(OSM)
+elif sys.argv[1] == 'woods':
+    write_woods(sys.argv[2])
 else:
     found = {}
     barriers, tags_of = {}, {}
     bridges = {}
+    woods = set()
     for zoom, data in sqlite3.connect(sys.argv[2]).execute('select zoom_level, tile_data from tiles'):
         data = gzip.decompress(data)
         for word in (b'trafficSignals', b'supply', b'7-Eleven', b'shops', b'try-drinks', b'try-metro', b'try-fuel', b'harbourBasin', b'harbourLand', b'harbourType', b'breakwater', b'paving_stones'):
             if word in data:
                 found.setdefault(word.decode(), set()).add(zoom)
         for layer, tags, kind, _ in features(data):
+            if layer in ('woodFill', 'woodType'):
+                if zoom != 16 or kind != 3:
+                    sys.exit(f'FAIL {layer} at zoom {zoom}, geometry {kind}')
+                woods.add((layer, tags.get('type'), tags.get('leafType')))
             if layer == 'bridge':
                 if zoom != 16 or kind != 2:
                     sys.exit(f'FAIL bridge at zoom {zoom}, geometry {kind}')
@@ -166,6 +185,9 @@ else:
                     sys.exit(f'FAIL seaBarrier at zoom {zoom}')
                 barriers.setdefault((tags['type'], kind), set()).add(tags['osmId'])
                 tags_of[tags['osmId']] = tags
+    print(woods)
+    if woods != WOODS:
+        sys.exit('FAIL the woods are not as expected')
     print(bridges)
     if bridges != BRIDGES:
         sys.exit('FAIL the bridges are not as expected')
