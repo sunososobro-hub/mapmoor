@@ -51,7 +51,7 @@ jobs:
           for cut in old-1 old-2 new-1; do
             (cd "${cut%-*}" && tools/map/cut.sh "$AREA" && mkdir "../$cut" && mv map.pmtiles merged.osm.pbf "../$cut/")
             if [ -e "${cut%-*}/seawalls.txt" ]; then mv "${cut%-*}/seawalls.txt" "$cut/"; fi
-            (cd "${cut%-*}" && rm -rf data map.mbtiles area.osm.pbf)
+            (cd "${cut%-*}" && rm -rf data map.mbtiles area.osm.pbf woodfill.*)
           done
       - name: What went in was the same
         run: |

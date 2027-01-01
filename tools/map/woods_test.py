@@ -144,7 +144,9 @@ class Rules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, 'some.prj').write_text('PROJCS["x"]')
             piece = shapely.Polygon([(121, 24), (121.01, 24), (121.01, 24.01), (121, 24.01)], [[(121.002, 24.002), (121.004, 24.002), (121.004, 24.004)]])
+            woods.write([piece, piece], f'{folder}/some.prj', f'{folder}/out.shp')      # what an earlier cut left is replaced
             woods.write([piece], f'{folder}/some.prj', f'{folder}/out.shp')
+            self.assertEqual(len(shapefile.Reader(f'{folder}/out.shp')), 1)
             shape = shapefile.Reader(f'{folder}/out.shp').shape(0)
             read = shapely.from_geojson(__import__('json').dumps(shape.__geo_interface__))
             self.assertEqual((len(read.interiors), Path(folder, 'out.prj').read_text()), (1, 'PROJCS["x"]'))
