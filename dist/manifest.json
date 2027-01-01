@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "6c6db38e84868f0f",
+  "build": "5d59e51f0d5aca76",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -79,6 +79,7 @@
     "getCornerWeights",
     "getDeckEdge",
     "getDeckWalk",
+    "getFinerMaterials",
     "getFirstCell",
     "getFootbridges",
     "getForestRoom",
@@ -159,9 +160,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 613774,
-      "gzip": 210995,
-      "sha256": "cb7682737a10ad522335686ab63bc0bd7bbd5e31004863cdc3791448a26f4e72"
+      "bytes": 614726,
+      "gzip": 211402,
+      "sha256": "cfbb20b7b7dff8e9770c49421664af29d08a8f6a3f547383eb36246b5325d87c"
     },
     "loader.js": {
       "bytes": 8946,
@@ -169,9 +170,9 @@
       "sha256": "3a365f191d20d63fe55ab8c12fb423b790c5cb40dbc464ae605bd3ae399e7e68"
     },
     "vector.d.ts": {
-      "bytes": 8961,
-      "gzip": 2973,
-      "sha256": "857073f030a3dbe53323c2bf78ff0b26a89172ac001d50d7adabc1dc53b71206"
+      "bytes": 9067,
+      "gzip": 3015,
+      "sha256": "a43870fd4b380282d1b28a6145ea9710d0e9042f1f743e7c9b41879e2439b077"
     },
     "earthworks.d.ts": {
       "bytes": 7651,
@@ -184,9 +185,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 18903,
-      "gzip": 6456,
-      "sha256": "3a75a905692904dc05ec81daa5f3e503850a62b909e91a39648d5a3baf51bd74"
+      "bytes": 19613,
+      "gzip": 6699,
+      "sha256": "88d25cd4918014004ceedbaa1bdcb7386335208dfdd6484f7b7215eaf09b60b6"
     },
     "buildings.d.ts": {
       "bytes": 11996,
@@ -194,9 +195,9 @@
       "sha256": "eaedfeb47e3e6a97f10c217f4433d6b5dbd21d2c8920edc5af1f9b267f2bac50"
     },
     "shore.d.ts": {
-      "bytes": 17436,
-      "gzip": 5592,
-      "sha256": "7991f980152334ffb4de73dcb31d60cefbb455b9859afeadd59f4a9262161149"
+      "bytes": 17656,
+      "gzip": 5661,
+      "sha256": "24e82b8581cddd627537a15fca2b26cdce6ff311bc274bff979f7c4314796da4"
     },
     "bridges.d.ts": {
       "bytes": 8697,

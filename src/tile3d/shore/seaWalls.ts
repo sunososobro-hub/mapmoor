@@ -130,7 +130,7 @@ export default function getSeaWalls(
 		around: ShoreOnTile[];
 		coast: Coast | null;
 		scale: number;
-		materialNumbers: Pick<GroundMaterialNumbers, 'concrete_wall'>;
+		materialNumbers: Pick<GroundMaterialNumbers, 'concrete_wall' | 'sea_wall'>;
 		sizes?: Partial<SeaWallSizes>;
 		facing?: Partial<FacingRules>;
 	}
@@ -203,7 +203,7 @@ export default function getSeaWalls(
 		}
 	}
 
-	return builder.build(getMaterialNumber(<GroundMaterialNumbers>materialNumbers, 'concrete_wall'));
+	return builder.build(getMaterialNumber(<GroundMaterialNumbers>materialNumbers, 'sea_wall'));
 }
 
 /** Where along the line, and which way is left. In a corner that is halfway between both, and longer */

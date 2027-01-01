@@ -22,15 +22,29 @@ export const GroundMaterialNames = [
 ] as const;
 export type GroundMaterial = typeof GroundMaterialNames[number];
 
+/**
+ * Concrete a game may tell apart (#119): what each is drawn as by a game that gives it no number of its own. The concrete in front of
+ * houses stays `concrete`
+ */
+export const FinerMaterials = {
+	/** On a quay and on the land of a harbour, with the ways that run on it, and the wall down to the water */
+	quay_concrete: 'concrete',
+	/** On top of a breakwater; `layQuays` keeps it apart when it is asked to */
+	breakwater_concrete: 'concrete',
+	/** A wall against the sea, see `createSeaWalls` */
+	sea_wall: 'concrete_wall'
+} as const satisfies Record<string, GroundMaterial>;
+export type FinerMaterial = keyof typeof FinerMaterials;
+
 /** The game's table: the number each material gets in `textureIdBuffer`, 0 to 127; one without a fringe may have up to 255 */
-export type GroundMaterialNumbers = Readonly<Record<GroundMaterial, number>>;
+export type GroundMaterialNumbers = Readonly<Record<GroundMaterial, number> & Partial<Record<FinerMaterial, number>>>;
 
 /**
  * Throws if the game has none: it would become 0 in the buffer and be drawn as another material without a word. Only a material
  * that is used is asked for, so a game keeps running with a table from before a name was added
  */
-export function getMaterialNumber<Name extends string>(numbers: Readonly<Record<Name, number>>, material: Name): number {
-	const number = numbers[material];
+export function getMaterialNumber<Name extends string>(numbers: Readonly<Partial<Record<Name, number>>>, material: Name): number {
+	const number = numbers[material] ?? numbers[<Name><string>FinerMaterials[<FinerMaterial><string>material]];
 
 	if (!(Number.isInteger(number) && number >= 0 && number <= 255)) {
 		throw new Error(`The game's table has no number from 0 to 255 for ${material}`);
