@@ -13,6 +13,7 @@ export * from './terrain.js';
 export * from './roads.js';
 export * from './buildings.js';
 export * from './shore.js';
+export * from './bridges.js';
 
 export const version: string = __VERSION__;
 export const build: string = __BUILD__;

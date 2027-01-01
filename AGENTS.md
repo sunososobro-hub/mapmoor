@@ -33,7 +33,7 @@
 - 對外 API 保持相容。
 - 維持「線上載入優先、本地 fallback」。
 - 每個搬遷階段都要附前後畫面與效能比較；手機 FPS、幀時間不得退化；WebGPU 與 WebGL2 都要能跑。
-- 地圖程式的正本在 Mapmoor，Tin 只有接線、數值和本地副本（sunososobro-hub/tin-apocalypse#1045）。還在 Tin 的近海礫石、橋、樹林留白，在 #66～#68 搬走前照舊改 Tin；不可兩邊各改一份。
+- 地圖程式的正本在 Mapmoor，Tin 只有接線、數值和本地副本（sunososobro-hub/tin-apocalypse#1045）。還在 Tin 的近海礫石、樹林留白，在 #66、#68 搬走前照舊改 Tin；不可兩邊各改一份。
 
 ## 遊戲庫越薄越好（總原則，2026-12-31）
 
