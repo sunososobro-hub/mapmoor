@@ -1,4 +1,4 @@
-import type {VectorFeatureCollection} from '../vector.js';
+import type {VectorArea, VectorFeatureCollection} from '../vector.js';
 import type {NeighbourKind} from '../neighbours.ts';
 
 /** Of a tile of zoom 16. Map tiles are drawn on a grid of this many units a side: in it every place is a whole number */
@@ -8,7 +8,7 @@ const CellSize = 256;
 
 export interface Line {
 	kind: 'roadway' | 'path' | 'waterway';
-	/** What the map calls it: `waterwayType`, `pathClass` */
+	/** What the map calls it: `waterwayType`, `pathClass`, `roadClass` */
 	name?: string;
 	/** Which of the lines of the tile */
 	index: number;
@@ -36,6 +36,14 @@ const Kinds: Record<string, NeighbourKind> = {
 	garden: 'park', manicuredGrass: 'park', pitch: 'park', pavement: 'paved', asphalt: 'paved'
 };
 
+const getKind = ({type, harbourKind, harbourType}: VectorArea['descriptor']): NeighbourKind | null =>
+	type === 'harbour' ? harbourKind === 'basin' ? 'basin' : harbourType === 'breakwater' ? 'breakwater' : 'port' :
+	Object.prototype.hasOwnProperty.call(Kinds, type) ? Kinds[type] : null;
+
+/** Roads a harbour or a yard does not go across. What leads through them (`service`, `track`) is no street */
+const Lanes = ['service', 'track', 'raceway', 'busway'];
+export const isStreet = (roadClass?: string): boolean => !Lanes.includes(roadClass ?? '');
+
 const toUnits = (nodes: {x: number; y: number}[]): Int32Array => {
 	const out = new Int32Array(nodes.length * 2);
 	nodes.forEach(({x, y}, i) => {
@@ -57,13 +65,13 @@ export function getSurroundings({polylines, areas}: Pick<VectorFeatureCollection
 		if (kind && nodes.length > 1) {
 			shapes.lines.push({
 				kind, index, width, points: toUnits(nodes), hasSurface: descriptor.surface !== undefined,
-				name: kind === 'waterway' ? descriptor.waterwayType : descriptor.pathClass
+				name: kind === 'waterway' ? descriptor.waterwayType : kind === 'roadway' ? descriptor.roadClass : descriptor.pathClass
 			});
 		}
 	});
 
 	areas.forEach(({descriptor, rings, osmReference}) => {
-		const kind = Object.prototype.hasOwnProperty.call(Kinds, descriptor.type) ? Kinds[descriptor.type] : null;
+		const kind = getKind(descriptor);
 
 		if (kind) {
 			const outlines = rings.map(ring => toUnits(ring.nodes));
@@ -84,92 +92,143 @@ export function getSquare(px: number, pz: number, ax: number, az: number, bx: nu
 	return (ex - dx * t) ** 2 + (ez - dz * t) ** 2;
 }
 
-function isInside(px: number, pz: number, rings: Int32Array[]): boolean {
+export interface Thing {
+	id: string;
+	/** Half its width, meters */
+	half: number;
+	isArea: boolean;
+	/** The edges of an area by the rows they cross, to tell what is inside */
+	rows: Map<number, number[]>;
+}
+
+/** An edge of an area or a stretch of a line, units */
+export interface Stretch {
+	thing: Thing;
+	ax: number;
+	az: number;
+	bx: number;
+	bz: number;
+}
+
+const toCell = (v: number): number => Math.floor(v / CellSize);
+const toKey = (i: number, j: number): number => (i + 512) * 4096 + j + 512;
+
+/** What lies where on one tile, by kind */
+export class TileIndex {
+	private readonly stretches: Map<NeighbourKind, Map<number, Stretch[]>> = new Map();
+	/** Areas by the cells their box covers */
+	private readonly insides: Map<NeighbourKind, Map<number, Thing[]>> = new Map();
+
+	private readonly shapes: Shapes;
+
+	public constructor(shapes: Shapes) {
+		this.shapes = shapes;
+	}
+
+	/** A kind is sorted into the cells when it is asked about first: most rules want a few only */
+	private sort(kind: NeighbourKind): Map<number, Stretch[]> {
+		const known = this.stretches.get(kind);
+
+		if (known) {
+			return known;
+		}
+
+		const stretches = new Map<number, Stretch[]>();
+		const isOne = kind === 'street' ? (line: Line): boolean => line.kind === 'roadway' && isStreet(line.name) : (line: Line): boolean => line.kind === kind;
+
+		this.stretches.set(kind, stretches);
+		this.shapes.lines.forEach((line, i) => {
+			if (isOne(line)) {
+				this.add(kind, {id: `line/${i}`, half: line.width / 2, isArea: false, rows: new Map()}, [line.points]);
+			}
+		});
+
+		for (const {kind: own, id, rings} of this.shapes.areas) {
+			if (own === kind) {
+				this.add(kind, {id, half: 0, isArea: true, rows: new Map()}, rings);
+			}
+		}
+
+		return stretches;
+	}
+
+	private add(kind: NeighbourKind, thing: Thing, rings: Int32Array[]): void {
+		const stretches = this.stretches.get(kind)!;
+		const [low, high] = [[Infinity, Infinity], [-Infinity, -Infinity]];
+
+		for (const ring of rings) {
+			for (let i = 2; i < ring.length; i += 2) {
+				const [ax, az, bx, bz] = [ring[i - 2], ring[i - 1], ring[i], ring[i + 1]];
+				const stretch: Stretch = {thing, ax, az, bx, bz};
+				const [x0, x1, z0, z1] = [Math.min(ax, bx), Math.max(ax, bx), Math.min(az, bz), Math.max(az, bz)];
+
+				[low[0], low[1], high[0], high[1]] = [Math.min(low[0], x0), Math.min(low[1], z0), Math.max(high[0], x1), Math.max(high[1], z1)];
+
+				for (let m = toCell(x0); m <= toCell(x1); m++) {
+					for (let n = toCell(z0); n <= toCell(z1); n++) {
+						put(stretches, toKey(m, n), stretch);
+					}
+				}
+
+				for (let n = toCell(z0); thing.isArea && az !== bz && n <= toCell(z1); n++) {
+					const row = thing.rows.get(n);
+					row ? row.push(ax, az, bx, bz) : thing.rows.set(n, [ax, az, bx, bz]);
+				}
+			}
+		}
+
+		if (thing.isArea && low[0] <= high[0]) {
+			const insides = this.insides.get(kind) ?? new Map<number, Thing[]>();
+
+			this.insides.set(kind, insides);
+
+			for (let m = toCell(low[0]); m <= toCell(high[0]); m++) {
+				for (let n = toCell(low[1]); n <= toCell(high[1]); n++) {
+					put(insides, toKey(m, n), thing);
+				}
+			}
+		}
+	}
+
+	/** Every stretch of a kind that may be within `reach` units; a long one can come more than once */
+	public visit(kind: NeighbourKind, x: number, z: number, reach: number, call: (stretch: Stretch) => void): void {
+		const cells = this.sort(kind);
+
+		if (cells.size === 0) {
+			return;
+		}
+
+		for (let i = toCell(x - reach); i <= toCell(x + reach); i++) {
+			for (let j = toCell(z - reach); j <= toCell(z + reach); j++) {
+				cells.get(toKey(i, j))?.forEach(call);
+			}
+		}
+	}
+
+	/** The areas of a kind with the place in them */
+	public getAround(kind: NeighbourKind, x: number, z: number): Thing[] {
+		this.sort(kind);
+
+		return this.insides.get(kind)?.get(toKey(toCell(x), toCell(z)))?.filter(thing => isInside(x, z, thing)) ?? [];
+	}
+}
+
+function put<T>(cells: Map<number, T[]>, key: number, value: T): void {
+	const cell = cells.get(key);
+	cell ? cell.push(value) : cells.set(key, [value]);
+}
+
+function isInside(px: number, pz: number, {rows}: Thing): boolean {
+	const row = rows.get(toCell(pz)) ?? [];
 	let inside = false;
 
-	for (const ring of rings) {
-		for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
-			if ((ring[i + 1] > pz) !== (ring[j + 1] > pz) &&
-				px - ring[i] < (ring[j] - ring[i]) * (pz - ring[i + 1]) / (ring[j + 1] - ring[i + 1])) {
-				inside = !inside;
-			}
+	for (let i = 0; i < row.length; i += 4) {
+		const [ax, az, bx, bz] = [row[i], row[i + 1], row[i + 2], row[i + 3]];
+
+		if ((bz > pz) !== (az > pz) && px - bx < (ax - bx) * (pz - bz) / (az - bz)) {
+			inside = !inside;
 		}
 	}
 
 	return inside;
-}
-
-interface Thing {
-	id: string;
-	/** Half its width, meters */
-	half: number;
-	rings: Int32Array[];
-	isArea: boolean;
-}
-
-/** What lies where on one tile, by kind */
-export class TileIndex {
-	private readonly cells: Map<string, Set<Thing>> = new Map();
-
-	public constructor({lines, areas}: Shapes) {
-		lines.forEach(({kind, width, points}, i) => this.add(kind, {id: `line/${i}`, half: width / 2, rings: [points], isArea: false}));
-		areas.forEach(({kind, id, rings}) => this.add(kind, {id, half: 0, rings, isArea: true}));
-	}
-
-	private add(kind: NeighbourKind, thing: Thing): void {
-		const put = (x0: number, z0: number, x1: number, z1: number): void => {
-			for (let i = Math.floor(x0 / CellSize); i <= Math.floor(x1 / CellSize); i++) {
-				for (let j = Math.floor(z0 / CellSize); j <= Math.floor(z1 / CellSize); j++) {
-					const key = `${kind}/${i}/${j}`, cell = this.cells.get(key);
-					cell ? cell.add(thing) : this.cells.set(key, new Set([thing]));
-				}
-			}
-		};
-
-		if (thing.isArea) {
-			const xs = thing.rings.flatMap(ring => [...ring].filter((_, i) => i % 2 === 0));
-			const zs = thing.rings.flatMap(ring => [...ring].filter((_, i) => i % 2 === 1));
-			const least = (values: number[]): number => values.reduce((a, b) => Math.min(a, b), Infinity);
-			const most = (values: number[]): number => values.reduce((a, b) => Math.max(a, b), -Infinity);
-
-			put(least(xs), least(zs), most(xs), most(zs));
-			return;
-		}
-
-		const [points] = thing.rings;
-
-		for (let i = 2; i < points.length; i += 2) {
-			put(Math.min(points[i - 2], points[i]), Math.min(points[i - 1], points[i + 1]), Math.max(points[i - 2], points[i]), Math.max(points[i - 1], points[i + 1]));
-		}
-	}
-
-	/** Everything of a kind that may be within `reach` units, each once */
-	public find(kind: NeighbourKind, x: number, z: number, reach: number): Set<Thing> {
-		const found = new Set<Thing>();
-
-		for (let i = Math.floor((x - reach) / CellSize); i <= Math.floor((x + reach) / CellSize); i++) {
-			for (let j = Math.floor((z - reach) / CellSize); j <= Math.floor((z + reach) / CellSize); j++) {
-				this.cells.get(`${kind}/${i}/${j}`)?.forEach(thing => found.add(thing));
-			}
-		}
-
-		return found;
-	}
-}
-
-/** Units from a place to the edge of a thing, 0 inside an area; for a line to its middle */
-export function getDistance(x: number, z: number, {rings, isArea}: Thing): number {
-	if (isArea && isInside(x, z, rings)) {
-		return 0;
-	}
-
-	let square = Infinity;
-
-	for (const ring of rings) {
-		for (let i = 2; i < ring.length; i += 2) {
-			square = Math.min(square, getSquare(x, z, ring[i - 2], ring[i - 1], ring[i], ring[i + 1]));
-		}
-	}
-
-	return Math.sqrt(square);
 }

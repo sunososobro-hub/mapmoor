@@ -1,6 +1,7 @@
 import type {VectorNode, VectorPolyline} from '../vector.js';
-import type {Evidence, JudgedType, Judgement, NeighbourKind, NeighbourRule} from '../neighbours.ts';
-import {getDistance, getSquare, type Line, type Shapes, TileIndex, TileSize, Units} from './surroundings.ts';
+import type {Evidence, JudgedType, Judgement, NeighbourKind, NeighbourRule, Rule} from '../neighbours.ts';
+import {getCorner, getFar, getTiles, getUnitsPerMeter, isClose, type NearTile, type Place, Places, type Tile} from './places.ts';
+import {getSquare, type Line, type Shapes, Units} from './surroundings.ts';
 
 /** Lines are cut where they cross a grid of so many units, about 18 m: the grid is the same for all tiles, wherever a line was cut out */
 const Step = 128;
@@ -34,29 +35,59 @@ interface Joint {
 	length: number;
 }
 
-type Place = [number, number];
+export const getReachOf = (rule: Rule): number => {
+	const far = rule.evidence.reduce((most, one) => Math.max(most, getFar(one)), 0);
 
-interface Tile {
-	dx: number;
-	dy: number;
-	/** Where its corner lies, units */
-	x: number;
-	z: number;
-	unitsPerMeter: number;
-	index: TileIndex;
-	shapes: Shapes;
+	return rule.kind === 'ground' ? Math.max(far, rule.beside.within) : far + rule.window;
+};
+
+/** x from and to, z from and to. Units */
+export type Box = [number, number, number, number];
+
+/** How far apart two boxes are at least */
+export const getBoxGap = (a: Box, b: Box): number => Math.hypot(Math.max(a[0] - b[1], 0, b[0] - a[1]), Math.max(a[2] - b[3], 0, b[2] - a[3]));
+
+const Boxes = new WeakMap<Int32Array, Box>();
+
+function getBox(points: Int32Array): Box {
+	let box = Boxes.get(points);
+
+	if (!box) {
+		box = [Infinity, -Infinity, Infinity, -Infinity];
+
+		for (let i = 0; i < points.length; i += 2) {
+			box = [Math.min(box[0], points[i]), Math.max(box[1], points[i]), Math.min(box[2], points[i + 1]), Math.max(box[3], points[i + 1])];
+		}
+
+		Boxes.set(points, box);
+	}
+
+	return box;
 }
 
-/** Of zoom 16, in the middle of the tile */
-function getUnitsPerMeter(tileY: number): number {
-	return Units / TileSize * Math.cosh(Math.PI * (1 - (tileY + 0.5) / 32768));
+const moveBox = ([a, b, c, d]: Box, {x, z}: {x: number; z: number}): Box => [a + x, b + x, c + z, d + z];
+const getSquareOf = ({x, z}: {x: number; z: number}): Box => [x, x + Units, z, z + Units];
+
+/** Around everything of these kinds on a tile */
+export const getBoxesOf = (kinds: readonly NeighbourKind[], {lines, areas}: Shapes): Box[] => [
+	...lines.filter(({kind}) => kinds.includes(kind)).map(({points}) => getBox(points)),
+	...areas.filter(({kind}) => kinds.includes(kind)).flatMap(({rings}) => rings.slice(0, 1).map(getBox))
+];
+
+/** Where a rule can have something to say: around what it needs on any of the tiles. Null for everywhere */
+export const getNeeded = ({needs}: Rule, tiles: readonly Tile[]): Box[] | null =>
+	needs ? tiles.flatMap(tile => getBoxesOf(needs, tile.shapes).map(box => moveBox(box, tile))) : null;
+
+/** What a tile has that makes a rule look at those around; null for everything */
+export function getReasons({needs, hints = []}: Rule, own: Shapes): Box[] | null {
+	if (!needs) {
+		return null;
+	}
+
+	const boxes = getBoxesOf(needs, own);
+
+	return boxes.length > 0 ? boxes : getBoxesOf(hints, own);
 }
-
-const getFar = (evidence: Evidence): number =>
-	'near' in evidence ? evidence.none : 'count' in evidence ? evidence.within : 'pipeUnder' in evidence ? evidence.none + evidence.within : 0;
-
-export const getReachOf = ({window, evidence}: NeighbourRule): number =>
-	window + evidence.reduce((far, one) => Math.max(far, getFar(one)), 0);
 
 const isAbout = (rule: NeighbourRule, {kind, name}: Line): boolean =>
 	kind === rule.kind && name !== undefined && (rule.judged.includes(name) || name in (rule.tagged ?? {}));
@@ -65,25 +96,18 @@ const isJudged = (rule: NeighbourRule, line: Line): boolean =>
 	line.kind === rule.kind && line.name !== undefined && rule.judged.includes(line.name) &&
 	!(rule.isSurfaceTrusted && line.hasSurface) && line.width <= (rule.maxWidth ?? Infinity);
 
-/** Units from a place to the square of a tile, which is beside or around it */
-const getGap = (x: number, z: number, tile: Pick<Tile, 'x' | 'z'>): number =>
-	Math.hypot(Math.max(tile.x - x, 0, x - tile.x - Units), Math.max(tile.z - z, 0, z - tile.z - Units));
-
-/** x is north: a tile further down the map lies at a smaller one */
-const getCorner = (dx: number, dy: number): Pick<Tile, 'x' | 'z'> => ({x: -dy * Units, z: dx * Units});
-
-export function getAsked({lines}: Shapes, tileY: number, rules: readonly NeighbourRule[]): [number, number][] {
+export function getAskedForLines(own: Shapes, tileY: number, rules: readonly NeighbourRule[]): [number, number][] {
 	const asked: [number, number][] = [];
 	const wanted = rules.map(rule => ({
 		// the rows of tiles differ a little in how long a meter is
-		reach: getReachOf(rule) * getUnitsPerMeter(tileY) * 1.01 + Touch, lines: lines.filter(line => isJudged(rule, line))
+		reach: getReachOf(rule) * getUnitsPerMeter(tileY) * 1.01 + Touch, lines: own.lines.filter(line => isJudged(rule, line)), reasons: getReasons(rule, own)
 	}));
 
 	for (let dy = -1; dy <= 1; dy++) {
 		for (let dx = -1; dx <= 1; dx++) {
 			const corner = getCorner(dx, dy);
 
-			if ((dx || dy) && wanted.some(({reach, lines}) => lines.some(({points}) => {
+			if ((dx || dy) && wanted.some(({reach, lines, reasons}) => (!reasons || reasons.some(box => getBoxGap(box, getSquareOf(corner)) <= reach)) && lines.some(({points}) => {
 				for (let i = 2; i < points.length; i += 2) {
 					// The part of the segment that is on this tile, all of it when unsure
 					const [x0, x1] = [points[i - 2], points[i]].map(v => Math.min(Units, Math.max(0, v))).sort((a, b) => a - b);
@@ -168,21 +192,36 @@ function cut(tile: Tile, line: Line): Piece[] {
 	return pieces;
 }
 
-const isClose = (a: Place, b: Place, reach: number): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) <= reach;
-
 /** Judges every place of the lines of one rule */
 class Judge {
 	private readonly pieces: Piece[];
 	/** Where a line stops beside a road */
 	private readonly pipes: {place: Place; piece: Piece; end: 0 | 1}[] = [];
 	private readonly rule: NeighbourRule;
-	/** The first is the one that asks */
-	private readonly tiles: Tile[];
+	private readonly places: Places;
+	/** Those of the tile that asks */
+	private readonly byLine: Map<Line, Piece[]> = new Map();
 
-	public constructor(rule: NeighbourRule, tiles: Tile[]) {
+	/** @param needed where there is anything the rule is about */
+	public constructor(rule: NeighbourRule, places: Places, needed: Box[] | null) {
 		this.rule = rule;
-		this.tiles = tiles;
-		this.pieces = tiles.flatMap(tile => tile.shapes.lines.filter(line => isAbout(rule, line)).flatMap(line => cut(tile, line)));
+		this.places = places;
+		// Nothing further away has a say
+		const reach = getReachOf(rule) * places.tiles[0].unitsPerMeter * 1.05 + Step * 2;
+		const square = getSquareOf(places.tiles[0]);
+
+		this.pieces = places.tiles.flatMap(tile => tile.shapes.lines.filter(line => {
+			const box = isAbout(rule, line) && moveBox(getBox(line.points), tile);
+
+			return box && getBoxGap(box, square) <= reach && (!needed || needed.some(other => getBoxGap(box, other) <= reach));
+		}).flatMap(line => cut(tile, line)));
+
+		for (const piece of this.pieces) {
+			if (piece.tile === places.tiles[0]) {
+				this.byLine.set(piece.line, [...this.byLine.get(piece.line) ?? [], piece]);
+			}
+		}
+
 		this.join();
 	}
 
@@ -208,8 +247,8 @@ class Judge {
 				piece.joined[end].push(...others.map(other => ({...other, length: 0})));
 
 				if (pipe && others.length === 0 && piece.isEnd[end] && !this.isOnLine(place, piece) &&
-					this.getNearest(pipe.pipeUnder, place, pipe.within, piece.tile) <= pipe.within &&
-					this.getNearest('water', place, 2, piece.tile) > 2) {
+					this.places.getNearest(pipe.pipeUnder, place, pipe.within, piece.tile.unitsPerMeter) <= pipe.within &&
+					this.places.getNearest('water', place, 2, piece.tile.unitsPerMeter) > 2) {
 					this.pipes.push({place, piece, end});
 				}
 			}
@@ -230,7 +269,7 @@ class Judge {
 
 	/** It flows into another one between the ends of that */
 	private isOnLine([x, z]: Place, own: Piece): boolean {
-		return this.near(x, z, Touch).some(tile => tile.shapes.lines.some(line => {
+		return this.places.near(x, z, Touch).some(tile => tile.shapes.lines.some(line => {
 			if (line === own.line || line.kind !== this.rule.kind) {
 				return false;
 			}
@@ -247,55 +286,14 @@ class Judge {
 		}));
 	}
 
-	/** Tiles with something within reach. Not one more: the next tile would not have it, and may round what both have otherwise */
-	private near(x: number, z: number, reach: number): Tile[] {
-		return this.tiles.filter(tile => getGap(x, z, tile) <= reach);
-	}
-
-	/** Meters to the edge of the nearest one, Infinity if none is within `reach` meters */
-	private getNearest(kind: NeighbourKind, [x, z]: Place, reach: number, {unitsPerMeter}: Tile): number {
-		// a wide road is closer than its middle
-		const units = (reach + (kind === 'roadway' || kind === 'waterway' ? 15 : 0)) * unitsPerMeter;
-		let nearest = Infinity;
-
-		for (const tile of this.near(x, z, reach * unitsPerMeter)) {
-			for (const thing of tile.index.find(kind, x - tile.x, z - tile.z, units)) {
-				nearest = Math.min(nearest, Math.max(0, getDistance(x - tile.x, z - tile.z, thing) / unitsPerMeter - thing.half));
-			}
-		}
-
-		return nearest <= reach ? nearest : Infinity;
-	}
-
 	private weigh(evidence: Evidence, {middle, tile}: Piece): number {
-		const ramp = (distance: number, full: number, none: number): number => Math.min(1, Math.max(0, (none - distance) / (none - full)));
-
-		if ('near' in evidence) {
-			return ramp(this.getNearest(evidence.near, middle, evidence.none, tile), evidence.full, evidence.none);
-		}
-
-		if ('count' in evidence) {
-			const [x, z] = middle, reach = evidence.within * tile.unitsPerMeter;
-			const ids = new Set<string>();
-
-			for (const other of this.near(x, z, reach)) {
-				for (const thing of other.index.find(evidence.count, x - other.x, z - other.z, reach)) {
-					if (!ids.has(thing.id) && getDistance(x - other.x, z - other.z, thing) <= reach) {
-						ids.add(thing.id);
-					}
-				}
-			}
-
-			return Math.min(1, ids.size / evidence.full);
-		}
-
-		if ('inside' in evidence) {
-			return this.getNearest(evidence.inside, middle, 0, tile) === 0 ? 1 : 0;
+		if (!('pipeUnder' in evidence)) {
+			return this.places.weigh(evidence, middle, tile.unitsPerMeter);
 		}
 
 		const nearest = this.pipes.reduce((least, {place}) => Math.min(least, Math.hypot(place[0] - middle[0], place[1] - middle[1])), Infinity);
 
-		return ramp(nearest / tile.unitsPerMeter, 0, evidence.none);
+		return Math.max(0, 1 - nearest / tile.unitsPerMeter / evidence.none);
 	}
 
 	/** By what lies around this place alone */
@@ -338,19 +336,50 @@ class Judge {
 		return sum / weights / Fine;
 	}
 
-	/** Runs of the same type along each line of the tile that asks */
-	public getRuns(line: Line): Run[] {
-		const {threshold, first, second} = this.rule;
-		const runs: Run[] = [];
-
-		for (const piece of this.pieces) {
-			if (piece.line !== line || piece.tile !== this.tiles[0]) {
-				continue;
+	/** A line that only runs along the outside of the tile is drawn with half its width on it: it is what the next tile says of it. Null where that is unknown */
+	public getTypeOutside({points}: Line): Run | null {
+		const near = this.pieces.filter(({tile, middle: [x, z]}) => {
+			if (tile === this.places.tiles[0]) {
+				return false;
 			}
 
+			for (let i = 2; i < points.length; i += 2) {
+				if (getSquare(x, z, points[i - 2], points[i - 1], points[i], points[i + 1]) <= Touch ** 2) {
+					return true;
+				}
+			}
+
+			return false;
+		});
+
+		if (near.length === 0) {
+			return null;
+		}
+
+		const length = near.reduce((sum, piece) => sum + piece.length, 0);
+		const score = near.reduce((sum, piece) => sum + this.getSmoothScore(piece) * piece.length, 0) / length;
+
+		return {...this.getType(score), sure: this.getSureness(score) * length, length, from: [0, 0], to: [points.length / 2 - 2, 1]};
+	}
+
+	private getType(score: number): {type: JudgedType} {
+		return {type: score >= this.rule.threshold ? this.rule.first : this.rule.second};
+	}
+
+	private getSureness(score: number): number {
+		const {threshold} = this.rule;
+
+		return score >= threshold ? (score - threshold) / (1 - threshold) : (threshold - score) / threshold;
+	}
+
+	/** Runs of the same type along each line of the tile that asks */
+	public getRuns(line: Line): Run[] {
+		const runs: Run[] = [];
+
+		for (const piece of this.byLine.get(line) ?? []) {
 			const score = this.getSmoothScore(piece);
-			const type = score >= threshold ? first : second;
-			const sure = (score >= threshold ? (score - threshold) / (1 - threshold) : (threshold - score) / threshold) * piece.length;
+			const {type} = this.getType(score);
+			const sure = this.getSureness(score) * piece.length;
 			const last = runs[runs.length - 1];
 
 			if (last?.type === type) {
@@ -375,6 +404,10 @@ interface Run {
 }
 
 function toLine(line: VectorPolyline, {type, sure, length}: Run, rule: string, nodes: VectorNode[]): VectorPolyline {
+	if (type.isAsMapped) {
+		return {...line, nodes};
+	}
+
 	const judged: Judgement = {...type, rule, confidence: Math.round(sure / length * 100) / 100};
 	const {width, material} = type;
 
@@ -404,31 +437,44 @@ function split(line: VectorPolyline, runs: Run[], rule: string): VectorPolyline[
 }
 
 export function judge(
-	polylines: VectorPolyline[], own: Shapes, tileY: number, around: {dx: number; dy: number; shapes: Shapes}[], rules: readonly NeighbourRule[]
+	polylines: VectorPolyline[], own: Shapes, tileY: number, around: readonly NearTile[], rules: readonly NeighbourRule[], isChosen: (line: VectorPolyline) => boolean
 ): VectorPolyline[] {
-	const about = rules.map(rule => ({rule, lines: own.lines.filter(line => isJudged(rule, line))})).filter(({lines}) => lines.length > 0);
+	const about = rules.map(rule => ({rule, lines: own.lines.filter(line => isJudged(rule, line) && !isChosen(polylines[line.index]))})).filter(({lines}) => lines.length > 0);
 
 	if (about.length === 0) {
 		return polylines;
 	}
 
-	const tiles = [{dx: 0, dy: 0, shapes: own}, ...around].map(({dx, dy, shapes}): Tile => ({
-		dx, dy, shapes, ...getCorner(dx, dy), unitsPerMeter: getUnitsPerMeter(tileY + dy), index: new TileIndex(shapes)
-	}));
+	const places = new Places(getTiles(own, tileY, around));
 	const parts = new Map<number, VectorPolyline[]>();
 
 	for (const {rule, lines} of about) {
-		const judge = new Judge(rule, tiles);
+		const needed = getNeeded(rule, places.tiles);
+
+		if (needed?.length === 0) {
+			continue;
+		}
+
+		const judge = new Judge(rule, places, needed);
 
 		for (const line of lines) {
+			if (parts.has(line.index)) {
+				continue;
+			}
+
 			const runs = judge.getRuns(line);
+			const outside = runs.length === 0 && rule.second.isAsMapped ? judge.getTypeOutside(line) : null;
+
+			if (outside) {
+				runs.push(outside);
+			}
 
 			// a line that only touches the tile is the next one's
-			if (runs.length > 0) {
+			if (runs.some(({type}) => !type.isAsMapped)) {
 				parts.set(line.index, split(polylines[line.index], runs, rule.name));
 			}
 		}
 	}
 
-	return polylines.flatMap((line, i) => parts.get(i) ?? [line]);
+	return parts.size === 0 ? polylines : polylines.flatMap((line, i) => parts.get(i) ?? [line]);
 }

@@ -16,6 +16,7 @@ import splitRowHouses, {CompoundReach, getCompoundOutlines, isInCompound} from '
 import {isSanheyuan} from './taiwan/sanheyuan.ts';
 import separateBuildings from './taiwan/separate.ts';
 import {isTownKind, type Point} from './taiwan/shopFront.ts';
+import keepBuildingsOffRoads from './taiwan/offRoads.ts';
 import createStreetRows, {type LandBox} from './taiwan/streetRows.ts';
 import {join, type TilePart, withScale} from './tilePart.ts';
 import {scaleHeights} from './utils.ts';
@@ -38,16 +39,24 @@ export interface TownOptions {
 	scale: number;
 	houseSize: PartHouseSize;
 	alwaysBusy?: LandBox[];
+	offRoads?: boolean;
 }
 
-export function planTown({map, x, y, scale, houseSize, alwaysBusy}: TownOptions): {
+export function planTown({map, x, y, scale, houseSize, alwaysBusy, offRoads = false}: TownOptions): {
 	areas: VectorArea[]; polylines: VectorPolyline[]; drawnAreas: VectorArea[]; lots: MappedLot[];
 } {
 	// Before anything reads the outlines: no two houses share ground
 	const street = createStreetRows(separateBuildings(map.areas, scale), map.polylines, x, y, scale, {house: houseSize, alwaysBusy});
-	const {polylines} = street;
+	// After the streets have their widths, and before anything else reads the outlines: no house stands on a carriageway
+	const cleared = offRoads ? keepBuildingsOffRoads(street.areas, street.polylines, scale) : null;
+	const {polylines} = cleared ?? street;
+	const standing = cleared ? street.areas.flatMap(area => {
+		const now = cleared.replaced.has(area) ? cleared.replaced.get(area) : area;
+
+		return now ? [now] : [];
+	}) : street.areas;
 	// A courtyard house stays in one piece
-	const areas = splitRowHouses(street.areas, polylines, scale, ({rings}) => (
+	const areas = splitRowHouses(standing, polylines, scale, ({rings}) => (
 		rings.length === 1 && isSanheyuan(rings[0].nodes.slice(1).map(node => [node.x / scale, node.y / scale]))
 	));
 	const {areas: drawnAreas, lots} = replaceMappedHouses(areas, polylines, x, y, scale, houseSize);
@@ -99,6 +108,26 @@ function addShopFronts(handlers: VectorAreaHandler[], {areas, polylines}: AreaOp
 	}
 }
 
+/** The roads near each building and part of one: its ground floor is level with them (#69) */
+function addFloorRoads(handlers: VectorAreaHandler[], drawnAreas: VectorArea[], {polylines}: AreaOptions['map'], scale: number): void {
+	const roads = polylines.filter(isRoadway).map(({nodes}) => toPoints(nodes)).map(points => ({points, box: getBox(points)}));
+	const reach = FrontRoadReach * scale;
+
+	drawnAreas.forEach((area, i) => {
+		const nodes = area.rings[0]?.nodes;
+
+		if (!isBuilding(area) || !nodes?.length) {
+			return;
+		}
+
+		const [minX, maxX, minZ, maxZ] = getBox(toPoints(nodes));
+
+		handlers[i].setFloorRoads(roads.filter(({box: [x0, x1, z0, z1]}) => (
+			x1 > minX - reach && x0 < maxX + reach && z1 > minZ - reach && z0 < maxZ + reach
+		)).map(({points}) => points));
+	});
+}
+
 /** Half-built high-rises, clear of the houses and roads around them */
 function planConstructionSites(handlers: VectorAreaHandler[], {areas, polylines}: AreaOptions['map']): void {
 	const buildings = areas
@@ -130,6 +159,10 @@ export function createAreas({map, drawnAreas = map.areas, scale, ground, buildin
 	}
 
 	addShopFronts(handlers, map, scale);
+
+	if (buildings.floorToRoad) {
+		addFloorRoads(handlers, drawnAreas, map, scale);
+	}
 
 	const isHouse = getHouseTest(
 		map.areas.filter(isBuilding)
@@ -190,7 +223,9 @@ export interface HouseOptions {
 	signs: number;
 	lots?: MappedLot[];
 	makeUpHouses?: boolean;
+	floorToRoad?: boolean;
+	mostUpperFloors?: number;
 }
 
-export const createHouses = ({map, x, y, scale, ground, size, floors, signs, lots = [], makeUpHouses = false}: HouseOptions): TilePart =>
-	withScale(new HouseHandler(map, x, y, {ground, size, floors, signs}, lots, makeUpHouses), scale);
+export const createHouses = ({map, x, y, scale, ground, size, floors, signs, lots = [], makeUpHouses = false, floorToRoad = false, mostUpperFloors}: HouseOptions): TilePart =>
+	withScale(new HouseHandler(map, x, y, {ground, size, floors, signs, floorToRoad, mostUpperFloors}, lots, makeUpHouses), scale);

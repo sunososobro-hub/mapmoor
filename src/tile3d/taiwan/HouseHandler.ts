@@ -1,4 +1,5 @@
 import Handler, {RequestedHeightParams} from '../handlers/Handler.ts';
+import {MaxBuried} from '../slopeFloor.ts';
 import Tile3DFeature from '../features/Tile3DFeature.ts';
 import Tile3DInstance from '../features/Tile3DInstance.ts';
 import Tile3DTerrainMaskGeometry from '../features/Tile3DTerrainMaskGeometry.ts';
@@ -73,6 +74,10 @@ export interface HouseSettings {
 	floors: readonly number[];
 	/** How many different shop signs there are: `shopSign0`, `shopSign1` and so on */
 	signs: number;
+	/** The floor level with the ground along the front, not with the highest corner (#69) */
+	floorToRoad?: boolean;
+	/** No house gets more upper floors than this. 3 when left out */
+	mostUpperFloors?: number;
 }
 
 export default class HouseHandler implements Handler {
@@ -115,14 +120,34 @@ export default class HouseHandler implements Handler {
 			}
 		}
 
+		// The middle of each wall too: the front first
+		const more = this.settings.floorToRoad ? [[0, 0], [0, -depth], [-width / 2, -depth / 2], [width / 2, -depth / 2]] : [];
+
+		for (const house of this.houses) {
+			for (const [x, z] of more) {
+				positions.push(...this.toWorld(house, x, z).map(v => v * this.mercatorScale));
+			}
+		}
+
 		return {
 			positions: new Float64Array(positions),
 			callback: (heights: Float64Array): void => {
+				const count = this.houses.length;
+
 				this.houses = this.houses.filter((house, i) => {
 					const corners = Array.from(heights.slice(i * 4, i * 4 + 4));
-					house.y = Math.max(...corners);
+					const highest = Math.max(...corners);
+					house.y = highest;
 
-					return house.isMapped || house.y - Math.min(...corners) < MaxSlope;
+					if (more.length > 0) {
+						const middles = Array.from(heights.slice(count * 4 + i * more.length, count * 4 + (i + 1) * more.length));
+						// The two front corners and the middle between them
+						const front = Math.max(corners[0], corners[1], middles[0]);
+
+						house.y = Math.max(front, Math.max(highest, ...middles) - MaxBuried);
+					}
+
+					return house.isMapped || highest - Math.min(...corners) < MaxSlope;
 				});
 			}
 		};
@@ -426,7 +451,8 @@ export default class HouseHandler implements Handler {
 
 	private pickRecipe(rnd: SeededRandom, tallShare: number): number {
 		const random = rnd.generate();
-		const floors = random < tallShare ? 3 : (random < tallShare + (1 - tallShare) * 0.65 ? 2 : 1);
+		const drawn = random < tallShare ? 3 : (random < tallShare + (1 - tallShare) * 0.65 ? 2 : 1);
+		const floors = Math.min(drawn, this.settings.mostUpperFloors ?? 3);
 		const candidates = this.settings.floors.map((_, i) => i).filter(i => this.settings.floors[i] === floors);
 
 		if (candidates.length === 0) {
