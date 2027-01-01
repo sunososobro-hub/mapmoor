@@ -13,4 +13,6 @@ export default interface VectorFeatureCollection {
 	seaBarriers?: (VectorPolyline | VectorArea)[];
 	/** The stretches that are bridges (tin-apocalypse#686); the road itself stays in `polylines`. Absent where there are none */
 	bridges?: VectorPolyline[];
+	/** What kind of wood grows where, see `readForestType` (src/forestTypes.ts). Only where a game asked for it and the tile says so */
+	forestTypes?: Uint8Array | null;
 }

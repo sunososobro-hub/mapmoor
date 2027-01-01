@@ -11,6 +11,7 @@ import VectorTilePointHandler from '../handlers/VectorTilePointHandler.ts';
 import {VectorFeature} from '../features/VectorFeature.ts';
 import {getCollectionFromVectorFeatures} from '../utils.ts';
 import type {FetchVectorTile} from './fetchVectorTile.ts';
+import {createForestTypes} from '../../forestTypes.ts';
 
 import {Tile as proto} from './pbf/vector_tile.cjs';
 
@@ -80,15 +81,18 @@ export const PBFTagTypesMap: TagTypesMap = {
 
 /** Woods that are not in OpenStreetMap (docs/woods.md). Older tiles have no such layer */
 const WoodFill = 'woodFill';
+/** What kind of wood grows where (docs/forest-types.md). Older tiles have no such layer */
+const WoodType = 'woodType';
 
 export default class PBFVectorFeatureProvider implements FeatureProvider<VectorFeatureCollection> {
 	/**
 	 * @param fetchTileData the bytes of a tile, null when there is none
 	 * @param options.filledWoods also read the woods OpenStreetMap does not have, as forests with `isFilled`. Left out: as if they were not there
+	 * @param options.forestTypes also say what kind of wood grows where, in `forestTypes` of the collection. Left out: as if nobody knew
 	 */
 	public constructor(
 		private readonly fetchTileData: FetchVectorTile,
-		private readonly options: {filledWoods?: boolean} = {}
+		private readonly options: {filledWoods?: boolean; forestTypes?: boolean} = {}
 	) {
 	}
 
@@ -104,11 +108,20 @@ export default class PBFVectorFeatureProvider implements FeatureProvider<VectorF
 		}
 	): Promise<VectorFeatureCollection> {
 		const vectorTile = await this.fetchTile(x, y, zoom);
+		// Not among the areas: what is no forest there is taken for open ground
+		const forestTypes = vectorTile.layers.get(WoodType);
+
+		vectorTile.layers.delete(WoodType);
 
 		const handlers = PBFVectorFeatureProvider.getVectorTileHandlers(vectorTile);
 		const features = PBFVectorFeatureProvider.getFeaturesFromHandlers(handlers);
+		const collection = getCollectionFromVectorFeatures(features);
 
-		return getCollectionFromVectorFeatures(features);
+		if (forestTypes) {
+			collection.forestTypes = PBFVectorFeatureProvider.getForestTypes(forestTypes, 40075016.68 / (1 << zoom));
+		}
+
+		return collection;
 	}
 
 	/** Only the features whose `type` is one of these: much less work than the whole tile */
@@ -117,6 +130,13 @@ export default class PBFVectorFeatureProvider implements FeatureProvider<VectorF
 		const handlers = PBFVectorFeatureProvider.getVectorTileHandlers(vectorTile);
 
 		return getCollectionFromVectorFeatures(PBFVectorFeatureProvider.getFeaturesFromHandlers(handlers));
+	}
+
+	private static getForestTypes({features}: VectorTile.Layer, size: number): Uint8Array | null {
+		return createForestTypes(features.filter(({type}) => type === VectorTile.FeatureType.Polygon).map(({tags, geometry}) => ({
+			kind: <string>tags.leafType,
+			rings: (<VectorTile.PolygonGeometry>geometry).map(ring => ring.map(([east, south]): [number, number] => [east / size, south / size]))
+		})));
 	}
 
 	private async fetchTile(x: number, y: number, zoom: number, types?: string[]): Promise<VectorTile.Tile> {
@@ -129,6 +149,10 @@ export default class PBFVectorFeatureProvider implements FeatureProvider<VectorF
 
 		const pbf = new Pbf(data);
 		const obj = proto.read(pbf) as PBFTile;
+
+		if (!this.options.forestTypes || types) {
+			obj.layers = obj.layers.filter(({name}) => name !== WoodType);
+		}
 
 		if (!this.options.filledWoods) {
 			obj.layers = obj.layers.filter(({name}) => name !== WoodFill);

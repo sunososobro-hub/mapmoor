@@ -33,6 +33,11 @@ def is_wood(tags):
     return tags.get('natural') == 'wood' or tags.get('landuse') == 'forest' or tags.get('landcover') == 'trees'
 
 
+def is_mangrove(tags):
+    """Trees in the mud, drawn as a wetland"""
+    return tags.get('wetland') == 'mangrove' and not is_wood(tags)
+
+
 def is_ground(tags):
     """Whether the map says what the ground is"""
     return any(key in tags and tags[key] != 'no' and tags[key] not in SAYS_NOTHING.get(key, ()) for key in KEYS) or \
@@ -232,7 +237,10 @@ def main(osm, poly, cover, prj, out):
     with multiprocessing.get_context('fork').Pool() as pool:
         done = dict(pool.imap_unordered(do_block, blocks, chunksize=4))
     pieces = [shapely.from_wkb(piece) for tile in sorted(done) for piece in done[tile]]
+    mangroves = shapely.make_valid(shapes[[is_mangrove(t) for t in tags]])
+    pieces += [piece for piece in polygons(shapely.intersection(mangroves, World.border)) if area_m2(piece, 24) > 50]
     write(pieces, prj, out)
+    print(f'OpenStreetMap: {len(mangroves)} mangroves, drawn as wetland')
     km2 = sum(area_m2(piece, shapely.get_y(shapely.centroid(piece))) for piece in pieces) / 1e6
     print(f'WorldCover: {len(pieces)} woods added in {len(blocks)} blocks, {km2:.0f} km², {sum(shapely.get_num_coordinates(piece) for piece in pieces)} points')
     import woods_report
