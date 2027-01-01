@@ -16,6 +16,7 @@ import splitRowHouses, {CompoundReach, getCompoundOutlines, isInCompound} from '
 import {isSanheyuan} from './taiwan/sanheyuan.ts';
 import separateBuildings from './taiwan/separate.ts';
 import {isTownKind, type Point} from './taiwan/shopFront.ts';
+import keepBuildingsOffRoads from './taiwan/offRoads.ts';
 import createStreetRows, {type LandBox} from './taiwan/streetRows.ts';
 import {join, type TilePart, withScale} from './tilePart.ts';
 import {scaleHeights} from './utils.ts';
@@ -38,16 +39,24 @@ export interface TownOptions {
 	scale: number;
 	houseSize: PartHouseSize;
 	alwaysBusy?: LandBox[];
+	offRoads?: boolean;
 }
 
-export function planTown({map, x, y, scale, houseSize, alwaysBusy}: TownOptions): {
+export function planTown({map, x, y, scale, houseSize, alwaysBusy, offRoads = false}: TownOptions): {
 	areas: VectorArea[]; polylines: VectorPolyline[]; drawnAreas: VectorArea[]; lots: MappedLot[];
 } {
 	// Before anything reads the outlines: no two houses share ground
 	const street = createStreetRows(separateBuildings(map.areas, scale), map.polylines, x, y, scale, {house: houseSize, alwaysBusy});
-	const {polylines} = street;
+	// After the streets have their widths, and before anything else reads the outlines: no house stands on a carriageway
+	const cleared = offRoads ? keepBuildingsOffRoads(street.areas, street.polylines, scale) : null;
+	const {polylines} = cleared ?? street;
+	const standing = cleared ? street.areas.flatMap(area => {
+		const now = cleared.replaced.has(area) ? cleared.replaced.get(area) : area;
+
+		return now ? [now] : [];
+	}) : street.areas;
 	// A courtyard house stays in one piece
-	const areas = splitRowHouses(street.areas, polylines, scale, ({rings}) => (
+	const areas = splitRowHouses(standing, polylines, scale, ({rings}) => (
 		rings.length === 1 && isSanheyuan(rings[0].nodes.slice(1).map(node => [node.x / scale, node.y / scale]))
 	));
 	const {areas: drawnAreas, lots} = replaceMappedHouses(areas, polylines, x, y, scale, houseSize);
