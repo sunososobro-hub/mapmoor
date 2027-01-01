@@ -6,14 +6,15 @@ from pathlib import Path
 
 import contourpy, numpy as np, rasterio, rasterio.features, rasterio.windows, shapely, shapefile
 
-TREES = 10                        # class of WorldCover
+TREES, BUILT = 10, 50             # classes of WorldCover
 CELL = 1 / 12000                  # degrees, of its pixels: 9.3 m north, 8.5 m east
 BLOCK_ZOOM = 12                   # the seams between blocks are edges of map tiles, so nobody sees them
 MARGIN = 24                       # cells read around a block: what crosses a seam is the same from both sides
 BLUR = (1, 8, 28, 56, 70, 56, 28, 8, 1)      # about 1.4 cells: round edges instead of squares
+TOWN_CELLS, TOWN_FROM, TOWN_PULL = 10, 0.25, 0.6       # how built up it is some 100 m around; from this share on it takes more than half trees
 LEAST_M2, LEAST_BESIDE_M2, LEAST_GAP_M2 = 3000, 400, 1000     # a wood on its own; one that goes on a mapped one; a clearing in it
 THIN_M = 4                        # strips less than twice this wide are left out
-SIMPLE_M = 1.5
+SIMPLE_M = 2.5
 M_PER_DEG = 111320
 
 KEYS = ('landuse', 'natural', 'leisure', 'amenity', 'landcover', 'aeroway', 'golf', 'man_made', 'power', 'water', 'wetland', 'waterway',
@@ -44,18 +45,20 @@ def find_woods(classes, transform, woods, roads):
     shape = classes.shape
     trees = classes == TREES
     known = classes != 0
+    town = np.clip(around(classes == BUILT) - TOWN_FROM, 0, 1)
     if len(roads):
-        # a road through a wood is one cell or two of something else, and the trees go up to it all the same
+        # a road through a wood is one cell or two of something else, and the trees go up to it all the same. In a town that would be the trees along a street
         road = rasterio.features.rasterize(roads, shape, transform=transform, all_touched=True).astype(bool)
         for axis in (0, 1):
             road |= shift(road, 1, axis) | shift(road, -1, axis)
-        known &= trees | ~road
+        known &= trees | ~road | (town > 0)
     if len(woods):
         mapped = rasterio.features.rasterize(woods, shape, transform=transform).astype(bool)
         trees, known = trees | mapped, known | mapped          # so that what is added goes right up to them
     weight = blur(known.astype(np.float32))
     share = blur((trees & known).astype(np.float32)) / np.maximum(weight, 1e-3)
     share[weight < 0.05] = 0
+    share -= town * TOWN_PULL              # trees along a street and in yards are no wood, a wooded hill in a town is
     rows, columns = shape
     x = transform.c + (np.arange(columns) + 0.5) * transform.a
     y = transform.f + (np.arange(rows) + 0.5) * transform.e
@@ -76,6 +79,16 @@ def blur(cells):
     for axis in (0, 1):
         cells = sum(shift(cells, i - len(BLUR) // 2, axis) * (b / sum(BLUR)) if i != len(BLUR) // 2 else cells * (b / sum(BLUR)) for i, b in enumerate(BLUR))
     return cells
+
+
+def around(cells):
+    """The share of such cells in the square of TOWN_CELLS to every side; beyond the edge there is what lies at the edge"""
+    width = 2 * TOWN_CELLS + 1
+    sums = np.pad(cells.astype(np.float32), TOWN_CELLS, mode='edge')
+    for axis in (0, 1):
+        sums = np.cumsum(np.insert(sums, 0, 0, axis=axis), axis=axis, dtype=np.float64)
+        sums = np.take(sums, range(width, sums.shape[axis]), axis=axis) - np.take(sums, range(0, sums.shape[axis] - width), axis=axis)
+    return sums / width ** 2
 
 
 def area_m2(shape, lat):
@@ -159,12 +172,12 @@ def do_block(tile):
     classes, transform = read_cover(World.cover, *box)
     if not (classes == TREES).any():
         return tile, []
-    around = shapely.box(transform.c, transform.f + transform.e * classes.shape[0], transform.c + transform.a * classes.shape[1], transform.f)
-    near = {name: shapes[np.sort(tree.query(around, predicate='intersects'))] for name, (shapes, tree) in World.shapes.items()}
+    reach = shapely.box(transform.c, transform.f + transform.e * classes.shape[0], transform.c + transform.a * classes.shape[1], transform.f)
+    near = {name: shapes[np.sort(tree.query(reach, predicate='intersects'))] for name, (shapes, tree) in World.shapes.items()}
     found = find_woods(classes, transform, near['woods'], near['roads'])
     found = shapely.intersection(found, World.border)
     clip = shapely.box(*box)
-    pieces = [part for piece in tidy(found, clipped(np.concatenate([near['ground'], near['woods']]), around), near['woods'], lat)
+    pieces = [part for piece in tidy(found, clipped(np.concatenate([near['ground'], near['woods']]), reach), near['woods'], lat)
               for part in polygons(shapely.intersection(piece, clip))]
     return tile, [shapely.to_wkb(piece) for piece in pieces if area_m2(piece, lat) > 50]
 

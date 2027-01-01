@@ -77,6 +77,24 @@ class Rules(unittest.TestCase):
         road = shapely.LineString([(LON, LAT - 0.005), (LON + 0.01, LAT - 0.005)])
         self.assertTrue(shapely.is_empty(find(land(), roads=[road])))
 
+    def test_trees_along_a_street_are_no_wood_but_a_hill_in_a_town_is(self):
+        def town(classes):
+            classes[:] = 50
+            classes[98:103, :] = 10             # an avenue
+            classes[100, :] = 50
+            classes[130:170, 100:140] = 10      # a hill of 340 m
+        street = shapely.LineString([(LON, LAT - 100.5 * woods.CELL), (LON + SIZE * woods.CELL, LAT - 100.5 * woods.CELL)])
+        found = find(land(town), roads=[street])
+        self.assertTrue(has(found, 120, 150))
+        self.assertGreater(cells(found), 0.85 * 1600)
+        self.assertTrue(shapely.is_empty(shapely.intersection(found, box(0, 90, 200, 110))))
+
+    def test_a_village_beside_a_wood_moves_its_edge_by_less_than_a_cell(self):
+        def half(classes):
+            classes[:] = 50
+            classes[:, :100] = 10
+        self.assertAlmostEqual(cells(find(land(half))) / SIZE, 99.4, delta=0.9)
+
     def test_crumbs_and_needle_holes_go(self):
         def speckled(classes):
             classes[20:23, 20:23] = 10          # 9 cells, some 700 m2
