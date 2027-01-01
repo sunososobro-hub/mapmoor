@@ -163,6 +163,15 @@ function readWindowWall(triangle: WallVertex[], along: (v: WallVertex) => number
 	return across && up ? {s, y, across, up} : null;
 }
 
+/** Strictly in the triangle, whichever way it goes round */
+function isInCorners([ax, bx, cx]: number[], [ay, by, cy]: number[], x: number, y: number): boolean {
+	const p = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+	const q = (cx - bx) * (y - by) - (cy - by) * (x - bx);
+	const r = (ax - cx) * (y - cy) - (ay - cy) * (x - cx);
+
+	return p > 0 && q > 0 && r > 0 || p < 0 && q < 0 && r < 0;
+}
+
 /**
  * The windows painted on one wall: whole frames, even where the wall ends inside one
  *
@@ -192,6 +201,11 @@ export function findPaintedWindows(
 		const corners = s.map((at, k) => [at, y[k]]);
 		// Its box is not enough: a long thin piece left over from a cut has a box that covers what it does not show
 		const shows = (from: number, to: number, bottom: number, top: number): boolean => {
+			// Nearly always the middle is in it, and that is enough
+			if (to - from > Slack * 4 && top - bottom > Slack * 4 && isInCorners(s, y, (from + to) / 2, (bottom + top) / 2)) {
+				return true;
+			}
+
 			let part = corners;
 
 			for (const [axis, sign, edge] of [[0, 1, from], [0, -1, to], [1, 1, bottom], [1, -1, top]]) {
