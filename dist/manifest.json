@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "1b2298c91171d3d3",
+  "build": "9b0f31bbb88bc801",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -69,6 +69,7 @@
     "extendSeaToWalls",
     "findOpeningFaults",
     "findPaintedWindows",
+    "findWallPlaces",
     "fitOpenings",
     "getAreaQualifiers",
     "getBarrierTypes",
@@ -160,9 +161,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 616750,
-      "gzip": 212298,
-      "sha256": "81f2fe4e78e294c31ca05399b9fe5c83a3c077b071b11e93af20776d13296503"
+      "bytes": 623496,
+      "gzip": 215262,
+      "sha256": "0cc883ef03334d022817db311ff8668f05e594790bafc870f19586da842efb4d"
     },
     "loader.js": {
       "bytes": 8946,
@@ -190,9 +191,9 @@
       "sha256": "88d25cd4918014004ceedbaa1bdcb7386335208dfdd6484f7b7215eaf09b60b6"
     },
     "buildings.d.ts": {
-      "bytes": 11996,
-      "gzip": 4405,
-      "sha256": "eaedfeb47e3e6a97f10c217f4433d6b5dbd21d2c8920edc5af1f9b267f2bac50"
+      "bytes": 14598,
+      "gzip": 5236,
+      "sha256": "0c45858f84933449a2c95fb9eac742fe8a4a22cfeeaeef6d90d90ccfd3b73b4b"
     },
     "shore.d.ts": {
       "bytes": 17656,
