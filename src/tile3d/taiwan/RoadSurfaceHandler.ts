@@ -4,7 +4,7 @@ import Tile3DHuggingGeometry from '../features/Tile3DHuggingGeometry.ts';
 import {ZIndexMap} from '../features/Tile3DProjectedGeometry.ts';
 import Tile3DProjectedGeometryBuilder from '../builders/Tile3DProjectedGeometryBuilder.ts';
 import {Tile3DRingType} from '../builders/Tile3DRing.ts';
-import {getMaterialNumber, GroundMaterial, GroundMaterialNumbers} from '../groundMaterials.ts';
+import {getMaterialNumber, GroundMaterial, GroundMaterialNumbers, isPartOfGround} from '../groundMaterials.ts';
 import VectorFeatureCollection from '../../vector/features/VectorFeatureCollection.ts';
 import VectorPolyline from '../../vector/features/VectorPolyline.ts';
 import Vec2 from '../../math/Vec2.ts';
@@ -51,7 +51,7 @@ export default class RoadSurfaceHandler implements Handler {
 		this.size = TileSize / scale;
 		this.roads = collection.polylines
 			.filter(({descriptor, nodes}) => descriptor.type === 'path' && descriptor.pathType === 'roadway' &&
-				HardMaterials.includes(descriptor.pathMaterial) && nodes.length > 1)
+				HardMaterials.includes(descriptor.pathMaterial) && nodes.length > 1 && !isPartOfGround(descriptor))
 			.map(({descriptor, nodes}) => ({
 				points: nodes.map(toMeters),
 				halfWidth: (descriptor.width || 2) / 2,
@@ -202,6 +202,14 @@ export default class RoadSurfaceHandler implements Handler {
 			points.slice(1).forEach((b, i) => segments.addAround(
 				{a: points[i], b, half: halfWidth, isBig: getRank(roadClass) === 3}, [points[i], b], halfWidth + 8
 			));
+		}
+
+		// The kerb of a street leaves room for a way over the quay, as for any other that joins it
+		for (const {descriptor, nodes} of this.collection.polylines.filter(({descriptor}) => isPartOfGround(descriptor))) {
+			const half = (descriptor.width || 2) / 2;
+			const points = nodes.map(({x, y}): Point => [x / this.scale, y / this.scale]);
+
+			points.slice(1).forEach((b, i) => segments.addAround({a: points[i], b, half, isBig: false}, [points[i], b], half + 8));
 		}
 
 		for (const {descriptor, rings} of this.collection.areas) {

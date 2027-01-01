@@ -24,7 +24,9 @@ export type GroundKind =
 	PathType | 'runway' | 'railway' | 'tramway' |
 	'pavement' | 'asphalt' | 'roadwayArea' | 'roadwayIntersection' | 'quay' | 'water' | 'pitch' | 'manicuredGrass' |
 	'garden' | 'construction' | 'buildingConstruction' | 'grass' | 'rock' | 'sand' | 'farmland' | 'helipad' |
-	'shrubbery' | 'forest' | 'harbour' | 'building' | 'buildingPart';
+	'shrubbery' | 'forest' | 'harbour' | 'building' | 'buildingPart' |
+	/** Made of what its neighbours say, see `typeGround` */
+	'ground';
 
 export interface GroundQuery {
 	kind: GroundKind;

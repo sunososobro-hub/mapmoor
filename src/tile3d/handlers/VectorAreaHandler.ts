@@ -47,7 +47,13 @@ const FringeWidths: Partial<Record<GroundMaterial, number>> = {
 	manicured_grass: 5, garden: 5, soil: 5, grass: 5,
 	rock: 5, sand: 5, forest_floor: 5, generic_pitch: 5,
 	farmland_1: 5, farmland_2: 5, farmland_3: 5,
-	asphalt: 2
+	asphalt: 2, gravel: 3
+};
+
+/** One repeat of the picture on ground the map says nothing about: meters, or map units as the areas that have it always did */
+const BareGround: Partial<Record<GroundMaterial, {meters?: number; units?: number}>> = {
+	concrete: {meters: SlabSize}, paving_stones: {meters: PavementSize}, gravel: {meters: 2}, forest_floor: {units: 15}, soil: {units: 25}, grass: {units: 25},
+	sand: {units: 12}, rock: {units: 32}, asphalt: {units: 20}, cobblestone: {units: 6}
 };
 
 /** What the game says about its buildings */
@@ -587,6 +593,19 @@ export default class VectorAreaHandler implements Handler {
 					uvScale: SlabSize * this.mercatorScale,
 					addUsageMask: true,
 				});
+			}
+			case 'ground': {
+				const material = <GroundMaterial>this.descriptor.material;
+				const repeat = BareGround[material];
+
+				// A name from another version of the rules: the land is left as it is
+				return repeat ? this.handleGenericSurface({
+					material,
+					isOriented: false,
+					zIndex: ZIndexMap.Quay,
+					uvScale: repeat.units ?? repeat.meters * this.mercatorScale,
+					addUsageMask: material === 'concrete'
+				}) : [];
 			}
 			case 'helipad': {
 				return [
