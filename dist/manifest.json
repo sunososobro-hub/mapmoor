@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "77ce383f2fa51b48",
+  "build": "e3564dbb2fee7b2b",
   "exports": [
     "ChoiceNames",
     "MaterialNames",
@@ -85,6 +85,7 @@
     "loadFineLand",
     "loadLandHeights",
     "mapmoorInfo",
+    "moleRule",
     "movePolesOffRoads",
     "moveShore",
     "neighbourRules",
@@ -112,9 +113,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 551948,
-      "gzip": 185134,
-      "sha256": "69f3fdd7183bcafe18b4c5ee919cd42fa1109855cd6005c9e44e8d11bf202631"
+      "bytes": 552188,
+      "gzip": 185168,
+      "sha256": "45244b6e49c4c8940efa10bf62e91266135f1332646241c7e4cf33dde54d0ace"
     },
     "loader.js": {
       "bytes": 8946,
@@ -167,9 +168,9 @@
       "sha256": "a20e045bc50c62d74b9910e260107308594958ee856576a6830b3059214db60a"
     },
     "neighbours.d.ts": {
-      "bytes": 11829,
-      "gzip": 4120,
-      "sha256": "cf33f8375442b764c6f73706c6db669624799dd8c3fa37b1369b4849c5caa0df"
+      "bytes": 11967,
+      "gzip": 4154,
+      "sha256": "f51ed3f3d31d2f4885ac48f03820e31e6c4474ec0ae579fa4efb038b28f62e8f"
     }
   }
 }

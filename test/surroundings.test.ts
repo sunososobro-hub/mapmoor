@@ -193,7 +193,7 @@ test('a game sets its own numbers by name; a name there is not is an error', () 
 });
 
 // Blocks (#87). A basin to the west of x 200, a street along x 300, and a service road between them that ends at the street
-const harbour = pick('harbourRoad', 'harbour', 'harbourSide', 'wharf', 'apron');
+const harbour = pick('harbourRoad', 'harbour', 'harbourSide', 'mole', 'apron');
 const front = [area(1, { type: 'water' }, box(0, 60, 200, 400)), area(4, { type: 'harbour', harbourKind: 'basin' }, box(0, 60, 200, 400))];
 const street = (id: number, points: Point[]) => road(id, points, { roadClass: 'tertiary' });
 const block: World = { areas: front, lines: [street(11, [[200, 60], [300, 60], [300, 400], [200, 400]]), road(10, [[250, 60], [250, 300]])] };

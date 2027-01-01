@@ -246,7 +246,7 @@ export const woodsideRule: GroundRule = {
 
 /** The ground between a basin and the first street behind it is one piece of concrete, whatever its size up to a few hundred meters (#87) */
 export const harbourRule: BlockRule = {
-	name: 'harbour', kind: 'block', needs: ['basin', 'port', 'breakwater'], hints: ['water'], maxSpan: 400, maxSize: 80000,
+	name: 'harbour', kind: 'block', needs: ['basin', 'port', 'breakwater'], maxSpan: 400, maxSize: 80000,
 	evidence: [
 		{name: 'basin', edge: 'basin', full: 0.1, weight: 0.6},
 		{name: 'port', inside: 'port', full: 0.5, weight: 0.6},
@@ -260,6 +260,15 @@ export const harbourRule: BlockRule = {
 
 /** Where the service roads let such a block run out into the land, it ends at them */
 export const harbourSideRule: BlockRule = {...harbourRule, name: 'harbourSide', isCutByLanes: true};
+
+/** `wharfRule` for a wider mole, and up to a wall on it as well. In the place of the other */
+export const moleRule: GroundRule = {
+	...wharfRule, name: 'mole', evidence: [
+		{name: 'mole', between: 'basin', and: ['water', 'breakwater', 'wall'], full: 45, none: 70, weight: 1},
+		{name: 'park', inside: 'park', weight: -0.6},
+		{name: 'forest', inside: 'forest', weight: -0.6}
+	], beside: {kind: 'basin', within: 65}
+};
 
 /** What these leave because it goes on along the coast for too long: between a basin and the street, the houses or the other water behind it */
 export const apronRule: GroundRule = {
@@ -280,7 +289,7 @@ export const harbourRoadRule: NeighbourRule = {
 };
 
 const allRules: readonly Rule[] = Object.freeze([
-	waterwayRule, pathRule, wharfRoadRule, harbourRule, harbourSideRule, wharfRule, apronRule, shoreRule, yardRule, woodsideRule, harbourRoadRule
+	waterwayRule, pathRule, wharfRoadRule, harbourRule, harbourSideRule, wharfRule, moleRule, apronRule, shoreRule, yardRule, woodsideRule, harbourRoadRule
 ]);
 
 /** All the rules there are, for lines and for ground. More can come: a game names those it wants. Of two about the same thing the first counts */

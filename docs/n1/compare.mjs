@@ -62,7 +62,8 @@ const [before, after] = [await bundle('old', tinBefore), await bundle('new', tin
 for (const code of [before, after])  code.setMapmoor(Mapmoor);
 
 const tileAt = (lat, lon) => [Math.floor((lon + 180) / 360 * 65536), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 65536)];
-const Places = {'綠島': [54881, 28531], '九份': [54949, 28043], '烏來': [54894, 28100], '豐原': [54744, 28214], '中壢': tileAt(24.9123, 121.1440), '台北101': tileAt(25.0339, 121.5645)};
+// PLACES='烏石=24.869,121.84 …' takes others
+const Places = process.env.PLACES ? Object.fromEntries(process.env.PLACES.split(' ').map(p => p.split('=')).map(([name, at]) => [name, tileAt(...at.split(',').map(Number))])) : {'綠島': [54881, 28531], '九份': [54949, 28043], '烏來': [54894, 28100], '豐原': [54744, 28214], '中壢': tileAt(24.9123, 121.1440), '台北101': tileAt(25.0339, 121.5645)};
 const Size = 40075016.68 / 65536;
 
 /** As TerrainSystem, TileSystem and MapWorkerSystem put it together */
