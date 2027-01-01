@@ -102,8 +102,12 @@ export default class SeaWallFacing {
 	}
 
 	private looksOut(at: Point, along: number): boolean {
-		return [Math.PI / 2, -Math.PI / 2].some(side =>
-			this.rules.fan.filter(degrees => this.seesSea(at, along + side + degrees * Math.PI / 180)).length >= this.rules.least);
+		return [Math.PI / 2, -Math.PI / 2].some(side => this.isOpenTo(at, along + side));
+	}
+
+	/** Whether the open sea is seen from a place at the water's edge, looking out that way. Radians */
+	public isOpenTo(at: Point, angle: number): boolean {
+		return this.rules.fan.filter(degrees => this.seesSea(at, angle + degrees * Math.PI / 180)).length >= this.rules.least;
 	}
 
 	private seesSea([x, z]: Point, angle: number): boolean {
@@ -135,7 +139,7 @@ export default class SeaWallFacing {
 	}
 
 	/** 0 land, 1 the water of a harbour, 2 other water */
-	private getGround(x: number, z: number): 0 | 1 | 2 {
+	public getGround(x: number, z: number): 0 | 1 | 2 {
 		const [i, j] = [Math.round(x / Probe), Math.round(z / Probe)];
 		const key = i * 100000 + j;
 		let ground = this.water.get(key);

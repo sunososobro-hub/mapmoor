@@ -35,12 +35,12 @@ const shift = (features: any[], x: number, z: number): any[] => structuredClone(
 	return feature;
 });
 
-function build(polylines: any[], options: {height?: (x: number, z: number) => number; areas?: any[]; around?: ShoreOnTile[]; sizes?: object} = {}): SeaWalls | null {
+function build(polylines: any[], options: {extend?: boolean; height?: (x: number, z: number) => number; areas?: any[]; around?: ShoreOnTile[]; sizes?: object} = {}): SeaWalls | null {
 	const map = {areas: options.areas ?? areas, polylines};
 	const own = getShoreOnTile(map);
 	const coast = getCoast(map, own, options.around ?? [], options.height ?? (() => 0), scale);
 
-	return getSeaWalls({polylines, own, around: options.around ?? [], coast, scale, materialNumbers: numbers, sizes: options.sizes});
+	return getSeaWalls({polylines, own, around: options.around ?? [], coast, scale, materialNumbers: numbers, sizes: options.sizes, extend: options.extend});
 }
 
 /** Each face: both ends, and the heights in meters */
@@ -179,6 +179,48 @@ describe('walls against the sea', () => {
 		});
 		expect(Math.max(...getFaces(a).flatMap(([, az, , bz]) => [az, bz]))).toBeLessThan(Size + 0.05);
 		expect(Math.min(...getFaces(b).flatMap(([, az, , bz]) => [az, bz]))).toBeGreaterThan(-0.05);
+	});
+
+	describe('going on where the map has none', () => {
+		// the wall of the map ends at the edge of the mole, which goes on to its head at z 150
+		const drawn = wall(1, [[207, 320], [207, 260], [201, 258]]);
+		const west = (walls: SeaWalls): number => Math.min(...getFaces(walls).flatMap(([, az, , bz]) => [az, bz]));
+
+		test('only when it is asked for, along the sea to the head of the mole', () => {
+			expect(west(build([drawn]))).toBeGreaterThan(255);
+
+			const longer = build([drawn], {extend: true});
+
+			expect(west(longer)).toBeLessThan(155);
+			expect(west(longer)).toBeGreaterThan(149);
+			expectHeight(longer, 4);
+			// on the mole, and behind the slope at its edge: the squares of the ground are 2.4 wide there
+			getFaces(longer).filter(([, az, , bz]) => Math.max(az, bz) < 250).forEach(([ax, , bx]) => expect(Math.min(ax, bx)).toBeGreaterThan(202.38));
+			expect(isPassable(longer, [200.5, 200], [214, 200])).toBe(false);
+		});
+
+		test('a road goes through there as well', () => {
+			expect(isPassable(build([drawn, road(5, [200, 200], [214, 200])], {extend: true}), [200.5, 200], [214, 200])).toBe(true);
+		});
+
+		test('not where the wall ends away from the water, nor in front of another, nor on land without a harbour behind', () => {
+			const same = (polylines: any[], others = areas): void => {
+				expect(build(polylines, {extend: true, areas: others}).faces).toEqual(build(polylines, {areas: others}).faces);
+			};
+
+			same([wall(1, [[209, 320], [209, 260]])]);
+			same([drawn, wall(2, [[208, 250], [208, 152]])]);
+			same([drawn], [areas[0]]);
+		});
+
+		test('not across the mouth of a harbour, where the map leaves a sliver of land between two waters', () => {
+			const mouth = [
+				area({type: 'water'}, [[-Size, -Size], [200, -Size], [200, 2 * Size], [-Size, 2 * Size]]),
+				area({type: 'water'}, box(202, 100, 300, 250)), area({type: 'harbour', harbourKind: 'basin'}, box(202, 100, 300, 250))
+			];
+
+			expect(west(build([drawn], {extend: true, areas: mouth}))).toBeGreaterThan(245);
+		});
 	});
 
 	test('no wall against the sea, nothing; no sea, all low', () => {

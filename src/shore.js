@@ -86,8 +86,8 @@ export function getQuayWalls({coast, roads = [], scale, materialNumbers}) {
 	return walls && toPlain(walls);
 }
 
-export function createSeaWalls({map, own, around, coast, scale, materialNumbers, sizes, facing}) {
-	const built = buildSeaWalls({polylines: map.polylines, own, around, coast, scale, materialNumbers, sizes, facing});
+export function createSeaWalls({map, own, around, coast, scale, materialNumbers, sizes, facing, extend}) {
+	const built = buildSeaWalls({polylines: map.polylines, own, around, coast, scale, materialNumbers, sizes, facing, extend});
 
 	return built && {...built, walls: toPlain(built.walls)};
 }

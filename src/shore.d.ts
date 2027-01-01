@@ -256,6 +256,21 @@ export interface SeaWallFacing {
 	along: number;
 }
 
+/**
+ * Where a wall goes on that the map does not have: its line ends at the water's edge on a narrow mole between the sea and a harbour, and the
+ * mole goes on. Along the side of the sea, to the head of the mole or to what stands there. Meters
+ */
+export interface SeaWallExtension {
+	/** So near to the water's edge the wall of the map ends (6) */
+	touch: number;
+	/** How wide the mole is, at least and at most (8, 50), and for how long it may be wider (25) */
+	mole: [number, number];
+	wider: number;
+	/** Shorter ones are not built (15), and one that would be longer is not either (300) */
+	shortest: number;
+	longest: number;
+}
+
 export interface SeaWalls {
 	/** For the list of what stands on the ground, as `getQuayWalls` */
 	walls: QuayWalls;
@@ -280,6 +295,8 @@ export declare function createSeaWalls(options: {
 	materialNumbers: Pick<GroundMaterialNumbers, 'concrete_wall' | 'sea_wall'>;
 	sizes?: Partial<SeaWallSizes>;
 	facing?: Partial<SeaWallFacing>;
+	/** Off unless it is asked for: nobody drew these walls. `true` for the numbers of `SeaWallExtension` as they are */
+	extend?: boolean | Partial<SeaWallExtension>;
 }): SeaWalls | null;
 /** Bollards on the quays, and tyres on their walls. `getHeights`: in meters. `isClear`: nothing is in the way of a bollard */
 export declare function getQuayFittings(options: {

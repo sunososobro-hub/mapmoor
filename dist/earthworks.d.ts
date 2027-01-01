@@ -97,6 +97,8 @@ export interface Coast {
 	isWater(x: number, z: number): boolean;
 	/** In the water of a harbour as the map draws it */
 	isInBasin(x: number, z: number): boolean;
+	/** The water's edge, in pieces of ten meters at most around the tile and in longer ones far away */
+	getEdges(): readonly CoastEdge[];
 	getQuayEdges(): CoastEdge[];
 	hasCell(cellX: number, cellZ: number): boolean;
 	getLevel(cellX: number, cellZ: number, level: number): CoastCorner[];
