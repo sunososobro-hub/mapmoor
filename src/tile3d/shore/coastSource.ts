@@ -25,6 +25,20 @@ export interface BarrierOnTile {
 	outline?: Outline;
 }
 
+/** A wall against the sea (`wall=seawall`), as `seaWalls.ts` builds it */
+export interface SeaWallOnTile {
+	/** Of the way of the map: its pieces on other tiles have the same */
+	id: number;
+	line: Point[];
+	/** Meters, where the map has it */
+	height?: number;
+	/** The south-west corner of the tile it is from: what is beyond it is on the next one too */
+	corner: Point;
+}
+
+/** The features of the tiles that `ShoreOnTile.seaWalls` is read from */
+export const SeaWallTypes = ['wall'];
+
 /** The kinds of `seaBarrier` that are read for `ShoreOnTile.barriers` */
 export const BarrierTypes = ['seaBreakwater', 'seaGroyne'];
 
@@ -37,6 +51,8 @@ export interface ShoreOnTile {
 	breakwaters?: Outline[];
 	/** Not among the others: what the tetrapods go on where no wall is (tile3d/breakwaterArmour.ts) */
 	barriers?: BarrierOnTile[];
+	/** Only where there are some */
+	seaWalls?: SeaWallOnTile[];
 }
 
 const toOutline = ({rings}: VectorArea): Outline => rings.map(({type, nodes}) => (
@@ -44,7 +60,9 @@ const toOutline = ({rings}: VectorArea): Outline => rings.map(({type, nodes}) =>
 ));
 
 /** Before `layQuays`, which takes the harbours out */
-export function getShoreOnTile({areas, seaBarriers = []}: Pick<VectorFeatureCollection, 'areas' | 'seaBarriers'>): ShoreOnTile {
+export function getShoreOnTile(
+	{areas, polylines = [], seaBarriers = []}: Pick<VectorFeatureCollection, 'areas' | 'seaBarriers'> & Partial<Pick<VectorFeatureCollection, 'polylines'>>
+): ShoreOnTile {
 	const pick = (isWanted: (area: VectorArea) => boolean): Outline[] => areas.filter(isWanted).map(toOutline);
 	const barriers = seaBarriers.flatMap((barrier): BarrierOnTile[] => {
 		const {barrierKind: kind, width} = barrier.descriptor;
@@ -60,8 +78,16 @@ export function getShoreOnTile({areas, seaBarriers = []}: Pick<VectorFeatureColl
 		}];
 	});
 
+	const seaWalls = polylines.filter(({descriptor, nodes}) => descriptor.isSeaWall && nodes.length > 1).map((wall): SeaWallOnTile => ({
+		id: wall.osmReference?.id ?? 0,
+		line: wall.nodes.map((n): Point => [n.x, n.y]),
+		...(wall.descriptor.hasMappedHeight ? {height: wall.descriptor.height} : {}),
+		corner: [0, 0]
+	}));
+
 	return {
 		...(barriers.length > 0 ? {barriers} : {}),
+		...(seaWalls.length > 0 ? {seaWalls} : {}),
 		water: pick(({descriptor}) => descriptor.type === 'water'),
 		basins: pick(({descriptor}) => descriptor.type === 'harbour' && descriptor.harbourKind === 'basin'),
 		ports: pick(({descriptor}) => descriptor.type === 'harbour' && descriptor.harbourKind !== 'basin'),
@@ -79,9 +105,14 @@ export function moveShore(shore: ShoreOnTile, x: number, z: number): ShoreOnTile
 		...(barrier.outline ? {outline: move([barrier.outline])[0]} : {})
 	}));
 
+	const seaWalls = shore.seaWalls?.map(wall => ({
+		...wall, line: wall.line.map(([px, pz]): Point => [px + x, pz + z]), corner: <Point>[wall.corner[0] + x, wall.corner[1] + z]
+	}));
+
 	return {
 		water: move(shore.water), basins: move(shore.basins), ports: move(shore.ports), breakwaters: move(shore.breakwaters ?? []),
-		...(barriers ? {barriers} : {})
+		...(barriers ? {barriers} : {}),
+		...(seaWalls ? {seaWalls} : {})
 	};
 }
 

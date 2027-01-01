@@ -31,6 +31,10 @@ export interface VectorPolylineDescriptor {
 	/** What it is by its neighbours (`typeLines`) */
 	judged?: {rule: string; type: string; confidence: number; width?: number; waterDepth?: number; material?: string; partOf?: 'quay'; isAsMapped?: boolean};
 	wallType?: 'stone' | 'concrete' | 'hedge';
+	/** A wall against the sea (`wall=seawall`), see `createSeaWalls` */
+	isSeaWall?: boolean;
+	/** `height` of a wall against the sea is the map's, not the usual one */
+	hasMappedHeight?: boolean;
 	/** OSM highway value of a roadway */
 	roadClass?: string;
 	/** The surface tag as the map has it, see `groundMaterials.ts` */

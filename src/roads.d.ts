@@ -310,9 +310,12 @@ export interface PolygonTools {
 
 /** Every material code there is. Codes are only ever added, never renamed or removed */
 export declare function getGroundMaterials(): GroundMaterial[];
-/** `hasRoadSurface`: `createRoadSurface` paves the junctions, and the roads run on below it */
+/**
+ * `hasRoadSurface`: `createRoadSurface` paves the junctions, and the roads run on below it. `hasSeaWalls`: `createSeaWalls` builds the
+ * walls against the sea, and they are left out here
+ */
 export declare function createMapObjects(options: {
-	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>; scale: number; ground: GroundSettings; hasRoadSurface?: boolean;
+	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>; scale: number; ground: GroundSettings; hasRoadSurface?: boolean; hasSeaWalls?: boolean;
 }): MapObjects;
 /** Poles, towers and the wires between them, from the map */
 export declare function createPowerlines(options: {map: VectorFeatureCollection; scale: number}): TilePart<Thing>;
