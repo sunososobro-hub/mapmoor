@@ -23,6 +23,11 @@ const HillOver = 3;
 const HillNear = 8;
 /** Any other shore is as high as the survey says from here on. Meters: what the map of a tile has beyond its edge */
 const ShoreBank = 8.5;
+/**
+ * Where a hill stays behind a wall: level for so long, or the squares of the ground that touch the wall pull its top up and down, then up to
+ * the hill until here. Meters
+ */
+const HillBank = [4, 18];
 /** A shore this near to a harbour of the map is a quay. Meters */
 const Beside = 3;
 /** Water higher than this is a lake or a river, however wide: [all of the sea, none of it]. Meters */
@@ -420,7 +425,10 @@ export default class Coast {
 		// A hill that stays behind a wall begins at the top of that wall (tin-apocalypse#1207). From the bed up there was a ditch
 		// behind it: the wall hung in the air like a grey strip, and the ground beside it was torn to spikes
 		const foot = isQuay ? bed + (QuayTop * scale - bed) * hill : bed;
-		const land = foot + (natural - foot) * smoothstep(0, ShoreBank * scale, distance);
+		const kept = isQuay ? hill : 0;
+		const land = foot + (natural - foot) * smoothstep(
+			HillBank[0] * kept * scale, (ShoreBank + (HillBank[1] - ShoreBank) * kept) * scale, distance
+		);
 
 		return land + (QuayTop * scale - land) * quay;
 	}
