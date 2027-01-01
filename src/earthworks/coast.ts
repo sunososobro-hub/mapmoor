@@ -88,6 +88,8 @@ interface Place {
 	toEdge: Point;
 	/** 0 to 1: level with the quays */
 	quay: number;
+	/** 0 to 1: would be level with the quays, but a hill stays there */
+	hill: number;
 	/** 0 to 1: does the water here belong to the sea */
 	sea: number;
 	natural: number;
@@ -374,6 +376,7 @@ export default class Coast {
 		const isWater = this.shore.isInside(x, z);
 		const sea = this.getSea(x, z);
 		let quay = 0;
+		let kept = 0;
 
 		if (sea > 0 && !isWater && distance < ReachMeters * this.scale) {
 			const away = Math.max(
@@ -389,7 +392,10 @@ export default class Coast {
 			const behind = smoothstep(HillNear, QuayWidth, distance / this.scale);
 			const hill = HillFrom[0] + (HillFrom[1] - HillFrom[0]) * behind;
 
-			quay = (1 - smoothstep(0, QuayBank, away)) * (1 - smoothstep(hill, hill + HillOver, natural / this.scale)) * sea;
+			const isHill = smoothstep(hill, hill + HillOver, natural / this.scale);
+
+			quay = (1 - smoothstep(0, QuayBank, away)) * (1 - isHill) * sea;
+			kept = (1 - smoothstep(0, QuayBank, away)) * isHill * sea;
 		}
 
 		if (edge) {
@@ -397,12 +403,12 @@ export default class Coast {
 		}
 
 		return {
-			distance: isWater ? -distance : distance, isQuay: edge?.isQuay ?? false, toEdge: edge ? [way[0], way[1]] : [0, 0], quay, sea, natural
+			distance: isWater ? -distance : distance, isQuay: edge?.isQuay ?? false, toEdge: edge ? [way[0], way[1]] : [0, 0], quay, hill: kept, sea, natural
 		};
 	}
 
 	/** @param margin see `Margin`. 0 gives the ground as it is drawn */
-	private getGround({distance, isQuay, quay, sea, natural}: Place, margin: number = Margin): number {
+	private getGround({distance, isQuay, quay, hill, sea, natural}: Place, margin: number = Margin): number {
 		const {scale} = this;
 		const surface = natural * (1 - sea);
 
@@ -411,7 +417,10 @@ export default class Coast {
 		}
 
 		const bed = surface - BedDepth * scale * sea;
-		const land = bed + (natural - bed) * smoothstep(0, ShoreBank * scale, distance);
+		// A hill that stays behind a wall begins at the top of that wall (tin-apocalypse#1207). From the bed up there was a ditch
+		// behind it: the wall hung in the air like a grey strip, and the ground beside it was torn to spikes
+		const foot = isQuay ? bed + (QuayTop * scale - bed) * hill : bed;
+		const land = foot + (natural - foot) * smoothstep(0, ShoreBank * scale, distance);
 
 		return land + (QuayTop * scale - land) * quay;
 	}
