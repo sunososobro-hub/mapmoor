@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "0b3d7876b0834ab1",
+  "build": "c056ffb65cdf4f1a",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -74,6 +74,7 @@
     "getBridgeMarks",
     "getBridgePlacesBeyond",
     "getBuildingMaterials",
+    "getBuildingPads",
     "getBuildingParams",
     "getCornerWeights",
     "getDeckEdge",
@@ -157,9 +158,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 605290,
-      "gzip": 207795,
-      "sha256": "7e8759a3e3c26187d6e64fa62f73431e6efd0dcb2681a2cac13a48eb1197ee2d"
+      "bytes": 613034,
+      "gzip": 210657,
+      "sha256": "b1e782f3082ebbf8207fc5bd8629c321f8fbf372919f9aa7c7364a9e72988085"
     },
     "loader.js": {
       "bytes": 8946,
@@ -172,9 +173,9 @@
       "sha256": "64913b74e3bcb94ea455c2466236a013eb41c4041ee51260708a24c6032c1053"
     },
     "earthworks.d.ts": {
-      "bytes": 7554,
-      "gzip": 2522,
-      "sha256": "010c5e3bc865de00038492e6f7819695f1b5c4f04115c4d681314bdc43903da9"
+      "bytes": 8399,
+      "gzip": 2861,
+      "sha256": "b1eb1ef05671e94abfec18aca284053515535909d50d68f64e58cff22a5169ae"
     },
     "terrain.d.ts": {
       "bytes": 5830,
@@ -187,9 +188,9 @@
       "sha256": "81a32bbd45a99cf3fa1fd82e016d50c7e196bc5b8325b951d1493793e29a8b95"
     },
     "buildings.d.ts": {
-      "bytes": 11996,
-      "gzip": 4405,
-      "sha256": "eaedfeb47e3e6a97f10c217f4433d6b5dbd21d2c8920edc5af1f9b267f2bac50"
+      "bytes": 12567,
+      "gzip": 4579,
+      "sha256": "b1d47394907ddec27a1130db4b1033bdf73763cb939c42d0c1007070330f0789"
     },
     "shore.d.ts": {
       "bytes": 14463,

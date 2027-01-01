@@ -38,6 +38,13 @@ const distanceToSegment = ([px, pz]: Point, [ax, az]: Point, [bx, bz]: Point): {
 	return {distance: Math.hypot(px - at[0], pz - at[1]), at};
 };
 
+/** Without the first point again at its end */
+const openRing = (outline: Point[]): Point[] => {
+	const [first, last] = [outline[0], outline[outline.length - 1]];
+
+	return outline.length > 1 && first[0] === last[0] && first[1] === last[1] ? outline.slice(0, -1) : outline.slice();
+};
+
 /** The nearest point on any of the roads */
 function getNearest(point: Point, roads: Point[][]): {distance: number; at: Point} | null {
 	let best: {distance: number; at: Point} | null = null;
@@ -55,18 +62,21 @@ function getNearest(point: Point, roads: Point[][]): {distance: number; at: Poin
 	return best;
 }
 
-/**
- * Points along the outline (closed or not) to ask the height of, and which face the road.
- * `scale`: units of the outline and of the roads in a meter
- */
-export function planFloor(outline: Point[], roads: Point[][], scale: number): FloorPlan {
-	const ring = outline.length > 1 && outline[0][0] === outline[outline.length - 1][0] && outline[0][1] === outline[outline.length - 1][1] ?
-		outline.slice(0, -1) : outline.slice();
-	const samples: Point[] = [];
-	const isFront: boolean[] = [];
+export interface Wall {
+	a: Point;
+	b: Point;
+	/** Units of the outline */
+	length: number;
+	/** Does it face the nearest road, near enough for the door to open on it */
+	isFront: boolean;
+}
+
+/** The walls of an outline (closed or not), one after the other; none for less than a triangle */
+export function getWalls(outline: Point[], roads: Point[][], scale: number): Wall[] {
+	const ring = openRing(outline);
 
 	if (ring.length < 3) {
-		return {samples: ring, isFront: ring.map(() => false)};
+		return [];
 	}
 
 	// Counter-clockwise or not, so that the outside of each wall is known
@@ -91,8 +101,23 @@ export function planFloor(outline: Point[], roads: Point[][], scale: number): Fl
 	});
 	const closest = Math.min(...walls.map(wall => wall.distance));
 
-	for (const {a, b, length, distance} of walls) {
-		const front = distance <= FrontReach && distance <= closest + FrontSlack;
+	return walls.map(({a, b, length, distance}) => ({a, b, length, isFront: distance <= FrontReach && distance <= closest + FrontSlack}));
+}
+
+/**
+ * Points along the outline (closed or not) to ask the height of, and which face the road.
+ * `scale`: units of the outline and of the roads in a meter
+ */
+export function planFloor(outline: Point[], roads: Point[][], scale: number): FloorPlan {
+	const ring = openRing(outline);
+	const samples: Point[] = [];
+	const isFront: boolean[] = [];
+
+	if (ring.length < 3) {
+		return {samples: ring, isFront: ring.map(() => false)};
+	}
+
+	for (const {a, b, length, isFront: front} of getWalls(ring, roads, scale)) {
 		const steps = Math.max(1, Math.ceil(length / scale / SampleStep));
 
 		// Each wall from its first corner up to the next one, which starts the next wall

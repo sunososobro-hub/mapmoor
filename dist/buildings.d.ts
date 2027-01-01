@@ -1,6 +1,6 @@
 // Types of the areas of a tile: buildings, houses made of the game's parts, building sites, fields, woods and all kinds of ground.
 // Places, `map` and `scale` are those of roads.d.ts. Sizes are meters, if nothing else is said.
-import type {GroundPoint} from './earthworks.js';
+import type {GroundPoint, Pad} from './earthworks.js';
 import type {Box, GroundMask, GroundPiece, GroundSettings, MapObjects, StreetLot, Thing, TilePart} from './roads.js';
 import type {VectorArea, VectorFeatureCollection, VectorPolyline} from './vector.js';
 
@@ -206,6 +206,20 @@ export declare function createHouses(options: {
 	/** The floor is level with the highest ground along the front, and no more than 3 m below the highest under the house; left out, the highest corner (#69) */
 	floorToRoad?: boolean;
 }): TilePart<GroundPiece | GroundMask | Thing>;
+
+/**
+ * The houses of a tile for `createEarthworks({houses})`: their outlines, and the walls `floorToRoad` takes for the front (#120). Roads as they
+ * lie on the ground, so after `planTown`. A house without a road near has no front, and a building that starts in the air is left out
+ */
+export declare function getBuildingPads(options: {
+	/** `drawnAreas` of `planTown`, without those the game does not draw */
+	areas: VectorArea[];
+	polylines: VectorPolyline[];
+	scale: number;
+	lots?: HouseLot[];
+	/** Needed with `lots` */
+	houseSize?: PartHouseSize;
+}): Pad[];
 
 /** What can be in a front. The rule for them: docs/d3.md, tile3d/openings.ts */
 export type OpeningKind = 'door' | 'shutter' | 'window';
