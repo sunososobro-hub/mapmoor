@@ -63,7 +63,6 @@ jobs:
         env: {TITLE: '${{ matrix.title }}', NEW_KEY: '${{ inputs.new_key }}'}
         run: node --max-old-space-size=8000 new/tools/map/compare.mjs old-1/map.pmtiles new-1/map.pmtiles --again old-2/map.pmtiles --title "$TITLE" --layer bridge ${NEW_KEY:+--new-key "$NEW_KEY"} --out "$GITHUB_STEP_SUMMARY"
       - name: The check before an upload passes
-        if: '!cancelled()'
         working-directory: new
         env: {CONFIG: '${{ matrix.config }}'}
         run: node tools/map/check.mjs ../new-1/map.pmtiles "$CONFIG"
