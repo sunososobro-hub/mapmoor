@@ -7,7 +7,7 @@ export const Units = 4096;
 const CellSize = 256;
 
 export interface Line {
-	kind: 'roadway' | 'path' | 'waterway';
+	kind: 'roadway' | 'path' | 'waterway' | 'wall';
 	/** What the map calls it: `waterwayType`, `pathClass`, `roadClass` */
 	name?: string;
 	/** Which of the lines of the tile */
@@ -23,6 +23,8 @@ export interface Area {
 	kind: NeighbourKind;
 	/** The same in every tile that has a part of it */
 	id: string;
+	/** The map says what it is made of */
+	hasSurface?: boolean;
 	rings: Int32Array[];
 }
 
@@ -33,7 +35,8 @@ export interface Shapes {
 
 const Kinds: Record<string, NeighbourKind> = {
 	building: 'building', buildingPart: 'building', water: 'water', forest: 'forest', shrubbery: 'forest', farmland: 'farmland',
-	garden: 'park', manicuredGrass: 'park', pitch: 'park', pavement: 'paved', asphalt: 'paved'
+	garden: 'park', manicuredGrass: 'park', pitch: 'park', pavement: 'paved', asphalt: 'paved',
+	sand: 'sand', grass: 'grass', rock: 'grass', construction: 'grass', helipad: 'grass'
 };
 
 const getKind = ({type, harbourKind, harbourType}: VectorArea['descriptor']): NeighbourKind | null =>
@@ -59,7 +62,7 @@ export function getSurroundings({polylines, areas}: Pick<VectorFeatureCollection
 	polylines.forEach(({descriptor, nodes}, index) => {
 		const {type, pathType, side, width = 0} = descriptor;
 		// Sidewalks and cycle lanes come as lines of their own along the same road
-		const kind = type === 'waterway' ? type : type !== 'path' || side ? null :
+		const kind = type === 'waterway' || type === 'wall' ? type : type !== 'path' || side ? null :
 			pathType === 'roadway' ? 'roadway' : pathType === 'footway' || pathType === 'cycleway' ? 'path' : null;
 
 		if (kind && nodes.length > 1) {
@@ -77,7 +80,7 @@ export function getSurroundings({polylines, areas}: Pick<VectorFeatureCollection
 			const outlines = rings.map(ring => toUnits(ring.nodes));
 			const id = osmReference?.id ? `${osmReference.type}/${osmReference.id}` : `${outlines[0]?.slice(0, 4).join('/')}`;
 
-			shapes.areas.push({kind, id, rings: outlines});
+			shapes.areas.push({kind, id, rings: outlines, ...(descriptor.surface !== undefined && {hasSurface: true})});
 		}
 	});
 
