@@ -1,8 +1,10 @@
-import type {Pad} from '../earthworks/pads.ts';
+import type {KeptLine, Pad} from '../earthworks/pads.ts';
 import type VectorArea from '../vector/features/VectorArea.ts';
 import {VectorAreaRingType} from '../vector/features/VectorArea.ts';
 import type VectorPolyline from '../vector/features/VectorPolyline.ts';
 import {FrontReach, getWalls, type Point} from './slopeFloor.ts';
+import {isHeightMadeUp} from './taiwan/buildingStyle.ts';
+import {getBesideWidth} from './taiwan/sidewalks.ts';
 import type {PartHouseSize} from './taiwan/gameValues.ts';
 import type {MappedLot} from './taiwan/mappedHouses.ts';
 
@@ -24,7 +26,7 @@ export function getBuildingPads({areas, polylines, scale, lots = [], houseSize}:
 	));
 	const pads = areas.filter(({descriptor}) => (
 		(descriptor.type === 'building' || descriptor.type === 'buildingPart') && !(descriptor.buildingMinHeight > 0)
-	)).flatMap(({rings}): Pad[] => {
+	)).flatMap(({rings, descriptor}): Pad[] => {
 		const outline = rings.find(({type}) => type !== VectorAreaRingType.Inner)?.nodes.map(({x, y}): Point => [x, y]);
 
 		if (!outline || outline.length < 3) {
@@ -38,7 +40,15 @@ export function getBuildingPads({areas, polylines, scale, lots = [], houseSize}:
 			Math.max(a[0], b[0]) >= minX && Math.min(a[0], b[0]) <= maxX && Math.max(a[1], b[1]) >= minZ && Math.min(a[1], b[1]) <= maxZ
 		));
 
-		return [{outline, front: getWalls(outline, near, scale).filter(({isFront}) => isFront).map(({a, b}): [Point, Point] => [a, b])}];
+		const {buildingHeight, buildingRoofHeight = 0} = descriptor;
+		const area = Math.abs(outline.reduce((sum, [x, z], i) => {
+			const [nextX, nextZ] = outline[(i + 1) % outline.length];
+
+			return sum + x * nextZ - nextX * z;
+		}, 0)) / 2 / scale ** 2;
+		const isKnown = buildingHeight > 0 && !isHeightMadeUp(descriptor, area);
+
+		return [{outline, ...(isKnown && {walls: (buildingHeight - buildingRoofHeight) * scale}), front: getWalls(outline, near, scale).filter(({isFront}) => isFront).map(({a, b}): [Point, Point] => [a, b])}];
 	});
 
 	if (lots.length > 0 && !houseSize) {
@@ -54,3 +64,11 @@ export function getBuildingPads({areas, polylines, scale, lots = [], houseSize}:
 		return {outline: [left, right, backRight, backLeft], front: [[left, right]]};
 	}));
 }
+
+/** What the houses leave alone: every road and path, with the sidewalk or the shoulder along it. The same along all of it and in every tile (#120) */
+export const getKeptGround = ({polylines, scale}: {polylines: VectorPolyline[]; scale: number}): KeptLine[] => polylines
+	.filter(({descriptor}) => descriptor.type === 'path')
+	.map(({descriptor, nodes}) => ({
+		points: nodes.map(({x, y}): Point => [x, y]), halfWidth: (descriptor.width || 2) / 2 * scale,
+		...(descriptor.pathType === 'roadway' && {beside: getBesideWidth(descriptor.roadClass) * scale})
+	}));

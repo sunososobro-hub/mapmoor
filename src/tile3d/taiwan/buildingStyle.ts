@@ -11,9 +11,9 @@ import type {BuildingColors} from './gameValues.ts';
 const HouseMinArea = 25;
 const HouseMaxArea = 250;
 const TowerMinLevels = 10;
-const HouseLevelHeight = 3.3;
+export const HouseLevelHeight = 3.3;
 const HouseMinLevels = 2;
-const HouseMaxLevels = 4;
+export const HouseMaxLevels = 4;
 
 const IronRoofMinLevels = 2;
 const IronRoofMaxLevels = 6;
@@ -44,6 +44,10 @@ export interface TaiwanBuildingStyle {
 function pick(list: readonly number[], random: number): number {
 	return list[Math.floor(random * list.length)];
 }
+
+/** The map says nothing of its height, and here it gets one of its own. `area` in square meters */
+export const isHeightMadeUp = ({buildingFoundation, buildingRoofHeight}: VectorAreaDescriptor, area: number): boolean =>
+	buildingFoundation && !(buildingRoofHeight > 0) && area >= HouseMinArea && area <= HouseMaxArea;
 
 /**
  * Fills in what OSM doesn't say about a building with what it would most likely look like in Taiwan.

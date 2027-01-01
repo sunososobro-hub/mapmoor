@@ -123,6 +123,8 @@ export interface StreetSettings {
 	scooterColors: number;
 	/** Of one lot. Meters */
 	houseWidth: number;
+	/** In the units of the tile: on a steep face that was cut behind a house nothing stands (#120) */
+	isFace?: ((x: number, z: number) => boolean) | null;
 }
 
 const toWorld = ({x, z, fx, fz}: StreetLot, localX: number, localZ: number): [number, number] =>
@@ -151,6 +153,10 @@ export default class StreetHandler implements Handler {
 		private readonly shore: HarbourShore = null
 	) {
 		this.colors = Array.from({length: settings.scooterColors}, (_, c) => c);
+	}
+
+	private isOnFace(x: number, z: number): boolean {
+		return this.settings.isFace?.(x * this.mercatorScale, z * this.mercatorScale) ?? false;
 	}
 
 	public setRoadGraph(): void {
@@ -367,7 +373,7 @@ export default class StreetHandler implements Handler {
 				const ends = [middle - ScooterHalfLength, middle, middle + ScooterHalfLength].map(d => toWorld(lot, offset, d));
 				const [x, z] = ends[1];
 
-				if (this.poles.some(pole => ends.some(([ex, ez]) => Math.hypot(pole.x - ex, pole.z - ez) < ScooterHalfWidth + 0.4))) {
+				if (ends.some(([ex, ez]) => this.isOnFace(ex, ez)) || this.poles.some(pole => ends.some(([ex, ez]) => Math.hypot(pole.x - ex, pole.z - ez) < ScooterHalfWidth + 0.4))) {
 					continue;
 				}
 
@@ -414,6 +420,10 @@ export default class StreetHandler implements Handler {
 		});
 
 		for (const {x, z, rotation, across: [ax, az], along: [dx, dz], isShared} of rows) {
+			if (this.isOnFace(x, z)) {
+				continue;
+			}
+
 			const pick = Math.floor(Math.abs(x * 7 + z * 13));
 			const near = this.scooters.filter(other => Math.hypot(other.x - x, other.z - z) < ScooterRowColorReach).map(o => o.color);
 			const free = this.colors.filter(c => !near.includes(c));
@@ -482,7 +492,7 @@ export default class StreetHandler implements Handler {
 		}
 
 		const fits = (x: number, z: number): boolean => {
-			if (x < 0 || z < 0 || x >= size || z >= size || !isNearBuilding(x, z)) {
+			if (x < 0 || z < 0 || x >= size || z >= size || !isNearBuilding(x, z) || this.isOnFace(x, z)) {
 				return false;
 			}
 
@@ -618,7 +628,7 @@ export default class StreetHandler implements Handler {
 		}
 
 		const isFree = (x: number, z: number): boolean => {
-			if (x < 0 || z < 0 || x >= size || z >= size) {
+			if (x < 0 || z < 0 || x >= size || z >= size || this.isOnFace(x, z)) {
 				return false;
 			}
 
@@ -768,7 +778,8 @@ export default class StreetHandler implements Handler {
 				]))),
 			size,
 			(x, z) => isNearBuilding(x, z) && roadDensity(x, z) > UrbanDensity,
-			this.getForecourtRule(paths)
+			this.getForecourtRule(paths),
+			this.settings.isFace ? (x, z): boolean => this.isOnFace(x, z) : null
 		);
 		this.clearMedians();
 		// Before the trees and scooters: those make room for them
@@ -794,6 +805,11 @@ export default class StreetHandler implements Handler {
 		])));
 		this.poles.push(...getWeeds(isNearBuilding, paths, [...mapped, ...this.paving.walks, ...this.paving.yards, ...this.paving.tiled, ...this.bayPads], [...this.poles, ...this.scooters], size, this.tileX * 65536 + this.tileY)
 			.map(weed => ({...weed, y: 0, type: <const>'shrubbery'})));
+
+		if (this.settings.isFace) {
+			// The utility poles are off it already, wires and all
+			this.poles = this.poles.filter(({x, z}) => !this.isOnFace(x, z));
+		}
 
 		if (this.roadShape) {
 			const isClear = ({x, z}: {x: number; z: number}): boolean => this.roadShape.getDepth(x, z) < -RoadClearance;

@@ -14,12 +14,16 @@ export interface Pad {
 	outline: Point[];
 	/** The walls towards the road: the highest ground along them is the floor. None, and the ground stays as it is */
 	front: [a: Point, b: Point][];
+	/** From the floor up to the roof. Where a road runs higher than that behind it, the ground beside the walls still ends below the roof */
+	walls?: number;
 }
 
 /** What keeps its height: roads and paths, as wide as they are */
 export interface KeptLine {
 	points: Point[];
 	halfWidth: number;
+	/** So much along both sides belongs to it: a sidewalk, a shoulder. It stays as well, up to the walls that stand on it */
+	beside?: number;
 }
 
 export interface PadCut {
@@ -52,10 +56,14 @@ const FaceLength = [4.8, 8];
 const OtherLevel = 0.6;
 /** Roads and paths a little wider than they are: their edges stay too */
 const KeptEdge = 0.2;
-/** Where there is room the face ends so far before a road: its kerb, its sidewalk and what is parked lie there */
+/** Where there is room the face ends so far before a road: its kerb and what is parked lie there */
 const Shoulder = 2.5;
+/** Ground beside a wall ends so far below the roof. Meters */
+const BelowRoof = 0.3;
 /** Between two heights asked for along a wall */
 const SampleStep = 2;
+/** Places to look for a sidewalk from a corner to the next one */
+const WalkSamples = 5;
 /** As far as nothing at all */
 const FarOff = 1000;
 /** So little is not worth a finer grid */
@@ -71,10 +79,14 @@ interface Box {
 interface House extends Box {
 	ring: Point[];
 	front: [Point, Point][];
+	/** All walls, and those that are not its front */
+	sides: [Point, Point][];
+	others: [Point, Point][];
 	/** Height of the floor; where no road is near the highest ground along the walls */
 	floor: number;
 	/** How far the ground rises above that under it */
 	rise: number;
+	walls: number;
 }
 
 const getBox = (points: Point[]): Box => {
@@ -99,6 +111,13 @@ const toSegment = (px: number, pz: number, a: Point, b: Point): number => {
 	const z = a[1] + dz * t - pz;
 
 	return Math.sqrt(x * x + z * z);
+};
+
+const nearestOn = (px: number, pz: number, [ax, az]: Point, [bx, bz]: Point): Point => {
+	const [dx, dz] = [bx - ax, bz - az];
+	const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
+
+	return [ax + dx * t, az + dz * t];
 };
 
 const toRing = (x: number, z: number, ring: Point[]): number => {
@@ -205,11 +224,15 @@ export default function getPadCuts(source: PadSource): PadCut[][] {
 	const coarsest = CellSize / LevelSquares[LevelCount - 1];
 	const reach = coarsest * 1.5 + Math.max(FaceLength[1], coarsest);
 	const houses = source.pads.map((pad): House => {
-		const {outline, front} = pad;
+		const {outline, front, walls = Infinity} = pad;
 		const [first, last] = [outline[0], outline[outline.length - 1]];
 		const ring = outline.length > 1 && first[0] === last[0] && first[1] === last[1] ? outline.slice(0, -1) : outline;
 
-		return {ring, front, floor: -Infinity, rise: 0, ...getBox(ring)};
+		const sides = ring.map((a, i): [Point, Point] => [a, ring[(i + 1) % ring.length]]);
+		const isSame = ([ax, az]: Point, [bx, bz]: Point): boolean => Math.abs(ax - bx) + Math.abs(az - bz) < 1e-6;
+		const others = sides.filter(([a, b]) => !front.some(([c, d]) => isSame(a, c) && isSame(b, d) || isSame(a, d) && isSame(b, c)));
+
+		return {ring, front, sides, others, floor: -Infinity, rise: 0, walls, ...getBox(ring)};
 	}).filter(house => house.ring.length > 2 && !isBeyond(house, reach));
 	const ground = new Map<number, number>();
 	const getGround = (cornerX: number, cornerZ: number): number => {
@@ -232,11 +255,12 @@ export default function getPadCuts(source: PadSource): PadCut[][] {
 		return LevelSquares.map(() => []);
 	}
 
-	const lines = source.kept.flatMap(({points, halfWidth}) => points.slice(1).map((b, i) => {
+	const lines = source.kept.flatMap(({points, halfWidth, beside = 0}) => points.slice(1).map((b, i) => {
 		const a = points[i];
 		const half = halfWidth + KeptEdge;
+		const all = half + beside;
 
-		return {a, b, half, minX: Math.min(a[0], b[0]) - half, maxX: Math.max(a[0], b[0]) + half, minZ: Math.min(a[1], b[1]) - half, maxZ: Math.max(a[1], b[1]) + half};
+		return {a, b, half, beside, minX: Math.min(a[0], b[0]) - all, maxX: Math.max(a[0], b[0]) + all, minZ: Math.min(a[1], b[1]) - all, maxZ: Math.max(a[1], b[1]) + all};
 	}));
 	const nearLines = new Near(lines, reach);
 	const nearHouses = new Near(houses, reach);
@@ -308,13 +332,25 @@ interface KeptPiece extends Box {
 	a: Point;
 	b: Point;
 	half: number;
+	beside: number;
+}
+
+/** What a corner has to do with the nearest road: as far as its edge, and as that of its sidewalk. Do the triangles around it touch them */
+interface RoadAt {
+	edge: number;
+	isTouched: boolean;
+	walk: number;
+	isWalkTouched: boolean;
+	/** The nearest place on the middle of the road that `walk` is about, and how high that lies once it was asked for */
+	nearest: Point | null;
+	top?: number;
 }
 
 /** One of the grids the ground is drawn on */
 class PadGrid {
 	private readonly size: number;
 	/** To the edge of the nearest road, and whether a corner keeps its height for one: asked for by every house beside it */
-	private readonly roads: Map<number, {edge: number; isTouched: boolean}> = new Map();
+	private readonly roads: Map<number, RoadAt> = new Map();
 
 	public constructor(
 		private readonly source: PadSource, private readonly squares: number, private readonly level: number,
@@ -323,7 +359,7 @@ class PadGrid {
 		this.size = CellSize / squares;
 	}
 
-	private getRoad(cornerX: number, cornerZ: number): {edge: number; isTouched: boolean} {
+	private getRoad(cornerX: number, cornerZ: number): RoadAt {
 		const key = cornerX * 65536 + cornerZ;
 		let road = this.roads.get(key);
 
@@ -331,7 +367,7 @@ class PadGrid {
 			const [x, z] = [cornerX * this.size, cornerZ * this.size];
 			const star = getStar(cornerX, cornerZ, this.size);
 
-			road = {edge: FarOff, isTouched: false};
+			road = {edge: FarOff, isTouched: false, walk: FarOff, isWalkTouched: false, nearest: null};
 
 			for (const line of this.lines.at(x, z)) {
 				// From there on it makes no difference
@@ -339,11 +375,23 @@ class PadGrid {
 					continue;
 				}
 
-				const {a, b, half} = line;
-				const edge = Math.max(0, toSegment(x, z, a, b) - half);
+				const {a, b, half, beside} = line;
+				const away = toSegment(x, z, a, b) - half;
+				const [edge, walk] = [Math.max(0, away), Math.max(0, away - beside)];
 
 				road.edge = Math.min(road.edge, edge);
-				road.isTouched ||= edge <= this.size * Math.SQRT2 && starTo(star, a, b) <= half;
+
+				if (walk < road.walk) {
+					road.walk = walk;
+					road.nearest = nearestOn(x, z, a, b);
+				}
+
+				if (walk <= this.size * Math.SQRT2 && !(road.isTouched && road.isWalkTouched)) {
+					const nearest = starTo(star, a, b);
+
+					road.isTouched ||= nearest <= half;
+					road.isWalkTouched ||= nearest <= half + beside;
+				}
 			}
 
 			this.roads.set(key, road);
@@ -359,12 +407,51 @@ class PadGrid {
 		return isTouched && (this.level === 0 || edge === 0 || edge < toHouse);
 	}
 
+	/**
+	 * Beside a road that is higher than the floor the ground stays level with it as far as a square reaches from its sidewalk, and then goes down
+	 * in an even face: along a line, not from one corner that is kept to the next one that is not. 1: nothing in the way of the cut
+	 */
+	private getFall(house: House, road: RoadAt, height: number): number {
+		const length = Math.max(this.size, Math.min(FaceLength[0], house.rise / FaceSlope));
+		const left = 1 - (road.walk - this.size * Math.SQRT2) / length;
+
+		if (left <= 0 || !road.nearest || height <= house.floor) {
+			return 1;
+		}
+
+		road.top ??= interpolate(road.nearest, this.size, (cornerX, cornerZ) => this.source.getGround(cornerX, cornerZ, 0));
+
+		return 1 - Math.max(0, Math.min(height, road.top) - house.floor) / (height - house.floor) * Math.min(1, left);
+	}
+
+	/** Is there any sidewalk between the walls and the other ends of the triangles around a corner under the house */
+	private holdsWalk(house: House, cornerX: number, cornerZ: number): boolean {
+		const {size} = this;
+		const isWide = (cornerX + cornerZ & 1) === 0;
+
+		for (let i = -WalkSamples; i <= WalkSamples; i++) {
+			for (let j = -WalkSamples; j <= WalkSamples; j++) {
+				if (!isWide && Math.abs(i) + Math.abs(j) > WalkSamples) {
+					continue;
+				}
+
+				const [x, z] = [(cornerX + i / WalkSamples) * size, (cornerZ + j / WalkSamples) * size];
+
+				if (!isInside(x, z, house.ring) && this.lines.at(x, z).some(({a, b, half, beside}) => toSegment(x, z, a, b) <= half + beside)) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
 	private limit(cornerX: number, cornerZ: number, height: number, depth: number): number {
 		return depth > 0 ? Math.max(0, Math.min(depth, height - this.source.getLowest(cornerX, cornerZ, this.level))) : 0;
 	}
 
 	/** How much of a cut for this house goes on at a corner: 1 under it and beside its walls, 0 where the hill goes on */
-	private getShare(house: House, cornerX: number, cornerZ: number): number {
+	private getShare(house: House, cornerX: number, cornerZ: number, height: number): number {
 		const {size} = this;
 		const [x, z] = [cornerX * size, cornerZ * size];
 		const length = Math.max(size, Math.min(FaceLength[1], Math.max(FaceLength[0], house.rise / FaceSlope)));
@@ -386,15 +473,30 @@ class PadGrid {
 		}
 
 		let isUnder = isIn;
+		/** The ground out there hangs on this corner too */
+		let isOutside = !isIn;
 
-		if (!isUnder && edge <= size * Math.SQRT2 + Apron) {
+		if (edge <= size * Math.SQRT2 + Apron) {
 			const star = getStar(cornerX, cornerZ, size);
+			const toWall = (walls: [Point, Point][]): number => walls.reduce((least, [a, b]) => Math.min(least, starTo(star, a, b)), FarOff);
 
-			isUnder = house.ring.some((a, i) => starTo(star, a, house.ring[(i + 1) % house.ring.length]) < Apron);
+			if (isIn) {
+				isOutside = this.level === 0 && toWall(house.others) === 0;
+			} else {
+				isUnder = toWall(house.sides) < Apron;
+			}
 		}
 
+		const road = this.getRoad(cornerX, cornerZ);
+
+		if (isOutside && road.isWalkTouched && (isIn ? this.holdsWalk(house, cornerX, cornerZ) : this.level === 0 || road.walk === 0 || road.walk < edge)) {
+			return 0;
+		}
+
+		const most = this.level === 0 && !isIn ? this.getFall(house, road, height) : 1;
+
 		// Of those higher up the door stays level with its street, and the hill under them stays too
-		let free = Math.max(0, this.getRoad(cornerX, cornerZ).edge - Shoulder);
+		let free = Math.max(0, road.edge - Shoulder);
 
 		for (const other of this.houses.at(x, z)) {
 			if (other === house || other.floor < house.floor + OtherLevel) {
@@ -419,12 +521,14 @@ class PadGrid {
 		}
 
 		if (isUnder) {
-			return 1;
+			const roof = house.floor + Math.max(0, house.walls - BelowRoof);
+
+			return Math.min(1, Math.max(most, (height - roof) / Math.max(LeastCut, height - house.floor)));
 		}
 
 		const beyond = Math.max(0, edge - size);
 
-		return beyond === 0 ? 1 : Math.max(0, Math.min(1 - beyond / length, free / (free + beyond)));
+		return beyond === 0 ? most : Math.max(0, Math.min(most, 1 - beyond / length, free / (free + beyond)));
 	}
 
 	/**
@@ -442,7 +546,7 @@ class PadGrid {
 			let share = shares.get(key);
 
 			if (share === undefined) {
-				share = this.getShare(house, cornerX, cornerZ);
+				share = this.getShare(house, cornerX, cornerZ, height);
 				shares.set(key, share);
 			}
 
@@ -487,7 +591,7 @@ class PadGrid {
 						continue;
 					}
 
-					const share = this.getShare(house, cornerX, cornerZ);
+					const share = this.getShare(house, cornerX, cornerZ, height);
 					const key = cornerX * 65536 + cornerZ;
 					const other = cuts.get(key);
 					const depth = this.limit(cornerX, cornerZ, height, share * above);

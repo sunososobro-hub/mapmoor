@@ -46,6 +46,11 @@ const LeastDetail = 0.02;
 /** Plants are gone where so much of the ground is made: nothing of them is drawn there */
 const BareShare = 0.65;
 
+/** Ground cut for a house by so much, and as steep as that: a face, and nothing stands on it. How far a thing reaches around its middle */
+const LeastFaceCut = 0.1;
+const FaceFrom = 0.6;
+const FootReach = 0.6;
+
 /** What a square of the ground is like */
 export enum Lie {
 	Known = 1,
@@ -74,6 +79,9 @@ export default class Earthworks {
 	private walls: Int16Array = null;
 	/** Of every corner in `blocks`, what no house may cut it below (`PadSource.getLowest`); only where there are houses and a shore */
 	private shore: Float32Array = null;
+	/** How far each corner of the finest grid went down for a house, as `LevelSquares[0] ** 2` for each block, and the land as it is drawn */
+	private cuts: Float32Array = null;
+	private getDrawn: (x: number, z: number) => number = null;
 
 	/**
 	 * @param getNatural height of the untouched land
@@ -157,9 +165,18 @@ export default class Earthworks {
 			this.blocks = blocks;
 		}
 
+		if (cuts[0].length > 0) {
+			this.cuts = new Float32Array(this.blockCount * LevelSquares[0] ** 2);
+			this.getDrawn = getDrawn;
+		}
+
 		cuts.forEach((corners, level) => {
 			for (const {cornerX, cornerZ, depth, share} of corners) {
 				const out = this.getOffset(cornerX, cornerZ, level) * 2;
+
+				if (level === 0) {
+					this.cuts[this.getCutOffset(cornerX, cornerZ)] = depth;
+				}
 
 				this.blocks[out] -= depth;
 				// Nothing grows on the face, and the next tile has to know of it
@@ -303,18 +320,48 @@ export default class Earthworks {
 		return this.interpolate(x, z, 1);
 	}
 
-	private interpolate(x: number, z: number, part: 0 | 1): number {
-		if (this.isEmpty) {
-			return 0;
+	private getCutOffset(cornerX: number, cornerZ: number): number {
+		const squares = LevelSquares[0];
+		const [cellX, cellZ] = [Math.floor(cornerX / squares), Math.floor(cornerZ / squares)];
+		const block = this.getBlock(cellX, cellZ);
+
+		return block === -1 ? -1 : (block * squares + cornerZ - cellZ * squares) * squares + cornerX - cellX * squares;
+	}
+
+	/** Is this on a face that was cut for a house: too steep for anything to stand on, and steeper than the hill was */
+	public isFace(x: number, z: number): boolean {
+		if (!this.cuts) {
+			return false;
 		}
 
+		const getCut = (px: number, pz: number): number => this.weigh(px, pz, (cornerX, cornerZ) => this.cuts[this.getCutOffset(cornerX, cornerZ)] ?? 0);
+
+		if (getCut(x, z) < LeastFaceCut) {
+			return false;
+		}
+
+		const getGround = (px: number, pz: number): number => this.getDrawn(px, pz) + this.getChange(px, pz);
+		const getSlope = (getHeight: (px: number, pz: number) => number): number => Math.hypot(
+			getHeight(x + FootReach, z) - getHeight(x - FootReach, z), getHeight(x, z + FootReach) - getHeight(x, z - FootReach)
+		) / (2 * FootReach);
+		const slope = getSlope(getGround);
+
+		return slope > FaceFrom && slope > getSlope((px, pz) => getGround(px, pz) + getCut(px, pz)) + 0.1;
+	}
+
+	private interpolate(x: number, z: number, part: 0 | 1): number {
+		return this.isEmpty ? 0 : this.weigh(x, z, (cornerX, cornerZ) => this.read(cornerX, cornerZ, part));
+	}
+
+	/** Between the corners of the finest grid */
+	private weigh(x: number, z: number, getAt: (cornerX: number, cornerZ: number) => number): number {
 		const squares = LevelSquares[0];
 		const [atX, atZ] = [x / CellSize * squares, z / CellSize * squares];
 		const [cornerX, cornerZ] = [Math.floor(atX), Math.floor(atZ)];
 		const weights = getCornerWeights(cornerX, cornerZ, atX - cornerX, atZ - cornerZ);
 
-		return weights[0] * this.read(cornerX, cornerZ, part) + weights[1] * this.read(cornerX + 1, cornerZ, part) +
-			weights[2] * this.read(cornerX, cornerZ + 1, part) + weights[3] * this.read(cornerX + 1, cornerZ + 1, part);
+		return weights[0] * getAt(cornerX, cornerZ) + weights[1] * getAt(cornerX + 1, cornerZ) +
+			weights[2] * getAt(cornerX, cornerZ + 1) + weights[3] * getAt(cornerX + 1, cornerZ + 1);
 	}
 
 	private read(cornerX: number, cornerZ: number, part: 0 | 1, level: number = 0): number {
