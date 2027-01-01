@@ -25,7 +25,7 @@ const part = s => JSON.parse(new TextDecoder().decode(bytes(s)));
 /** What the workflow run a (verified) token speaks of may write */
 function rights(c) {
 	if (c.repository_owner_id !== OWNER_ID || c.ref !== REF || !['push', 'workflow_dispatch', 'schedule'].includes(c.event_name)) return [];
-	if (c.repository === TIN) return [STORE, LIVE];
+	if (c.repository === TIN) return [STORE];                  // the files of its own island; which map is live is no longer up to it (#8)
 	if (c.repository !== MAPMOOR || c.repository_id !== MAPMOOR_ID) return [];
 	const own = MAPMOOR_WORKFLOWS[c.workflow_ref] || [];
 	return c.workflow_ref === MAPMOOR_MAP && c.event_name === 'workflow_dispatch' && c.environment === APPROVED ? [...own, LIVE] : own;

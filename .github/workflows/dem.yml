@@ -1,5 +1,6 @@
 # Stores the heights of Taiwan (tools/dem/build.py) in R2. The game names the file itself, no pointer moves.
 # tgos.tw refuses GitHub runners, so the cut is made elsewhere and kept in parts on the branch dem-data of tin-apocalypse.
+# That branch is the only source of the file: never delete it (docs/map-tools.md).
 # The writer (tools/map/worker.js) knows this file by its name: do not rename it.
 name: dem
 on: workflow_dispatch

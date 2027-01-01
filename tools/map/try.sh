@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Cuts the made-up corner of try.py and looks that every kind arrives. Uploads nothing.
+#   tools/map/try.sh        needs planetiler.jar (planetiler.sh) and water/ here, java 21, osmium-tool; pip: osmium
+set -euo pipefail
+tools=$(cd "$(dirname "$0")" && pwd)
+python3 "$tools/try.py" write try.osm
+python3 "$tools/seawalls.py" try.osm try-seawalls.txt
+osmium cat try.osm -o try.osm.pbf --overwrite        # planetiler reads PBF only
+java -Dtiecuo.seawalls=try-seawalls.txt -cp planetiler.jar com.onthegomap.planetiler.examples.StreetsProfile --osm_path=try.osm.pbf --water_path=water/water_polygons.shp \
+  --bounds=121.0,25.0,121.01,25.01 --minzoom=9 --maxzoom=16 --output=try.mbtiles --force
+python3 "$tools/try.py" read try.mbtiles
+rm -rf data try.*
+rm try-seawalls.txt
