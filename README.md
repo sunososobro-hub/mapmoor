@@ -29,6 +29,7 @@ flowchart LR
 - 積雪量：照真實地形的高度、坡度、坡向、溝谷，算出哪裡有多少雪：[`docs/ground.md`](docs/ground.md) 的「積雪」
 - 道路、路口、人行道、標線、路邊物件、電線的幾何，和把東西鋪在地上的工具：[`docs/geometry.md`](docs/geometry.md)
 - 車道圖：每條車道的中心線、路口裡哪條道能轉去哪：[`docs/geometry.md`](docs/geometry.md) 的「車道圖」
+- 停車場排格：依外框和出入口排出車格、車道、分隔島：[`docs/geometry.md`](docs/geometry.md) 的「停車場排格」
 - 橋：哪些路和步道上橋、橋面多高、人站在哪一層、吊橋：[`docs/bridges.md`](docs/bridges.md)
 - 哪裡能放什麼（草、坡面植物、石塊、雜草叢查同一份面分類，和水溝、溝蓋、人孔的占位表），和樹林裡哪裡長得下樹的網格：[`docs/placement.md`](docs/placement.md)
 - 製圖工具：線上的全台圖磚由這裡切，換上線要 owner 核准，[`docs/map-tools.md`](docs/map-tools.md)

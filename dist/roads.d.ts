@@ -218,6 +218,41 @@ export interface LaneGraph {
 	turnBoxes: LaneTurnBox[];
 }
 
+export interface ParkingLotOptions {
+	/** Any shape, in either direction, closed or not. Meters, as everything here */
+	outline: GroundPoint[];
+	/** What stands on the lot: nothing is laid over it */
+	holes?: GroundPoint[][];
+	/** Where vehicles come in, on the outline. Without any the bays are only connected with each other */
+	gates?: GroundPoint[];
+	/** Sets the sizes that are not given: 2.5 x 5.5 m and an aisle of 6 m (5.5 m for bays at up to 60 degrees), or 0.9 x 2.2 m and 2 m */
+	kind?: 'car' | 'scooter';
+	bayWidth?: number;
+	bayDepth?: number;
+	/** Degrees between a bay and its aisle, 30 to 90 (90) */
+	angle?: number;
+	aisleWidth?: number;
+	/** Length of the islands at the ends of the rows, 0 for none (1.2 for cars, 0 for scooters) */
+	islandLength?: number;
+}
+export interface ParkingBay {
+	/** The middle of it */
+	x: number;
+	z: number;
+	/** Unit direction of a vehicle that drove in nose first */
+	dx: number;
+	dz: number;
+}
+export interface ParkingLot {
+	bays: ParkingBay[];
+	bayWidth: number;
+	bayDepth: number;
+	/** The middle lines of where one drives, for both directions: connected with each other, and with the gates */
+	aisles: {points: GroundPoint[]; width: number}[];
+	/** Closed outlines */
+	islands: GroundPoint[][];
+}
+
 /** Lays things on the ground, cut along the squares of the land. Places and sizes are Mercator meters */
 export interface GroundBuilder {
 	/** The area within the rings. `uvScale`: size of one repeat. `isPlanted`: grass that does not end where the ground is made */
@@ -301,6 +336,9 @@ export declare function packLaneGraph(graph: LaneGraph): Float32Array;
 export declare function unpackLaneGraph(data: Float32Array): LaneGraph;
 /** Pairs of indices: which lane of `from` goes on into which one of `to`, a tile next to it. `offset`: from its corner to that of `to` */
 export declare function joinLaneGraphs(from: Pick<LaneGraph, 'lanes'>, to: Pick<LaneGraph, 'lanes'>, offset: GroundPoint): [number, number][];
+
+/** Bays, aisles and islands on a parking lot. All empty where no row with its aisle fits, or no gate leads to one. Throws for sizes no lot has */
+export declare function layoutParkingLot(options: ParkingLotOptions): ParkingLot;
 
 /** `surfaces`: closed outlines of road surface, `walls`: of what nothing is pushed into. All in meters */
 export declare function createRoadSpace(options: {

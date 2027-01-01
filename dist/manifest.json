@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "3f49da97d1a46476",
+  "build": "0bf4f09ce47f75aa",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -120,6 +120,7 @@
     "keepOffRoads",
     "keepWeedsOffDitches",
     "layQuays",
+    "layoutParkingLot",
     "levelSea",
     "loadFineLand",
     "loadLandHeights",
@@ -156,9 +157,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 597059,
-      "gzip": 204032,
-      "sha256": "f384be8721ca8140bdacfdcfe20769ca42834b2b01328256c000201c97f62aac"
+      "bytes": 605258,
+      "gzip": 207781,
+      "sha256": "8c93de2ca046b59684f83c77f87d49881811714b462cd2d93915757d5cdd63e1"
     },
     "loader.js": {
       "bytes": 8946,
@@ -181,9 +182,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 17296,
-      "gzip": 5941,
-      "sha256": "4bb82756695adac7444144e1ea438bcca22ce83747baf01d72af8fa01a90c8b8"
+      "bytes": 18779,
+      "gzip": 6417,
+      "sha256": "81a32bbd45a99cf3fa1fd82e016d50c7e196bc5b8325b951d1493793e29a8b95"
     },
     "buildings.d.ts": {
       "bytes": 11996,
