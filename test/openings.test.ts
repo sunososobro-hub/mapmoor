@@ -30,6 +30,10 @@ describe('the rule', () => {
 		assert.deepEqual(api.fitOpenings([small, shutter]).kept, [shutter]);
 	});
 
+	test('an empty piece left by a cut is no trouble to paint', () => {
+		assert.deepEqual(api.paintOverWindows([[]], [rect(0, 1, 0, 1)], [0, 0, 4, 0], () => 1), [[]]);
+	});
+
 	test('a home has one shutter', () => {
 		const a = { kind: 'shutter', home: 1, ...rect(0, 2, 0, 3) }, b = { kind: 'shutter', home: 1, ...rect(3, 5, 0, 3) };
 		assert.deepEqual(api.fitOpenings([a, b]).kept, [a]);

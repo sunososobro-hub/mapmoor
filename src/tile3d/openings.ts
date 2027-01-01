@@ -233,7 +233,8 @@ export function paintOverWindows<V extends WallVertex>(
 	const {along} = getAlong(line);
 
 	return windows.reduce((result, {from, to, bottom, top}) => result.flatMap(piece => {
-		const plain = plainOf(piece[0].textureId);
+		// what a cut left of a piece may be nothing at all
+		const plain = piece.length > 2 ? plainOf(piece[0].textureId) : undefined;
 
 		if (plain === undefined) {
 			return [piece];

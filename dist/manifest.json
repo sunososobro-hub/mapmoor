@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "6af860a6ce14b143",
+  "build": "f697975e380c9e82",
   "exports": [
     "ChoiceNames",
     "MaterialNames",
@@ -100,9 +100,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 529313,
-      "gzip": 176865,
-      "sha256": "8796ebe47301d3bc3a4b99a8d0b181fe1b7ed6772f6695da7253d73a1916f717"
+      "bytes": 529331,
+      "gzip": 176872,
+      "sha256": "c44ef36ff85010d6119c57880db41b0cc62b73667adf3b9a6a826cc83ce8eaa3"
     },
     "loader.js": {
       "bytes": 8946,
