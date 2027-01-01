@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "noEmit": false, "declaration": true, "emitDeclarationOnly": true, "rootDir": "src" },
-  "include": ["src/*.ts"]
+  "include": ["src/*.ts", "src/tile3d/taiwan/clipper.d.ts"]
 }

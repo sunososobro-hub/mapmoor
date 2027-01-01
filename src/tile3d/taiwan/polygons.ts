@@ -37,6 +37,10 @@ export function getArea(outlines: Point[][]): Area {
 	);
 }
 
+/** Rings as they are: what turns the other way is a hole. With `isOuter` they are turned to be none */
+export const toArea = (rings: Point[][], isOuter: boolean = false): Area => rings.map(toPath)
+	.map(path => isOuter && !Clipper.Orientation(path) ? path.reverse() : path);
+
 export const unite = (...areas: Area[]): Area => run(ClipType.ctUnion, areas.flat(), []);
 export const subtract = (area: Area, other: Area): Area => run(ClipType.ctDifference, area, other);
 export const intersect = (area: Area, other: Area): Area => run(ClipType.ctIntersection, area, other);

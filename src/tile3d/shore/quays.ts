@@ -1,14 +1,16 @@
-import {getArea, getPieces, getStrip, grow, intersect, subtract, unite, Area} from '../taiwan/polygons.ts';
+import {close, getArea, getPieces, getStrip, grow, intersect, subtract, unite, Area} from '../taiwan/polygons.ts';
 import VectorArea, {VectorAreaRing, VectorAreaRingType} from '../../vector/features/VectorArea.ts';
 import VectorFeatureCollection from '../../vector/features/VectorFeatureCollection.ts';
 import {TileSize} from '../tileGrid.ts';
 import {VectorAreaDescriptor} from '../../vector/qualifiers/descriptors.ts';
+import {isPartOfGround} from '../groundMaterials.ts';
 
 // The ground of harbours is concrete (#655). OpenStreetMap seldom draws a quay, but it does draw the basin the boats lie
 // in, the port and its breakwaters: layer `harbour` of our tiles (tools/map/profile.py). Older tiles have no such layer, and
 // there all stays as it was. Only what lies right beside a basin is concrete, up to the first walk or street (#1018).
 // A port or quay is concrete and a breakwater is rock, unless its surface tag says otherwise; tiles that do not say which is
 // which (cut before #1018) have concrete on both.
+// What `typeGround` and `typeLines` found to be part of a quay (#78) is one piece with the concrete beside a basin.
 // All sizes are in meters
 
 type Point = [number, number];
@@ -45,6 +47,8 @@ const Surfaces: Record<string, Ground | null> = {
 	earth: null,
 	unpaved: null
 };
+/** Between two pieces of the same quay, and up to a way over it, gaps narrower than twice this are closed */
+const Joint = 1.5;
 /** Specks left over between two outlines, square meters */
 const MinSize = 4;
 
@@ -67,7 +71,8 @@ export default function layQuays({areas, polylines}: Pick<VectorFeatureCollectio
 	const collect = (list: VectorArea[]): Area => unite(...list.map(toArea));
 
 	const basins = collect(harbours.filter(({descriptor}) => descriptor.harbourKind === 'basin'));
-	const land = harbours.filter(({descriptor}) => descriptor.harbourKind !== 'basin');
+	const isFound = ({descriptor}: VectorArea): boolean => descriptor.judged?.partOf === 'quay';
+	const land = harbours.filter(area => area.descriptor.harbourKind !== 'basin' && !isFound(area));
 	const borders = unite(...polylines
 		.filter(({descriptor: {pathType, roadClass}, nodes}) =>
 			(pathType === 'footway' || (pathType === 'roadway' && Streets.includes(roadClass))) && nodes.length > 1)
@@ -98,6 +103,16 @@ export default function layQuays({areas, polylines}: Pick<VectorFeatureCollectio
 	const quays = getPieces(subtract(grow(basins, QuayWidth), unite(borders, collect(land))))
 		.map(({outer, holes}) => subtract(getArea([outer]), getArea(holes)))
 		.filter(piece => intersect(piece, shore).length > 0);
+	const found = [
+		...harbours.filter(isFound).map(toArea),
+		...polylines.filter(({descriptor, nodes}) => isPartOfGround(descriptor) && nodes.length > 1)
+			.map(({descriptor, nodes}) => getStrip(nodes.map((n): Point => [n.x / scale, n.y / scale]), descriptor.width || 6))
+	];
+
+	if (found.length > 0) {
+		quays.push(subtract(close(unite(...quays.splice(0), ...found), Joint), unite(borders, collect(land))));
+	}
+
 	const toRing = (points: Point[], type: VectorAreaRingType): VectorAreaRing => ({
 		type,
 		nodes: [...points, points[0]].map(([x, z]) => (
