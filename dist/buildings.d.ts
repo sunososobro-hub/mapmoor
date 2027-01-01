@@ -88,6 +88,11 @@ export interface BuildingSettings {
 	 * Without a road near, or left out: as before, the lowest corner, or the highest for `buildingFoundation` (#69)
 	 */
 	floorToRoad?: boolean;
+	/**
+	 * With `floorToRoad`, where `createEarthworks` got `houses`: the ground under the houses is cut level, so the hill behind one never lifts its
+	 * floor off the street (#120). What is still higher at the back is the edge of a road, which is not cut
+	 */
+	isGroundCut?: boolean;
 }
 
 /** Triangles of one building. y is the height above the sea, Mercator meters */
@@ -205,6 +210,8 @@ export declare function createHouses(options: {
 	makeUpHouses?: boolean;
 	/** The floor is level with the highest ground along the front, and no more than 3 m below the highest under the house; left out, the highest corner (#69) */
 	floorToRoad?: boolean;
+	/** As in `BuildingSettings` (#120) */
+	isGroundCut?: boolean;
 }): TilePart<GroundPiece | GroundMask | Thing>;
 
 /**
