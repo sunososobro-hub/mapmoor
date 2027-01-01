@@ -54,6 +54,34 @@ export interface RoofRoom extends Omit<RoofPlace, 'clear'> {
 	room: number;
 }
 
+/** Room for a thing in front of a window that is wider than it and goes down to the floor, like a balcony */
+export interface BalconyPlace {
+	piece: number;
+	/** Index into `windows` */
+	window: number;
+	/** The middle of the foot of the storey, under the window, on the wall */
+	x: number;
+	y: number;
+	z: number;
+	rotation: number;
+	/** From this floor to the next, meters */
+	storey: number;
+	/** The floor over the ground in front */
+	lift: number;
+}
+
+/** Bare wall from the ground up to its top, next to where it ends */
+export interface WallStrip {
+	piece: number;
+	/** On the wall, where it meets the ground */
+	x: number;
+	y: number;
+	z: number;
+	rotation: number;
+	/** From there to the top of the wall, meters */
+	height: number;
+}
+
 export interface WallPlaceOptions {
 	pieces: readonly Piece[];
 	scale: number;
@@ -75,6 +103,14 @@ export interface WallPlaceOptions {
 	rooms?: readonly {width: number; depth: number}[];
 	/** From such a thing to the edge of the roof at least, meters */
 	roomClear?: number;
+	/** What goes in front of a window: half as wide, from and to which height over the floor, and the free air it needs in front, meters */
+	balcony?: {
+		half: number; bottom: number; top: number; out: number;
+		/** Only for these windows, by their building and the middle of their foot: the work for the others is saved */
+		isWanted?: (piece: number, x: number, z: number) => boolean;
+	};
+	/** How much bare wall a strip has to the left and the right of its place as seen from the street, and the free air in front, meters */
+	strip?: {left: number; right: number; out: number};
 }
 
 /** With less air than this in front of it a wall stands against the next house: nobody sees it. Meters */
@@ -93,6 +129,16 @@ const RoofStep = 1.5;
 const MostTries = 150;
 /** Two places on one roof are so far from each other at least, meters */
 const RoofApart = 2.6;
+/** From the end of a wall to a strip, meters */
+const StripIn = 0.06;
+/** So close together the next house is looked for in front of a strip, meters */
+const StripStep = 0.15;
+/** The foot of a strip may be so far off the ground, meters: with more the wall ends in the air, as over an arcade */
+const StripOff = 0.15;
+/** The painted frame in one storey of its picture, as in `findPaintedWindows` */
+const FrameUp = [0.19, 0.81];
+/** Nearer to the wall than this is the wall, further off is something on it: a shutter stands out 4 cm. Map units */
+const OnWall = 0.02;
 /** So far over the highest windows that are asked for the walls are still read: what is beside a window counts. Meters */
 const AboveHighest = 6;
 
@@ -109,7 +155,7 @@ interface Wall {
 interface Building {
 	walls: Wall[];
 	/** Every upright triangle, seen from above: its ends, and from which height to which */
-	sides: [ax: number, az: number, bx: number, bz: number, bottom: number, top: number][];
+	sides: [ax: number, az: number, bx: number, bz: number, bottom: number, top: number, corners: number[][]][];
 	/** The others */
 	lids: number[][][];
 	base: number;
@@ -144,7 +190,7 @@ function readBuilding({positionBuffer: p, normalBuffer: n, uvBuffer, textureIdBu
 		const pairs = [[a, b], [b, c], [c, a]].map(([from, to]) => ({from, to, length: Math.hypot(to[0] - from[0], to[2] - from[2])}));
 		const {from, to, length} = pairs.reduce((longest, pair) => pair.length > longest.length ? pair : longest);
 
-		building.sides.push([from[0], from[2], to[0], to[2], Math.min(...heights), Math.max(...heights)]);
+		building.sides.push([from[0], from[2], to[0], to[2], Math.min(...heights), Math.max(...heights), corners]);
 
 		const textureId = textureIdBuffer[i / 3];
 
@@ -316,6 +362,29 @@ function getShare(flat: Float64Array, rect: OpeningRect): number {
 	return covered / ((to - from) * (top - bottom));
 }
 
+/** The lowest and the highest place these triangles have between two places along the wall */
+function getReach(flat: Float64Array, from: number, to: number): [number, number] {
+	let [low, high] = [Infinity, -Infinity];
+
+	for (let i = 0; i < flat.length; i += 6) {
+		for (let k = 0; k < 3; k++) {
+			const [a, b] = [i + k * 2, i + (k + 1) % 3 * 2];
+
+			for (const s of [from, to]) {
+				if ((flat[a] - s) * (flat[b] - s) <= 0) {
+					const t = flat[a] === flat[b] ? 0 : (s - flat[a]) / (flat[b] - flat[a]);
+					const y = flat[a + 1] + (flat[b + 1] - flat[a + 1]) * t;
+
+					low = Math.min(low, y);
+					high = Math.max(high, y);
+				}
+			}
+		}
+	}
+
+	return [low, high];
+}
+
 /** Meters to the first thing in front of a window, in steps */
 function getOut(
 	plan: Plan, sides: Building['sides'], piece: number, {nx, nz}: Wall, ends: Point[], {bottom, top}: OpeningRect, scale: number, reach: number
@@ -353,10 +422,69 @@ function getOut(
 	return free;
 }
 
+/** The strips at these ends of a stretch of wall. `near`: what stands on the wall or just before it; `isFree`: nothing painted or hung there */
+function findStrips(
+	plan: Plan, piece: number, wall: Wall, near: Building['sides'], spans: [number, number][], isFree: (rect: OpeningRect) => boolean,
+	scale: number, {left, right, out}: WallPlaceOptions['strip']
+): WallStrip[] {
+	const {line: [x0, z0], dx, dz, nx, nz} = wall;
+	const along = (x: number, z: number): number => (x - x0) * dx + (z - z0) * dz;
+	const off = (x: number, z: number): number => (x - x0) * nx + (z - z0) * nz;
+	const isOn = ([ax, az, bx, bz]: Building['sides'][number]): boolean => Math.abs(off(ax, az)) < OnWall && Math.abs(off(bx, bz)) < OnWall;
+	const inset = StripIn * scale;
+	const wide = (left + right) * scale;
+	const starts = spans.flatMap(([from, to]) => to - from < wide + inset * 2 ? [] : [from + inset, to - inset - wide]);
+	const strips: WallStrip[] = [];
+
+	for (const from of new Set(starts.map(start => Math.round(start * 100) / 100))) {
+		const to = from + wide;
+		const beside = near.filter(([ax, az, bx, bz]) => Math.min(along(ax, az), along(bx, bz)) < to && Math.max(along(ax, az), along(bx, bz)) > from);
+		const own = beside.filter(isOn);
+		const flat = new Float64Array(own.flatMap(([, , , , , , corners]) => corners.flatMap(([x, y, z]) => [along(x, z), y])));
+		const [low, high] = [[from, from + 0.02], [to - 0.02, to]].map(([a, b]) => getReach(flat, a, b))
+			.reduce(([l, h], [bottom, top]) => [Math.max(l, bottom), Math.min(h, top)]);
+		const rect = {from, to, bottom: low, top: high};
+
+		if (high - low < 1 || !isFree(rect) || getShare(flat, rect) < Whole) {
+			continue;
+		}
+
+		const before = beside.filter(side => !isOn(side));
+		const toPoint = (s: number): Point => [x0 + dx * s, z0 + dz * s];
+
+		// A shutter, a canopy, a wing: whatever is nearer than the strip may reach
+		if (before.some(([ax, az, bx, bz, bottom, top]) => top > low + 0.05 && bottom < high - 0.05 &&
+			Math.max(off(ax, az), off(bx, bz)) > OnWall && Math.min(off(ax, az), off(bx, bz)) < out * scale)) {
+			continue;
+		}
+
+		// The next house: its corner may reach in just a little
+		const count = Math.ceil(Math.max(wide / scale, out) / StripStep);
+
+		if (Array.from({length: count + 1}, (_, i) => i / count).some(s => Array.from({length: count}, (_, i) => (i + 1) / count).some(o => {
+			const [x, z] = toPoint(from + wide * s);
+
+			return plan.isTaken(x + nx * o * out * scale, z + nz * o * out * scale, low, piece);
+		}))) {
+			continue;
+		}
+
+		const [x, z] = toPoint(from + left * scale);
+
+		strips.push({piece, x, y: low, z, rotation: Math.atan2(nx, nz), height: (high - low) / scale});
+	}
+
+	return strips;
+}
+
 function findWindows(
-	building: Building, piece: number, plan: Plan, {scale, isWindow, signs = [], reach = 1.2, highest = Infinity}: WallPlaceOptions
-): WindowPlace[] {
+	building: Building, piece: number, plan: Plan,
+	{scale, isWindow, signs = [], reach = 1.2, highest = Infinity, balcony, strip}: WallPlaceOptions
+): {windows: WindowPlace[]; balconies: BalconyPlace[]; strips: WallStrip[]} {
 	const places: WindowPlace[] = [];
+	const balconies: BalconyPlace[] = [];
+	const strips: WallStrip[] = [];
+	const furthest = Math.max(reach, balcony?.out ?? 0);
 	const limit = building.base + highest * scale;
 
 	for (const wall of building.walls) {
@@ -399,7 +527,7 @@ function findWindows(
 
 			if (Math.abs(a) < 0.05 && Math.abs(b) < 0.05) {
 				coplanar.push(side);
-			} else if (Math.max(a, b) > 0.02 * scale && Math.min(a, b) < reach * scale) {
+			} else if (Math.max(a, b) > 0.02 * scale && Math.min(a, b) < furthest * scale) {
 				before.push(side);
 			}
 		}
@@ -467,10 +595,39 @@ function findWindows(
 				piece, x, y: bottom, z, rotation: Math.atan2(nx, nz), width: (to - from) / scale, height: (top - bottom) / scale,
 				left: Math.max(0, from - left) / scale, right: Math.max(0, right - to) / scale, out, lift: (bottom - building.base) / scale, textureId
 			});
+
+			if (balcony && balcony.isWanted?.(piece, x, z) !== false) {
+				const storey = (top - bottom) / (FrameUp[1] - FrameUp[0]);
+				const floor = bottom - storey * FrameUp[0];
+				const middle = (from + to) / 2;
+				// The corner of a house next door is found by a line every 0.3 m
+				const count = Math.ceil(balcony.half * 2 / OutStep);
+				const across = Array.from({length: count + 1}, (_, i) => i / count);
+				const rect = {
+					from: middle - balcony.half * scale, to: middle + balcony.half * scale,
+					bottom: floor + balcony.bottom * scale, top: floor + balcony.top * scale
+				};
+
+				if (!besides.some(other => other !== window && isOverlapping(other, rect)) && getShare(flat, rect) >= Whole && getOut(
+					plan, before, piece, wall, across.map(t => toPoint(rect.from + (rect.to - rect.from) * t)), rect, scale, balcony.out
+				) > balcony.out - 0.01) {
+					balconies.push({
+						piece, window: places.length - 1, x, y: floor, z, rotation: Math.atan2(nx, nz), storey: storey / scale, lift: (floor - building.base) / scale
+					});
+				}
+			}
+		}
+
+		if (strip) {
+			const spans = new Map(windows.map(window => getSpan(window)).map(span => [span.map(v => v.toFixed(1)).join(), span]));
+
+			strips.push(...findStrips(
+				plan, piece, wall, [...coplanar, ...before], [...spans.values()], rect => !besides.some(other => isOverlapping(other, rect)), scale, strip
+			));
 		}
 	}
 
-	return places;
+	return {windows: places, balconies, strips};
 }
 
 /** The flat top of a building, and the grid along its longest wall on which places are looked for */
@@ -640,25 +797,56 @@ function findRooms(roof: Roof, plan: Plan, {scale, rooms = [], roomClear = 0.4}:
 
 export default async function findWallPlaces(
 	options: WallPlaceOptions
-): Promise<{windows: WindowPlace[]; roofs: RoofPlace[]; rooms: RoofRoom[]}> {
+): Promise<{windows: WindowPlace[]; roofs: RoofPlace[]; rooms: RoofRoom[]; balconies: BalconyPlace[]; strips: WallStrip[]}> {
 	const {pieces, scale, isWindow, outlines = [], getHeights, highest = Infinity} = options;
 	const buildings = pieces.map(piece => readBuilding(piece, isWindow));
 	const plan = new Plan(buildings, outlines);
-	const windows = buildings.flatMap((building, i) => building.walls.length ? findWindows(building, i, plan, options) : []);
+	const windows: WindowPlace[] = [];
+	const balconies: BalconyPlace[] = [];
+	const strips: WallStrip[] = [];
+
+	buildings.forEach((building, i) => {
+		if (building.walls.length) {
+			const found = findWindows(building, i, plan, options);
+
+			balconies.push(...found.balconies.map(balcony => ({...balcony, window: balcony.window + windows.length})));
+			found.windows.forEach(window => windows.push(window));
+			strips.push(...found.strips);
+		}
+	});
+
 	// What has no window is no house: canopies, halls, sheds
 	const tops = buildings.map((building, i) => building.walls.length ? readRoof(building, i, pieces[i].idBuffer[0], scale) : null).filter(roof => roof !== null);
 	const roofs = tops.flatMap(roof => findRoofs(roof, plan, options));
 	const rooms = tops.filter(({piece, top}) => top <= buildings[piece].base + highest * scale).flatMap(roof => findRooms(roof, plan, options));
 
 	if (!getHeights || !windows.length) {
-		return {windows, roofs, rooms};
+		return {windows, roofs, rooms, balconies, strips};
 	}
 
-	const grounds = await getHeights(new Float64Array(windows.flatMap(({x, z, rotation}) => [
+	const places = [...windows, ...strips];
+	const grounds = await getHeights(new Float64Array(places.flatMap(({x, z, rotation}) => [
 		x + Math.sin(rotation) * LeastOut * scale, z + Math.cos(rotation) * LeastOut * scale
 	])));
 
 	windows.forEach((window, i) => window.lift = window.y / scale - grounds[i]);
 
-	return {windows: windows.filter(({lift}) => lift >= LeastLift), roofs, rooms};
+	// Those that stay, and the new number of each
+	const numbers = new Map<number, number>();
+
+	windows.forEach(({lift}, i) => lift >= LeastLift && numbers.set(i, numbers.size));
+
+	return {
+		windows: windows.filter((_, i) => numbers.has(i)), roofs, rooms,
+		balconies: balconies.filter(({window}) => numbers.has(window)).map(balcony => ({
+			...balcony, window: numbers.get(balcony.window), lift: balcony.y / scale - grounds[balcony.window]
+		})),
+		strips: strips.flatMap((strip, i) => {
+			const ground = grounds[windows.length + i];
+			const over = strip.y / scale - ground;
+
+			// The foot of a wall goes down into the ground
+			return over > StripOff || strip.height + over < 1 ? [] : [{...strip, y: ground * scale, height: strip.height + over}];
+		})
+	};
 }
