@@ -1,8 +1,10 @@
 import {buildDecks, DeckIndex, getParapetSpans, KerbHeight} from '../../src/tile3d/bridges/decks.ts';
-import getRoadBridges, {isInWater} from '../../src/tile3d/bridges/roadBridges.ts';
+import getFootbridges from '../../src/tile3d/bridges/footbridges.ts';
+import getRoadBridges, {getLanePaint, isInWater} from '../../src/tile3d/bridges/roadBridges.ts';
 
 const Numbers = {asphalt_road: 15, asphalt_unmarked_road: 16, concrete_road: 17, concrete_unmarked_road: 18};
 const Rules = {clearance: 5, perLayer: 4, slope: 0.1, minLength: 40};
+const FootRules = {clearance: 0.5, overWater: 1.5, overRoad: 4.6, perLayer: 0, slope: 0.1, steepest: 0.35, minLength: 8, minWidth: 2.5, step: 4};
 const way = (id: number, points: number[][], layer = 1, descriptor: object = {}): any => ({
 	nodes: points.map(([x, y]) => ({x, y})),
 	osmReference: {type: 2, id},
@@ -170,4 +172,50 @@ test('no parapet stands on the roadway of a deck that forks off', () => {
 	}
 
 	expect(checked).toBeGreaterThan(1000);
+});
+
+test('a way whose deck the game brings is up without a piece, on a bridge of the map or not, and its paths with it', () => {
+	const bridge = way(1, [[100, 100], [300, 100]]);
+	const ramp = way(2, [[300, 100], [400, 100]]);
+	const after = way(3, [[400, 100], [500, 100]]);
+	const walk = way(4, [[100, 104], [300, 104]], 1, {pathType: 'footway', width: 2});
+	const lines = [bridge, ramp, after, walk];
+	const {pieces: none, isRaised, toGround, isBelow} = getRoadBridges([bridge, walk], lines, [], 1000, 1, {...Rules, own: [1, 2, 4]}, Numbers);
+
+	expect(none.length).toBe(0);
+	expect(lines.map(isRaised)).toEqual([true, true, false, true]);
+	expect(toGround(lines).map(spot)).toEqual([[[394, 100], [400, 100]], spot(after)]);
+	expect(isBelow({x: 350, y: 101})).toBe(true);
+	expect(getFootbridges([bridge, walk], lines, [], 1000, 1, {...FootRules, own: [1, 2, 4]}).pieces.length).toBe(0);
+});
+
+test('decks of the game come with the others, paths beside go as high, and a footbridge comes straight down from one', () => {
+	const own = [{ax: 100, ay: 12, az: 100, bx: 300, by: 12, bz: 100, half: 5, riseA: 10, riseB: 10, groundA: 2, groundB: 2, flags: 0}];
+	const beside = way(4, [[100, 106.5], [300, 106.5]], 1, {pathType: 'footway', width: 2});
+	const road = way(1, [[100, 100], [300, 100]]);
+	const roads = getRoadBridges([road, beside], [road, beside], [], 1000, 1, {...Rules, own: [1]}, Numbers);
+	const index = new DeckIndex(buildDecks([{x: 0, z: 0, pieces: roads.pieces}], flat, Rules, 1, undefined, null, own));
+
+	expect(index.getHeights(200, 100)).toEqual([12]);
+	expect(index.getHeights(200, 107)[0]).toBeCloseTo(12 + KerbHeight);
+
+	const path = way(5, [[200, 107], [200, 207]], 1, {pathType: 'footway', width: 2});
+	const {pieces: foot} = getFootbridges([path], [path], [], 1000, 1, FootRules);
+	const down = new DeckIndex(buildDecks([{x: 0, z: 0, pieces: foot}], flat, FootRules, 1, undefined, FootRules, own));
+
+	expect(down.getHeights(200, 100)).toEqual([]);
+	expect(down.getHeights(200, 108)[0]).toBeCloseTo(11.9);
+	expect(down.getHeights(200, 157)[0]).toBeCloseTo(7);
+	expect(down.getHeights(200, 206)[0]).toBeCloseTo(2.1);
+});
+
+test('a deck of the game has the lanes of a road on the ground', () => {
+	const road = way(1, [[100, 100], [300, 100]], 1, {lanesForward: 2, lanesBackward: 2});
+
+	road.osmReference.id = 8;
+	const [, , , , , , minU, maxU, material] = pieces([road]);
+	const paint = getLanePaint({lanesForward: 2, lanesBackward: 2, walkLeft: 3, material});
+
+	expect([paint.minU, paint.maxU].map(Math.fround)).toEqual([minU, maxU]);
+	expect(paint).toMatchObject({walkLeft: 3, walkRight: 0, material: 16 - 1});
 });

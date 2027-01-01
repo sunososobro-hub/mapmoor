@@ -9,6 +9,8 @@ export interface BridgeRules {
 	slope: number;
 	/** Meters: what is shorter in all is a culvert and stays flat, see `getLong` */
 	minLength: number;
+	/** OSM ids of ways whose decks the game brings itself (`own` of `buildDecks`): up, whatever the map says, and without a piece here */
+	own?: readonly number[];
 }
 
 /** What lies on the deck of a road, in the direction of its line */
@@ -83,6 +85,10 @@ export const KerbHeight = 0.15;
 const SteepestPath = 0.3;
 /** Meters from the edge of a road to a path that goes up with it, at most */
 const BesideReach = 12;
+/** Meters from the edge of a deck of the game's own to the end of a path that comes off it, at most */
+const OwnReach = 4;
+/** Meters: lower than this such a path begins on the ground */
+const OwnLeast = 1;
 /** Meters between the places a deck is bent at */
 const Step = 8;
 /** Meters: nodes this close are one */
@@ -167,6 +173,8 @@ interface Node {x: number; z: number; cut: boolean; links: {to: number; length: 
  * @param scale meters of the map per real meter
  * @param isLoaded whether the tile over this place is here: a deck that is cut there and does not go on in it comes down at its edge
  * @param foot the footbridges instead of the roads, by their own rules
+ * @param own decks the game brings itself: they come with the others, paths beside them go as high, and a footbridge that ends at one
+ * comes straight down from it
  */
 export function buildDecks(...options: Parameters<typeof buildDecksInSteps>): BridgeSegment[] {
 	const steps = buildDecksInSteps(...options);
@@ -190,7 +198,8 @@ export function *buildDecksInSteps(
 	rules: BridgeRules,
 	scale: number,
 	isLoaded: (x: number, z: number) => boolean = (): boolean => false,
-	foot: FootbridgeRules = null
+	foot: FootbridgeRules = null,
+	own: BridgeSegment[] = []
 ): Generator<void, BridgeSegment[]> {
 	const nodes: Node[] = [];
 	const edges: {a: number; b: number; half: number; layer: number; length: number; flags: number; paint: DeckPaint}[] = [];
@@ -199,6 +208,13 @@ export function *buildDecksInSteps(
 	const step = foot ? foot.step : Step;
 	const cells: Map<number, number[]> = new Map();
 	const weld = Weld * scale;
+	const ownDecks = foot && own.length ? new DeckIndex(own) : null;
+	/** How high the deck of the game's own is that a path ends at */
+	const getOwnTop = ({x, z}: Node, ground: number): number | null => {
+		const top = ownDecks?.getNearest(x, z, OwnReach * scale)?.top ?? null;
+
+		return top !== null && top > ground + OwnLeast * scale ? top : null;
+	};
 
 	/** @param isOwn joined to nothing: where a deck comes down, and between the points of the map, where another may just cross */
 	const getNode = (x: number, z: number, cut: boolean, isOwn: boolean): number => {
@@ -303,7 +319,7 @@ export function *buildDecksInSteps(
 		}
 
 		const length = component.reduce((sum, n) => sum + nodes[n].links.reduce((s, link) => s + link.length, 0), 0) / 2;
-		const {clearance, perLayer, slope} = foot ?
+		let {clearance, perLayer, slope} = foot ?
 			getFootRise(foot, component.reduce((all, n) => nodes[n].links.reduce((f, link) => f | edges[link.edge].flags, all), 0), length / scale) :
 			rules;
 
@@ -325,7 +341,18 @@ export function *buildDecksInSteps(
 		const distances = getDistances(nodes, ends);
 		yield;
 
-		const levels = getLevels(nodes, component, new Map(ends.map(n => [n, getGround(nodes[n].x, nodes[n].z)])));
+		const low = new Map(ends.map(n => [n, getGround(nodes[n].x, nodes[n].z)]));
+
+		for (const n of ends) {
+			const top = getOwnTop(nodes[n], low.get(n));
+
+			if (top !== null) {
+				low.set(n, top);
+				[clearance, perLayer] = [0, 0];
+			}
+		}
+
+		const levels = getLevels(nodes, component, low);
 
 		for (const n of component) {
 			const cap = scale * (clearance + perLayer * (Math.max(1, ...nodes[n].links.map(link => edges[link.edge].layer)) - 1));
@@ -372,6 +399,10 @@ export function *buildDecksInSteps(
 		if (segments.length % Many === 0) {
 			yield;
 		}
+	}
+
+	if (!foot) {
+		segments.push(...own);
 	}
 
 	if (beside.length) {

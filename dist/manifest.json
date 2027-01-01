@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "a2e749cdcb4d708d",
+  "build": "2ec2362703812780",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -91,6 +91,7 @@
     "getHungDecks",
     "getKeptGround",
     "getLandForm",
+    "getLanePaint",
     "getNeighbourTileTypes",
     "getOccupant",
     "getOccupantRules",
@@ -163,9 +164,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 640696,
-      "gzip": 222165,
-      "sha256": "f620d7df2a78b994b534f57bcd61a8471e1ad0c9a8ea14ff2eb77cf07a4f1c31"
+      "bytes": 641463,
+      "gzip": 222460,
+      "sha256": "1a4972b2e2d5e5eb7dee2260e71061a12be255c256edbece7661ef6f218049bc"
     },
     "loader.js": {
       "bytes": 8946,
@@ -203,9 +204,9 @@
       "sha256": "87602413047498615f27933ecbf4e3fdc19f86d6c73bec286a304fc60aed950b"
     },
     "bridges.d.ts": {
-      "bytes": 8697,
-      "gzip": 3080,
-      "sha256": "5fdb945a1fc76c13b8b89b67c6ee46649110a3e9cd527450023e8929acd22fed"
+      "bytes": 9552,
+      "gzip": 3376,
+      "sha256": "aee940594b1e71379b88b0a4dc0f0c225b0a4ab6598d8152808fa88582d1e7f6"
     },
     "forestRoom.d.ts": {
       "bytes": 1668,

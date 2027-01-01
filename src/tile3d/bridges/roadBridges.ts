@@ -45,6 +45,16 @@ const getPaint = ({descriptor, osmReference}: RoadLine, numbers: DeckMaterialNum
 	return {walkLeft: 0, walkRight: 0, minU: minX, maxU: maxX, material};
 };
 
+/** What a deck of the game's own has painted on it: the lanes as the roads on the ground have them */
+export const getLanePaint = (
+	{lanesForward, lanesBackward, hasCenterLine, walkLeft = 0, walkRight = 0, material}:
+		{lanesForward: number; lanesBackward: number; hasCenterLine?: boolean; walkLeft?: number; walkRight?: number; material: number}
+): DeckPaint => {
+	const {minX, maxX} = getRoadUV(lanesForward, lanesBackward, 0, hasCenterLine !== false);
+
+	return {walkLeft, walkRight, minU: minX, maxU: maxX, material};
+};
+
 /** The first `length` of the line */
 function getStart<T extends Point>(nodes: T[], length: number): T[] {
 	const kept = [nodes[0]];
@@ -89,7 +99,10 @@ export default function getRoadBridges(
 	const paths = polylines.filter(({descriptor}) => descriptor.type === 'path');
 	const roads = paths.filter(({descriptor}) => descriptor.pathType === 'roadway');
 	const over = new Map(roads.filter(line => layers.has(getId(line))).map(line => [getId(line), line]));
-	const chosen = getLong(bridges.filter(bridge => over.has(getId(bridge)) && bridge.nodes.length > 1), tileSize, rules.minLength * scale);
+	const own = new Set(rules.own ?? []);
+	const chosen = getLong(
+		bridges.filter(bridge => over.has(getId(bridge)) && !own.has(getId(bridge)) && bridge.nodes.length > 1), tileSize, rules.minLength * scale
+	);
 	const ids = new Set(chosen.map(getId));
 	const out: number[] = [];
 	const paints = new Map<number, DeckPaint>();
@@ -110,13 +123,17 @@ export default function getRoadBridges(
 		}
 	}
 
-	const raised = chosen.map(bridge => ({
+	const ownRoads = roads.filter(line => own.has(getId(line)) && line.nodes.length > 1);
+	const pieced = chosen.map(bridge => ({
 		id: getId(bridge), nodes: bridge.nodes, line: over.get(getId(bridge)), half: (over.get(getId(bridge)).descriptor.width || 6) / 2 * scale
 	}));
+	const raised = [
+		...pieced, ...ownRoads.map(line => ({id: getId(line), nodes: line.nodes, line, half: (line.descriptor.width || 6) / 2 * scale}))
+	];
 
 	// What people walk on beside the road goes up with it (`footbridges.ts` leaves these alone)
 	const walks = new Map(paths
-		.filter(line => !paints.has(getId(line)) && layers.has(getId(line)) && ['footway', 'cycleway'].includes(line.descriptor.pathType) &&
+		.filter(line => !paints.has(getId(line)) && !own.has(getId(line)) && layers.has(getId(line)) && ['footway', 'cycleway'].includes(line.descriptor.pathType) &&
 			line.descriptor.pathClass !== 'steps')
 		.map(line => [getId(line), line]));
 
@@ -129,6 +146,8 @@ export default function getRoadBridges(
 		}
 	}
 
+	paths.filter(line => own.has(getId(line))).forEach(line => ids.add(getId(line)));
+
 	const isRaised = (line: Line): boolean => ids.has(getId(line)) && (line as RoadLine).descriptor.type === 'path';
 	const ground = roads.filter(line => !isRaised(line));
 	const goesOn = ({x, y}: Point): boolean => ground.some(({nodes}) =>
@@ -136,7 +155,7 @@ export default function getRoadBridges(
 	);
 
 	// Between two bridges that meet on the ground both come down
-	for (const {id, nodes, half} of raised) {
+	for (const {id, nodes, half} of pieced) {
 		addPieces(out, nodes, layers.get(id), half * 2,
 			(goesOn(nodes[0]) ? PieceFlags.LandStart : 0) | (goesOn(nodes[nodes.length - 1]) ? PieceFlags.LandEnd : 0), tileSize, paints.get(id));
 	}
@@ -177,7 +196,7 @@ export default function getRoadBridges(
 			}
 
 			// Paths end where the bridge begins, only roads have junctions
-			if (!paints.has(getId(line)) || line.nodes.length < 2) {
+			if (!paints.has(getId(line)) && !ownRoads.includes(line) || line.nodes.length < 2) {
 				return [];
 			}
 
