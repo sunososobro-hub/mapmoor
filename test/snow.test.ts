@@ -118,6 +118,12 @@ test('neighbors whose scale differs by a latitude of a tile meet without a step'
 	for (let i = 0; i < 128; i++) near(above.amount[129 * 130 + i + 1], below.amount[i], 1);
 });
 
+test('the places around are as far away as the rules say, so nothing jumps where that passes from one height to the next', () => {
+	const bowl: Land = (x, z) => 3000 + 0.0005 * (x * x + z * z), hollows = Array.from({ length: 200 }, (_, i) => api.getLandForm(place(bowl), 70 + i * 0.4).hollow);
+	for (let i = 1; i < 200; i++) near(hollows[i], hollows[i - 1], 0.003, `reach ${70 + i * 0.4}:`);
+	assert.ok(hollows[199] > hollows[0] * 1.5);
+});
+
 test('neighbors that are not there yet: no hole, no wall at the edge, and the border goes on as the edge', () => {
 	const flat = new Float32Array(1024).fill(4000), alone: LandTile = { size: 32, scale, heightScale: 1, spacing, border: 2, getTile: (e, s) => e || s ? null : flat };
 	const map: SnowMap = api.createSnowMap(alone, rules);
