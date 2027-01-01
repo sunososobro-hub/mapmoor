@@ -67,7 +67,7 @@
 
 ## 寫入端（Worker `tiecuo-map`）
 
-線上跟 `tools/map/worker.js` 相同，版本編號記在 #8。上一版是 `0f2e2d62-7771-4533-ade4-b6614f05da7f`（Tin 還能換 `v/map.json`）。以後改 `worker.js`，合併不會自動部署，要照下面「部署與退回」做。
+2027-01-02 已部署，線上跟 `tools/map/worker.js` 相同，版本 `db982ac1-059e-4047-ad3b-26c398effa88`。上一版是 `0f2e2d62-7771-4533-ade4-b6614f05da7f`（Tin 還能換 `v/map.json`）。以後改 `worker.js`，合併不會自動部署，要照下面「部署與退回」做。
 
 | 誰（都只限 `main`，push、手動、排程） | 存 `t/` | `v/map-test.json` | `v/map.json` |
 |---|---|---|---|
