@@ -5,6 +5,8 @@ import Grid from './Grid.ts';
 
 /** How wide the sidewalk is, by class of road. Lanes have none: their concrete runs to the edge of the asphalt */
 const WalkWidths: Record<string, number> = {trunk: 3, primary: 3, secondary: 2.6, tertiary: 2.2};
+/** What lies between the edge of a road of a class and the land, where there is town: a sidewalk, or the shoulder of a lane */
+export const getBesideWidth = (roadClass: string): number => WalkWidths[roadClass] ?? LaneShoulder;
 /** A house further from the road than this has a garden, not a forecourt */
 const YardReach: Record<string, number> = {trunk: 14, primary: 14, secondary: 14, tertiary: 12, service: 8};
 const LaneYardReach = 12;

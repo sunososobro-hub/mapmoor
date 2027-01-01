@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "bc83a6b386d96591",
+  "build": "6f451ebe69831c1a",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -89,6 +89,7 @@
     "getGroundGrid",
     "getGroundMaterials",
     "getHungDecks",
+    "getKeptGround",
     "getLandForm",
     "getNeighbourTileTypes",
     "getOccupant",
@@ -162,9 +163,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 632188,
-      "gzip": 218425,
-      "sha256": "8d53c52c63e3ee94c7fae8b950122b4e92d958174eab59b0414ee35089a1dce3"
+      "bytes": 633570,
+      "gzip": 219051,
+      "sha256": "9b0df00901dcace95d506a0b65947c89cedf68447edfdae8b416789fa4465fee"
     },
     "loader.js": {
       "bytes": 8946,
@@ -177,9 +178,9 @@
       "sha256": "9b777220158e9f0ebeab390c2a892b8f7b0e324ef4d11e1872bb34eee2d688ea"
     },
     "earthworks.d.ts": {
-      "bytes": 8633,
-      "gzip": 2944,
-      "sha256": "a5282843fe209b9ee549f805fbfba6b17c86e861980ff386f44e154464d75ca2"
+      "bytes": 8992,
+      "gzip": 3070,
+      "sha256": "bc2dfe54d39e766c850d96caa92f0e7ff592b98899a821c4857a5afa82d8d9ed"
     },
     "terrain.d.ts": {
       "bytes": 5830,
@@ -192,9 +193,9 @@
       "sha256": "88d25cd4918014004ceedbaa1bdcb7386335208dfdd6484f7b7215eaf09b60b6"
     },
     "buildings.d.ts": {
-      "bytes": 15517,
-      "gzip": 5514,
-      "sha256": "0a5dbcab13805e71a0b1a086985af6c6aadb84b1650d439b7c2cd5e03ccaf1cb"
+      "bytes": 15873,
+      "gzip": 5628,
+      "sha256": "78ae0fa1c7a773f30e66553e0d7b1324de98c58cbb9c7c131eda7239f942fd21"
     },
     "shore.d.ts": {
       "bytes": 18457,
