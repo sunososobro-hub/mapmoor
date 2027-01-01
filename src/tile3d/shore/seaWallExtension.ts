@@ -22,7 +22,7 @@ export interface ExtensionRules {
 	longest: number;
 }
 
-export const DefaultExtension: ExtensionRules = {touch: 6, mole: [5, 50], wider: 25, shortest: 15, longest: 300};
+export const DefaultExtension: ExtensionRules = {touch: 6, mole: [8, 50], wider: 25, shortest: 15, longest: 300};
 
 /** A step across the mole. Meters */
 const Step = 1;

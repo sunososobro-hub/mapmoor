@@ -194,8 +194,8 @@ describe('walls against the sea', () => {
 			expect(west(longer)).toBeLessThan(155);
 			expect(west(longer)).toBeGreaterThan(149);
 			expectHeight(longer, 4);
-			// on the mole, and a little behind its edge
-			getFaces(longer).forEach(([ax, , bx]) => expect(Math.min(ax, bx)).toBeGreaterThan(200));
+			// on the mole, and behind the slope at its edge: the squares of the ground are 2.4 wide there
+			getFaces(longer).filter(([, az, , bz]) => Math.max(az, bz) < 250).forEach(([ax, , bx]) => expect(Math.min(ax, bx)).toBeGreaterThan(202.38));
 			expect(isPassable(longer, [200.5, 200], [214, 200])).toBe(false);
 		});
 

@@ -1,4 +1,5 @@
 import type Coast from '../../earthworks/coast.ts';
+import {CellSize, LevelSquares} from '../../earthworks/grid.ts';
 import AABB3D from '../../math/AABB3D.ts';
 import Vec3 from '../../math/Vec3.ts';
 import type VectorPolyline from '../../vector/features/VectorPolyline.ts';
@@ -44,6 +45,8 @@ const [PictureWidth, PictureHeight] = [4.5, 3];
 const Below = 0.6;
 /** From the foot to the edge of the water */
 const Ledge = 0.15;
+/** The same where the map has no wall. Nearer to the water the drawn ground goes down in one of its finest squares, and the top would go up and down with it */
+const Bank = CellSize / LevelSquares[0];
 /** The widths of ways without one */
 const Widths: Record<string, number> = {roadway: 6, footway: 2, cycleway: 2.5, railway: 4, tramway: 4, runway: 20};
 /** A way that is nearly along a wall does not open all of it: the sine of the least angle that counts */
@@ -149,7 +152,7 @@ export default function getSeaWalls(
 	const ways = getWays(polylines, scale);
 	const builder = new WallBuilder(scale);
 
-	const inset = (size.top / 2 + size.high * size.batter) + Ledge;
+	const inset = (size.top / 2 + size.high * size.batter) + Bank;
 	const extensions = extend && coast ? extendSeaWalls(shores, coast, looks, scale, inset, extend === true ? {} : extend)
 		.map((line): SeaWallOnTile => ({id: 0, line, height: size.high, corner: [0, 0]})) : [];
 
