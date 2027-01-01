@@ -5,7 +5,8 @@ import type VectorPolyline from '../../vector/features/VectorPolyline.ts';
 import Tile3DHuggingGeometry from '../features/Tile3DHuggingGeometry.ts';
 import {getMaterialNumber, type GroundMaterialNumbers} from '../groundMaterials.ts';
 import {TileSize} from '../tileGrid.ts';
-import type {ShoreOnTile} from './coastSource.ts';
+import type {SeaWallOnTile, ShoreOnTile} from './coastSource.ts';
+import extendSeaWalls, {type ExtensionRules} from './seaWallExtension.ts';
 import SeaWallFacing, {DefaultFacing, getMarks, type FacingRules} from './seaWallFacing.ts';
 
 // Walls against the sea (#119). Until then each was a plain box one meter high (tin-apocalypse#655: from the quay one has to see the sea).
@@ -123,7 +124,7 @@ function getGaps(line: Point[], starts: number[], ways: Way[], room: number): [n
 }
 
 export default function getSeaWalls(
-	{polylines, own, around, coast, scale, materialNumbers, sizes, facing}: {
+	{polylines, own, around, coast, scale, materialNumbers, sizes, facing, extend = false}: {
 		/** The ways that go through the walls, on the ground: not those on a bridge over them */
 		polylines: VectorPolyline[];
 		own: ShoreOnTile;
@@ -133,18 +134,26 @@ export default function getSeaWalls(
 		materialNumbers: Pick<GroundMaterialNumbers, 'concrete_wall' | 'sea_wall'>;
 		sizes?: Partial<SeaWallSizes>;
 		facing?: Partial<FacingRules>;
+		/** Also where the map has no wall: see `seaWallExtension.ts` */
+		extend?: boolean | Partial<ExtensionRules>;
 	}
 ): SeaWalls | null {
-	if (!own.seaWalls) {
+	const shores = [own, ...around];
+
+	if (extend ? shores.every(({seaWalls}) => !seaWalls) : !own.seaWalls) {
 		return null;
 	}
 
 	const size = {...DefaultSeaWalls, ...sizes};
-	const looks = new SeaWallFacing(coast, [own, ...around], scale, {...DefaultFacing, ...facing});
+	const looks = new SeaWallFacing(coast, shores, scale, {...DefaultFacing, ...facing});
 	const ways = getWays(polylines, scale);
 	const builder = new WallBuilder(scale);
 
-	for (const {id, line: mapped, height: said} of own.seaWalls) {
+	const inset = (size.top / 2 + size.high * size.batter) + Ledge;
+	const extensions = extend && coast ? extendSeaWalls(shores, coast, looks, scale, inset, extend === true ? {} : extend)
+		.map((line): SeaWallOnTile => ({id: 0, line, height: size.high, corner: [0, 0]})) : [];
+
+	for (const {id, line: mapped, height: said} of [...(own.seaWalls ?? []), ...extensions]) {
 		const height = said > 0 ? said : undefined;
 		const line = mapped.filter(([x, z], i) => i === 0 || Math.hypot(x - mapped[i - 1][0], z - mapped[i - 1][1]) > 0.01);
 
