@@ -1,6 +1,6 @@
 """Buildings OpenStreetMap does not have, from Overture Maps, as an OpenStreetMap file to merge into the one of Taiwan (run by .github/workflows/map.yml).
   python3 tools/map/footprints.py taiwan.osm.pbf taiwan.poly drawn.geojsonseq out.osm.pbf      needs duckdb, osmium, shapely
-OpenStreetMap wins: an outline that touches one of its buildings is left out. Where they come from and the credit they need: docs/map-data.md"""
+OpenStreetMap wins: an outline that touches one of its buildings is left out. Where they come from and the credit they need: docs/map-tools.md"""
 import re, sys, urllib.request
 
 import duckdb, osmium, shapely
