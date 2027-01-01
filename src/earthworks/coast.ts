@@ -370,6 +370,11 @@ export default class Coast {
 		return this.shore.isInside(x, z);
 	}
 
+	/** In the water of a harbour as the map draws it */
+	public isInBasin(x: number, z: number): boolean {
+		return this.basins.isInside(x, z);
+	}
+
 	/** The pieces of the water's edge that are walls, some of them beyond the tile */
 	public getQuayEdges(): Edge[] {
 		return this.edges.filter(({isQuay, a, b}) => isQuay && this.getSea((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) > 0);

@@ -1091,12 +1091,13 @@ export default class VectorAreaHandler implements Handler {
 			[isOriented, stretch] = [false, false];
 		}
 
+		const isQuay = kind === 'quay' && material === 'concrete';
 		const builder = new Tile3DProjectedGeometryBuilder(this.settings.ground.materialNumbers, this.getMultipolygon());
 		builder.setZIndex(zIndex);
 
 		builder.addPolygon({
 			height: 0,
-			material,
+			material: isQuay ? this.descriptor.isBreakwater ? 'breakwater_concrete' : 'quay_concrete' : material,
 			isOriented: isOriented,
 			orientation: orientation,
 			stretch: stretch,

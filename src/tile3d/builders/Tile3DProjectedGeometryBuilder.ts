@@ -9,7 +9,7 @@ import RoadBuilder, {RoadSide} from './RoadBuilder.ts';
 import {projectGeometryOnTerrain, projectLineOnTerrain} from './utils.ts';
 import FenceBuilder from './FenceBuilder.ts';
 import Tile3DTerrainMaskGeometry from '../features/Tile3DTerrainMaskGeometry.ts';
-import {FringeFlag, getMaterialNumber, GroundMaterial, GroundMaterialNumbers} from '../groundMaterials.ts';
+import {type FinerMaterial, FringeFlag, getMaterialNumber, GroundMaterial, GroundMaterialNumbers} from '../groundMaterials.ts';
 import {appendArrayInPlace} from '../arrays.ts';
 
 const SoftGrounds: GroundMaterial[] = [
@@ -19,9 +19,9 @@ const SoftGrounds: GroundMaterial[] = [
 ];
 
 /** Plants, soil and water end where a road is cut into the land; what is paved goes on */
-const isWater = (material: GroundMaterial): boolean => material === 'water' || material === 'shore';
+const isWater = (material: GroundMaterial | FinerMaterial): boolean => material === 'water' || material === 'shore';
 
-const isSoftGround = (material: GroundMaterial): boolean => SoftGrounds.includes(material);
+const isSoftGround = (material: GroundMaterial | FinerMaterial): boolean => SoftGrounds.includes(<GroundMaterial>material);
 
 interface GeometryArrays {
 	position: number[];
@@ -70,7 +70,7 @@ export default class Tile3DProjectedGeometryBuilder {
 			isPlanted = false
 		}: {
 			height: number;
-			material: GroundMaterial;
+			material: GroundMaterial | FinerMaterial;
 			uvScale?: number;
 			isOriented?: boolean;
 			stretch?: boolean;
@@ -105,7 +105,7 @@ export default class Tile3DProjectedGeometryBuilder {
 	 * A strip along every ring, half inside and half outside, to be drawn in ragged patches: the area
 	 * then does not end in a straight line. material: that of the area. No usage mask: it is not built-up land
 	 */
-	public addFringe({width, material}: {width: number; material: GroundMaterial}): void {
+	public addFringe({width, material}: {width: number; material: GroundMaterial | FinerMaterial}): void {
 		for (const ring of this.multipolygon.rings) {
 			const road = RoadBuilder.build({
 				vertices: ring.nodes,
@@ -150,7 +150,7 @@ export default class Tile3DProjectedGeometryBuilder {
 			uvMinX?: number;
 			uvMaxX?: number;
 			height?: number;
-			material: GroundMaterial;
+			material: GroundMaterial | FinerMaterial;
 		}
 	): void {
 		const road = RoadBuilder.build({
@@ -186,7 +186,7 @@ export default class Tile3DProjectedGeometryBuilder {
 			minHeight: number;
 			height: number;
 			width: number;
-			material: GroundMaterial;
+			material: GroundMaterial | FinerMaterial;
 		}
 	): void {
 		const ring = this.multipolygon.rings[0];
@@ -202,7 +202,7 @@ export default class Tile3DProjectedGeometryBuilder {
 	private addFenceAlong(
 		nodes: Vec2[],
 		size: {minHeight: number; height: number; uvWidth: number; uvHeight: number},
-		material: GroundMaterial
+		material: GroundMaterial | FinerMaterial
 	): void {
 		const build = (isFar: boolean): Pick<GeometryArrays, 'position' | 'normal' | 'uv'>[] =>
 			projectLineOnTerrain(nodes, isFar).map(({vertices, startProgress}) =>
@@ -239,7 +239,7 @@ export default class Tile3DProjectedGeometryBuilder {
 		}: {
 			width: number;
 			height: number;
-			material: GroundMaterial;
+			material: GroundMaterial | FinerMaterial;
 			textureScaleX: number;
 			textureScaleY: number;
 		}
@@ -279,7 +279,7 @@ export default class Tile3DProjectedGeometryBuilder {
 		}: {
 			position: number[];
 			uv: number[];
-			material: GroundMaterial;
+			material: GroundMaterial | FinerMaterial;
 			height?: number;
 			isSoft?: boolean;
 			isFringe?: boolean;
