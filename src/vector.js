@@ -14,7 +14,7 @@ export {default as createVectorTileSource} from './vector/providers/fetchVectorT
 export {default as getBuildingParams} from './vector/qualifiers/factories/vector-tile/helpers/getBuildingParams.ts';
 import {PBFTagTypesMap} from './vector/providers/PBFVectorFeatureProvider.ts';
 
-export const createVectorTileReader = fetchTile => new PBF(fetchTile);
+export const createVectorTileReader = (fetchTile, options) => new PBF(fetchTile, options);
 export const createOverpassReader = url => new Overpass(url);
 export const createMapboxReader = template => new Mapbox(template);
 export const createKeptSource = (url, cacheName) => new KeptSource(url, cacheName);

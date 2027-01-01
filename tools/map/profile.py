@@ -5,6 +5,7 @@
   shop buildings (#243)  layer shops, one point per shop, eatery, bank, station, ..., zoom 14
   sea barriers (#1081)   layer seaBarrier, zoom 16: seaBreakwater (lines), seaGroyne (lines and areas), seaWall (lines). Ways of seaGroyne and seaWall only when listed in the file of -Dtiecuo.seawalls (seawalls.py)
   bridges (#686)          layer bridge, zoom 16: every way of a road or railway with bridge=*, its OSM layer, width and bridge:structure (tin-apocalypse#1160)
+  missing woods (#121)   layer woodFill, zoom 16: areas of type woodFill from the shapefile of -Dtiecuo.woodfill (woods.py), which are not in OpenStreetMap
   python3 tools/map/profile.py <path of StreetsProfile.java>"""
 import sys
 
@@ -18,7 +19,12 @@ SIGNALS = '''    if (sourceFeature.hasTag("highway", "traffic_signals")) {
 
     if (sourceFeature.hasTag("highway", "bus_stop")) {'''
 
-CALL = '''    processSupply(sourceFeature, features);
+CALL = '''    if (WOOD_FILL.equals(sourceFeature.getSource())) {
+      processWoodFill(sourceFeature, features);
+      return;
+    }
+
+    processSupply(sourceFeature, features);
     processShops(sourceFeature, features);
     processHarbour(sourceFeature, features);
     processSeaBarrier(sourceFeature, features);
@@ -175,15 +181,39 @@ SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, Fea
     feature.setBufferPixels(32);
   }
 
+  // Woods that are not in OpenStreetMap, from a file of their own. A layer and a type of their own as well: a game that does not know
+  // them passes over them, and one that does can leave them out
+  private static final String WOOD_FILL = "woodFill";
+
+  private static void processWoodFill(SourceFeature sourceFeature, FeatureCollector features) {
+    var feature = features.polygon("woodFill")
+      .setAttr("type", WOOD_FILL);
+
+    setCommonFeatureParams(feature, sourceFeature);
+  }
+
+  private static Planetiler withWoodFill(Planetiler planetiler) {
+    var path = System.getProperty("tiecuo.woodfill");
+    return path == null ? planetiler : planetiler.addShapefileSource(WOOD_FILL, Path.of(path));
+  }
+
   @Override
   public void processFeature('''
+
+RUN = '''    withWoodFill(Planetiler.create(args)
+      .setProfile(new StreetsProfile())
+      .addOsmSource("osm", Path.of("data", "sources", "planet.osm.pbf"))
+      .addShapefileSource("water", Path.of("data", "sources", "water-polygons-split-3857", "water_polygons.shp")))
+'''
+OLD_RUN = RUN.replace('withWoodFill(', '').replace('.shp")))', '.shp"))')
 
 path = sys.argv[1]
 with open(path, encoding='utf-8') as f:
     source = f.read()
 for old, new in [('    if (sourceFeature.hasTag("highway", "bus_stop")) {', SIGNALS),
                  ('    if (StreetsUtils.isUnderground(sourceFeature)) {', CALL),
-                 ('  @Override\n  public void processFeature(', SUPPLY)]:
+                 ('  @Override\n  public void processFeature(', SUPPLY),
+                 (OLD_RUN, RUN)]:
     if source.count(old) != 1:
         sys.exit(f'FAIL {path} no longer has this exactly once: {old}')
     source = source.replace(old, new)

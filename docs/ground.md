@@ -8,7 +8,8 @@
 
 | 函式 | Tin 原本的名字 |
 |---|---|
-| `createEarthworks({strips, getNatural, getBump, coast, getDetail})` | `new Earthworks(...)`，順序相同 |
+| `createEarthworks({strips, getNatural, getBump, coast, getDetail, houses})` | `new Earthworks(...)`，順序相同；`houses` 是 #120 新加的，選填，見下面「坡地的房子」 |
+| `getBuildingPads({areas, polylines, scale, lots, houseSize})` | 沒有舊名（#120） |
 | `createEarthworksMap()`、`getFirstCell` | `EarthworksMap` |
 | `createCoast(source)` | `Coast.create` |
 | `createBumps`、`getRoadStrips` | 同名 |
@@ -17,6 +18,19 @@
 
 - `getLie` 回傳位元，數字跟 Tin 的 `Lie` 相同。
 - `earthworksCutter`（`useEarthworks`、`cutInCell`）由道路那邊公開，見 `docs/geometry.md`。它記著「正在蓋的那一塊」，整個遊戲只能有這裡這一份。
+
+### 坡地的房子（#120）
+
+`createEarthworks` 的 `houses: {pads, kept}`，不給就逐位元不變。程式在 `src/earthworks/pads.ts`，全台同一套，不寫地點。`getBuildingPads`（`src/tile3d/buildingPads.ts`）從 `planTown` 的結果做出 `pads`：每棟的外框，和朝路的牆（跟 `floorToRoad` 認的是同一批，地圖房子和零件屋都有）。
+
+- **只往下切，不填**：腳下切到正面最高的地面，牆外也平一圈（至少 0.8 公尺）。低的一側照舊由牆往下補。
+- 底下最高的地高出正面不到 0.8 公尺就不切，平地因此不變；附近沒有路的房子也不切。
+- **切面是一道擋土面**：往外 4.8～8 公尺接回原本的山坡，切得越深越長。不分階，因為最細的格子 2.4 公尺，一階要兩格，原本的坡每公尺升 1 公尺以上時分階永遠追不上山坡，會一路切到山頂；也不限制深度，因為牆裡的切口看不到，限制了房子又會懸空。每公尺升 0.9 以上、在房子和路旁的坡，遊戲本來就畫成水泥護坡（Tin 的 `steepGround.ts`），草皮不會拉長。
+- **誰先**：`kept`（路和步道，照寬度再多 0.2 公尺）碰到的每一個格角都不動，所以路面高度逐位元相同。水面、岸壁、碼頭的平面也不動；碼頭後面接回山的坡可以切，最低切到碼頭頂（不切的話，碼頭邊的房子會整棟埋在山坡裡）。有空間時切面在路邊 2.5 公尺外就收完，留給路緣、人行道和停的機車。房子跟後面的路不到一格時，靠路那格還是斜的，屋內靠牆會有一小塊地。
+- 門前的地不切；高 0.6 公尺以上的鄰居，門前和腳下的地也不准被低的那棟切掉。
+- **跨圖磚**：兩邊都知道邊界外 57 公尺，各算各的，差不到 0.12 公尺；邊界兩側共用格角，不會裂。
+- 遠處的兩級格子各算一次。太大格時，路和房子誰近聽誰的。
+- 配 `createAreas` 的 `buildings.isGroundCut` 和 `createHouses` 的 `isGroundCut`：一樓就是正面的地面，不再因為屋後的地高而抬起來。
 
 ## 高度的抓取與解碼
 
@@ -118,6 +132,7 @@
 | `createDitches({lines, flow, scale, materialNumbers})`、`isDitchGround({ground, materialNumbers})` | `DitchHandler`、`isDitchGround`：水泥水溝（#43 判成 `ditch` 的線） |
 | `digDitches({lines, flow, scale, materialNumbers, sizes})` | 沒有舊名（tin-apocalypse#1156）：同一批水溝的立體版，近看用。見下面「水溝的立體版」 |
 | `getQuayWalls`、`getQuayFittings` | 同名：岸壁和路緣、繫船柱和輪胎 |
+| `createSeaWalls({map, own, around, coast, scale, materialNumbers, sizes, facing})`、`getSeaWallTypes()` | 沒有舊名（#119）：海堤。見下面「海堤」 |
 | `levelSea`、`extendSeaToWalls` | `levelSea`、`reachWalls`：海面拉平、水延伸到岸壁後面。直接改傳入的陣列 |
 | `getWaterMap`、`readWaterMap`、`readWallWater` | 同名：哪裡看得到水 |
 | `stackArmour(input, rules)` | 同名（`breakwaterArmour`）：防波堤外海側的消波塊，每顆的位置、方向、大小 |
@@ -125,7 +140,7 @@
 | `getShoreMarks()` | `SeaLevelFlag`、`StripeMark`、`WaterCells`、`DitchFlag`、`TrenchFlag`、`TrenchMark`、`PipeDepth` 七個數字，shader 要對得上 |
 
 - **材質**：遊戲傳入 `water`、`shore`、`concrete` 的編號（給整張地面的表也可以）。用到的代號沒有編號會直接報錯並寫出是哪個。
-- **順序**：`getShoreOnTile` → `layQuays` → `createTileCoast` → 整地 → 在 `useEarthworks` 裡取 `createShoreGround` 的面 → `levelSea` → `stackArmour` → `getWaterMap` → `stampArmour` → `extendSeaToWalls`。
+- **順序**：`getShoreOnTile` → `layQuays` → `createTileCoast` → 整地 → 在 `useEarthworks` 裡取 `createShoreGround` 的面 → `createSeaWalls` → `levelSea` → `stackArmour` → `getWaterMap` → `stampArmour` → `extendSeaToWalls`。
 - **水溝**：判成水溝的線不要給 `createShoreGround`，它的面也不要給 `levelSea`（水溝一路貼著地面）；`getWaterMap` 要給。
 - **水溝的立體版**（`digDitches`，`src/tile3d/shore/ditches.ts`）：地面網格最細 2.4 公尺，挖不出 1.2 公尺的溝，所以地形高度不動，改成讓地面開洞。
   - `concrete`：內壁、溝底、溝緣、兩端的端牆，像圍牆一樣站在地上（高度從地面算，往下是負的）。整塊圖磚的溝先用 Clipper 併成一個外框再長出來，所以轉彎斜接、分岔相通、並排共用溝緣。離開圖磚的那一端不做端牆，其他端牆有涵管口。`others` 給天然的溪：溝在溪岸外（`bank`）收頭，剩下那截照平的畫。
@@ -133,6 +148,17 @@
   - 遠看沒有立體的，要跟 `createDitches` 一起用：遠處畫平的那條，地形開了洞的地方不畫它。
   - 挖溝出錯時只少掉這塊圖磚的立體水溝（回傳空的、主控台留 `mapmoor: ditches of a tile left flat`），圖磚其他東西照常出來；沒給材質編號仍然丟錯。整條都在水裡的溝曾讓整塊圖磚載不進來（tin-apocalypse#1234）。
   - 找過現成的：沒有能沿線生出溝、又管接頭和圖磚接縫的套件；外框的偏移和合併用已經在用的 Clipper（Boost 授權）。
+- **海堤**（`createSeaWalls`，`src/tile3d/shore/seaWalls.ts`、`seaWallFacing.ts`，#119）：OSM 的 `barrier=wall`＋`wall=seawall`。全台同一套規則，不寫地點。
+  - **高度**：有 `height` 照標籤（2027-01-01 掃過五十多個港附近的圖磚，只有綠島、小琉球、台中港、淡水、七美有這種牆，沒有一條標高度）。沒有時看面不面向外海：面向的 `high` 4 公尺，其他 `low` 1.3 公尺。兩個都是起始值，不是量測值，遊戲用 `sizes` 覆蓋。原本一律 1 公尺，理由是從碼頭要看得到海（tin-apocalypse#655），所以只有面向外海的才做高。
+  - **面向外海**：牆上約每 4.4 公尺一點，往兩側各看七個方向（0°、±15°、±30°、±45°）。先過牆腳的地（最多 50 公尺），碰到水之後 100 公尺內要離開港池，再往外 250 公尺沒有陸地、港池、別的堤；同一側看到兩個方向就算。左右 30 公尺內的點一起投票，過半才算，所以不會每個轉角換高度；高低之間用約 4 公尺的斜頂接。點落在圖磚邊長的 1/128，左右鄰格算出同一批點，接縫兩邊一樣高。壓在哪種面上不看：港嘴的短牆常常不在防波堤面上。
+  - **形狀**：頂寬 0.8 公尺，每往下 1 公尺兩側各寬 0.15。牆腳不伸出碼頭邊、不壓到旁邊的路，那一側就比較直。
+  - **缺口**：任何路線（車道、步道、鐵路）穿過，或路的端點就在牆上，留路寬加兩側各 0.6 公尺；斜著穿過留比較長。上橋的路不要傳進來。圖上兩條牆之間本來就斷開的地方不會接起來。**斜坡不另外做**：牆立在地上，缺口裡就是整地過的路面，高低差已經由整地做成坡道（`getRoadStrips`）。
+  - **推論牆**（`extend: true`，預設關）：圖上的牆端點在水邊 6 公尺內，而那段岸是海和港池之間 8～50 公尺寬的窄堤時，沿外海側把牆接下去（牆腳離水約 2.4 公尺：更外面畫出來的地是斜的，牆頂會跟著起伏），到堤頭或下一道牆為止。沒人畫過這段牆，所以是獨立開關：外側不是開闊海面、後面已經有牆、路穿過，都會停；不到 15 公尺或超過 300 公尺就整段不接；窄於 8 公尺的是圖資的縫或太窄放不下（常在港嘴），不算堤。內側凸出短堤、碼頭的地方可以比 50 公尺寬，最多 25 公尺長。程式：`seaWallExtension.ts`。2027-01-01 用真圖磚看過 9 處：只有綠島南寮（外堤到堤頭，約 160 公尺）、台中港北側（兩道牆之間約 120 公尺）各接一段，公館、小琉球兩港、淡水、七美都沒有多出來。
+  - `faces` 是擋人的線（牆腳外框和兩端），要不要擋、多高才擋由遊戲決定。
+  - 遊戲接上：`getShoreOnTile` 要給 `polylines`，鄰居圖磚多要 `getSeaWallTypes()` 的種類，`createMapObjects` 加 `hasSeaWalls: true`（不然會畫兩次）。都不接的話照舊是 1 公尺的直牆。
+  - 判斷有沒有現成的：沒有套件做「沿線長出有收分、有開口的牆」，自己寫。
+- **碼頭、防波堤頂、屋前空地分開**（#119，選配）：三樣原本都是 `concrete`。遊戲在材質編號表多給 `quay_concrete`（碼頭、港區、港內併入碼頭的路、岸壁和路緣）、`breakwater_concrete`（堤頂和堤上的路）、`sea_wall`（海堤）就分得開；沒給的用 `getFinerMaterials()` 寫的那個代號，畫面不變。屋前空地一直是 `concrete`。
+  - 堤頂跟旁邊的碼頭原本併成一塊，要分開再給 `layQuays` 加 `keepBreakwaters: true`（那塊的 `isBreakwater` 是 true）；不加就跟碼頭同一個代號。
 - 外框是一般物件；沒有頂點的面（溪整條在圖磚外）外框是 `null`。遊戲要當成「空的」，不能當成原點上的一個點，不然整塊圖磚的外框會被拉到原點。
 - **消波塊**（#52）：全台同一套規則，不寫地點，數字全由 `rules` 傳入；參數照 Tin 原樣，不是一個物件。堤形是 `getShoreOnTile` 的 `breakwaters`（有牆的面）和 `barriers`（轉成 `mounds`）。相鄰圖磚各算各的，接縫不重複也不漏。用哪個模型、多大、線狀堤沒標寬度時多寬、陸地高過堤頂就不放，都由遊戲決定（Tin 的 `armourOnTile.ts`）。
 - `stampArmour` 要在 `getWaterMap` 給了 `isBelowWall` 時才有用；只標水格，陸地和堤頂不變。

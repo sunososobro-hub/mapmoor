@@ -76,6 +76,8 @@ export interface BuildingSettings {
 	 * all along the walls, not only at the corners (#69). Left out: the lowest corner, or the highest for `buildingFoundation`
 	 */
 	floorToRoad?: boolean;
+	/** With `floorToRoad`: the ground was cut level for the houses (`houses` of `createEarthworks`), so a hill behind one never lifts its floor (#120) */
+	isGroundCut?: boolean;
 }
 
 export interface AreaSettings {
@@ -866,6 +868,11 @@ export default class VectorAreaHandler implements Handler {
 			return fallback;
 		}
 
+		// What is left above it is the edge of a road that could not be cut
+		if (this.settings.buildings.isGroundCut) {
+			return this.frontHeight;
+		}
+
 		// Let into the hill up to its top storey (a low house no more than half its walls): the ground stays off its roof
 		const walls = this.descriptor.buildingHeight - this.descriptor.buildingRoofHeight - this.descriptor.buildingMinHeight;
 		const buried = getBuried(walls);
@@ -1091,12 +1098,13 @@ export default class VectorAreaHandler implements Handler {
 			[isOriented, stretch] = [false, false];
 		}
 
+		const isQuay = kind === 'quay' && material === 'concrete';
 		const builder = new Tile3DProjectedGeometryBuilder(this.settings.ground.materialNumbers, this.getMultipolygon());
 		builder.setZIndex(zIndex);
 
 		builder.addPolygon({
 			height: 0,
-			material,
+			material: isQuay ? this.descriptor.isBreakwater ? 'breakwater_concrete' : 'quay_concrete' : material,
 			isOriented: isOriented,
 			orientation: orientation,
 			stretch: stretch,

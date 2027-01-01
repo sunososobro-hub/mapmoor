@@ -76,6 +76,8 @@ export interface HouseSettings {
 	signs: number;
 	/** The floor level with the ground along the front, not with the highest corner (#69) */
 	floorToRoad?: boolean;
+	/** With `floorToRoad`: the ground was cut level for the houses, so the hill behind one never lifts its floor (#120) */
+	isGroundCut?: boolean;
 	/** No house gets more upper floors than this. 3 when left out */
 	mostUpperFloors?: number;
 }
@@ -144,7 +146,7 @@ export default class HouseHandler implements Handler {
 						// The two front corners and the middle between them
 						const front = Math.max(corners[0], corners[1], middles[0]);
 
-						house.y = Math.max(front, Math.max(highest, ...middles) - MaxBuried);
+						house.y = this.settings.isGroundCut ? front : Math.max(front, Math.max(highest, ...middles) - MaxBuried);
 					}
 
 					return house.isMapped || highest - Math.min(...corners) < MaxSlope;

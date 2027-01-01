@@ -16,8 +16,8 @@ export const getGroundGrid = () => ({
 	tileCells: TileCells, cellSize: CellSize, levelSquares: [...LevelSquares], levelOffsets: [...LevelOffsets], blockCorners: BlockCorners,
 	indexSide: IndexSide, reach: Reach, wallUnit: WallUnit, quayTop: QuayTop, bedDepth: BedDepth, coastShare: CoastShare
 });
-export const createEarthworks = ({strips, getNatural, getBump = null, coast = null, getDetail = null}) =>
-	new Earthworks(strips, getNatural, getBump, coast, getDetail);
+export const createEarthworks = ({strips, getNatural, getBump = null, coast = null, getDetail = null, houses = null}) =>
+	new Earthworks(strips, getNatural, getBump, coast, getDetail, houses);
 export const createEarthworksMap = () => new EarthworksMap();
 export const createCoast = source => Coast.create(source);
 export const loadLandHeights = getHeights => LandHeights.load(getHeights);

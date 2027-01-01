@@ -361,6 +361,11 @@ export default class Coast {
 		return lowest;
 	}
 
+	/** Height of the quays */
+	public get top(): number {
+		return QuayTop * this.scale;
+	}
+
 	/** Height of the water, where `getSea` is above 0 */
 	public getSurface(x: number, z: number, sea: number = this.getSea(x, z)): number {
 		return this.natural(x, z) * (1 - sea);
@@ -368,6 +373,16 @@ export default class Coast {
 
 	public isWater(x: number, z: number): boolean {
 		return this.shore.isInside(x, z);
+	}
+
+	/** In the water of a harbour as the map draws it */
+	public isInBasin(x: number, z: number): boolean {
+		return this.basins.isInside(x, z);
+	}
+
+	/** The water's edge, in pieces of ten meters at most around the tile and in longer ones far away */
+	public getEdges(): readonly Edge[] {
+		return this.edges;
 	}
 
 	/** The pieces of the water's edge that are walls, some of them beyond the tile */

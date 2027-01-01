@@ -215,7 +215,9 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 					type: 'wall',
 					wallType: params.material,
 					height: params.height,
-					minHeight: params.minHeight
+					minHeight: params.minHeight,
+					...(params.isSeaWall && {isSeaWall: true}),
+					...(params.hasMappedHeight && {hasMappedHeight: true})
 				}
 			}];
 		}
