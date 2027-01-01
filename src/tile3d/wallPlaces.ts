@@ -131,6 +131,8 @@ const MostTries = 150;
 const RoofApart = 2.6;
 /** From the end of a wall to a strip, meters */
 const StripIn = 0.06;
+/** So close together the next house is looked for in front of a strip, meters */
+const StripStep = 0.15;
 /** The foot of a strip may be so far off the ground, meters: with more the wall ends in the air, as over an arcade */
 const StripOff = 0.15;
 /** The painted frame in one storey of its picture, as in `findPaintedWindows` */
@@ -456,7 +458,14 @@ function findStrips(
 			continue;
 		}
 
-		if (getOut(plan, [], piece, wall, [from, (from + to) / 2, to].map(toPoint), rect, scale, out) < out - 0.01) {
+		// The next house: its corner may reach in just a little
+		const count = Math.ceil(Math.max(wide / scale, out) / StripStep);
+
+		if (Array.from({length: count + 1}, (_, i) => i / count).some(s => Array.from({length: count}, (_, i) => (i + 1) / count).some(o => {
+			const [x, z] = toPoint(from + wide * s);
+
+			return plan.isTaken(x + nx * o * out * scale, z + nz * o * out * scale, low, piece);
+		}))) {
 			continue;
 		}
 
@@ -591,13 +600,16 @@ function findWindows(
 				const storey = (top - bottom) / (FrameUp[1] - FrameUp[0]);
 				const floor = bottom - storey * FrameUp[0];
 				const middle = (from + to) / 2;
+				// The corner of a house next door is found by a line every 0.3 m
+				const count = Math.ceil(balcony.half * 2 / OutStep);
+				const across = Array.from({length: count + 1}, (_, i) => i / count);
 				const rect = {
 					from: middle - balcony.half * scale, to: middle + balcony.half * scale,
 					bottom: floor + balcony.bottom * scale, top: floor + balcony.top * scale
 				};
 
 				if (!besides.some(other => other !== window && isOverlapping(other, rect)) && getShare(flat, rect) >= Whole && getOut(
-					plan, before, piece, wall, [0, 0.25, 0.5, 0.75, 1].map(t => toPoint(rect.from + (rect.to - rect.from) * t)), rect, scale, balcony.out
+					plan, before, piece, wall, across.map(t => toPoint(rect.from + (rect.to - rect.from) * t)), rect, scale, balcony.out
 				) > balcony.out - 0.01) {
 					balconies.push({
 						piece, window: places.length - 1, x, y: floor, z, rotation: Math.atan2(nx, nz), storey: storey / scale, lift: (floor - building.base) / scale
