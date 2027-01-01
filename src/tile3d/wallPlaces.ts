@@ -104,7 +104,11 @@ export interface WallPlaceOptions {
 	/** From such a thing to the edge of the roof at least, meters */
 	roomClear?: number;
 	/** What goes in front of a window: half as wide, from and to which height over the floor, and the free air it needs in front, meters */
-	balcony?: {half: number; bottom: number; top: number; out: number};
+	balcony?: {
+		half: number; bottom: number; top: number; out: number;
+		/** Only for these windows, by their building and the middle of their foot: the work for the others is saved */
+		isWanted?: (piece: number, x: number, z: number) => boolean;
+	};
 	/** How much bare wall a strip has to the left and the right of its place as seen from the street, and the free air in front, meters */
 	strip?: {left: number; right: number; out: number};
 }
@@ -583,7 +587,7 @@ function findWindows(
 				left: Math.max(0, from - left) / scale, right: Math.max(0, right - to) / scale, out, lift: (bottom - building.base) / scale, textureId
 			});
 
-			if (balcony) {
+			if (balcony && balcony.isWanted?.(piece, x, z) !== false) {
 				const storey = (top - bottom) / (FrameUp[1] - FrameUp[0]);
 				const floor = bottom - storey * FrameUp[0];
 				const middle = (from + to) / 2;

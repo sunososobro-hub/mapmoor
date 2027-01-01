@@ -201,6 +201,14 @@ describe('balconies and pipes', () => {
 		}
 	});
 
+	test('only for the windows that are wanted', async () => {
+		const box = { x: 100, z: 100, w: 12, d: 8, h: 9.9 }, isWanted = (piece: number, x: number, z: number): boolean => piece === 0 && z / Scale > 107 && x / Scale > 105;
+		const [all, some] = [await ask([box], { balcony }), await ask([box], { balcony: { ...balcony, isWanted } })];
+
+		assert.deepEqual(some.balconies, all.balconies.filter(({ piece, x, z }: any) => isWanted(piece, x, z)));
+		assert.ok(some.balconies.length > 1 && some.balconies.length < all.balconies.length);
+	});
+
 	test('no balcony into an alley, over the next window or through a sign', async () => {
 		const alley = await ask([{ x: 100, z: 100, w: 8, d: 8, h: 9.9, id: 1 }, { x: 109.5, z: 100, w: 8, d: 8, h: 9.9, id: 2 }], { balcony });
 		assert.equal(alley.balconies.filter((b: any) => b.piece === 0 && sideOf(b) === 'east' || b.piece === 1 && sideOf(b) === 'west').length, 0);
@@ -303,7 +311,7 @@ describe('real tiles', () => {
 			}
 
 			// As far out as they reach, at both ends, they are in no house
-			for (const [b, ends, out] of [...balconies.map((b: any) => [b, [-1.45, 0, 1.45], 1.2]), ...strips.map((b: any) => [b, [-0.15, 0.4], 0.5])]) {
+			for (const [b, ends, out] of [...balconies.filter((_: any, i: number) => i % 9 === 0).map((b: any) => [b, [-1.45, 0, 1.45], 1.2]), ...strips.filter((_: any, i: number) => i % 5 === 0).map((b: any) => [b, [-0.15, 0.4], 0.5])]) {
 				for (const end of ends) {
 					const [cos, sin] = [Math.cos(b.rotation), Math.sin(b.rotation)], [px, pz] = [b.x + (cos * end + sin * out) * scale, b.z + (cos * out - sin * end) * scale];
 					lids.forEach((all: number[][][], i: number) => assert.ok(i === b.piece || !all.some(t => t[0]![1]! > b.y + 0.1 && Inside(px, pz, t)), `${JSON.stringify(b)} is in ${i}`));

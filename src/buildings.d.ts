@@ -379,7 +379,11 @@ export declare function findWallPlaces(options: {
 	 * and the free air it needs in front, meters. Given for every window with room for it, so those of two windows side by side may overlap.
 	 * Without it `balconies` is empty
 	 */
-	balcony?: {half: number; bottom: number; top: number; out: number};
+	balcony?: {
+		half: number; bottom: number; top: number; out: number;
+		/** Only for these windows, by their building and the x, z of the middle of their foot: with few of them most of the work is saved */
+		isWanted?: (piece: number, x: number, z: number) => boolean;
+	};
 	/**
 	 * Something from the ground to the top of a wall at either end of it, like a rain pipe: bare wall to the left and right of its place as seen
 	 * from the street, and the free air it needs in front, meters. No windows, shutters or signs there. Without it `strips` is empty
