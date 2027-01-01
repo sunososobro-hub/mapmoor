@@ -1,8 +1,14 @@
-import {Arm, canEnter, canLeave, getArmPath, getNextNode, Point, RoadNode} from './roadNetwork.ts';
+import {
+	Approach, ArrowLength, BarLength, BoxRearLine, Exits, getApproach, getCrossing, getExits, getLaneExits, getPlainEnd, isShortLink, StopWidth
+} from './approach.ts';
+import {Arm, Point, RoadNode} from './roadNetwork.ts';
+
+export {getLaneExits, isShortLink, MinLink} from './approach.ts';
 
 /**
  * White paint where roads meet, by the Taiwanese rules (issue #197): crossings, stop lines, the box in which scooters
- * wait before the cars, and arrows that say where a lane may go. All sizes are in meters.
+ * wait before the cars, and arrows that say where a lane may go. Where the lines are and where a lane may go is worked out in
+ * approach.ts. All sizes are in meters.
  */
 
 /** A strip along a line, or an outline to fill */
@@ -17,12 +23,6 @@ export interface ArmPaint {
 	end: number;
 }
 
-interface Exits {
-	left: boolean;
-	ahead: boolean;
-	right: boolean;
-}
-
 interface Box {
 	x: number;
 	z: number;
@@ -32,36 +32,14 @@ interface Box {
 	across: number;
 }
 
-const BarLength = 3;
 const BarWidth = 0.4;
 const BarStep = 0.9;
 const BarEdgeGap = 0.3;
 /** Bars go on beyond the lanes where the corner opens, up to this far */
 const MaxFlare = 3;
-/** From the edge of the crossing road to the bars. More where the corners are wide */
-const BigSetback = 3;
-const SmallSetback = 1;
-const StopWidth = 0.4;
-/** From the bars to the middle of the stop line */
-const StopGap = 1.2;
-const BoxDepth = 3.5;
 const BoxLine = 0.15;
-const BoxRearLine = 0.2;
-const ArrowLength = 5;
-const ArrowGap = 6;
-/** Without bars the lane lines stop this far before the junction */
-const PlainGap: Record<number, number> = {3: 4, 2: 2};
-/** Further from the node than this the road is no longer an approach but lies beside another one */
-const MaxNear = 24;
-const MaxBend = 0.35;
-/** Two junctions with less than this between them are one: no room for a stop line */
-export const MinLink = 18;
-/** Of a short road between two junctions, what the other one needs */
-const FarSide = 8;
 /** The tile next door paints the same, so what crosses the border is whole */
 const Overhang = 40;
-
-const Straight = 0.77;
 
 /** A scooter from the side as it is painted on the road, one unit wide; the head up */
 const Scooter: {line: Point[]; width: number}[] = [
@@ -74,58 +52,6 @@ const Scooter: {line: Point[]; width: number}[] = [
 ];
 const ScooterWidth = 1.1;
 const ScooterLength = 2;
-
-/** Junctions with no room between them, as one crossing */
-function getCrossing(start: RoadNode, known: Map<RoadNode, Set<RoadNode>>): Set<RoadNode> {
-	if (known.has(start)) {
-		return known.get(start);
-	}
-
-	const crossing = new Set([start]);
-
-	// Grows while it is read
-	for (const node of crossing) {
-		known.set(node, crossing);
-
-		for (const arm of node.arms) {
-			const next = arm.rank > 1 ? getNextNode(arm, 80, true) : null;
-
-			if (next && isShortLink(arm, next)) {
-				crossing.add(next.node);
-			}
-		}
-	}
-
-	return crossing;
-}
-
-/** Between two junctions, both of which stop the paint, with no room for a stop line */
-export function isShortLink(arm: Arm, next = getNextNode(arm, 80, true)): boolean {
-	return !!next && arm.node.isFull && next.node.isFull && next.distance - arm.near - (next.arm?.near ?? 0) < MinLink;
-}
-
-function getExits(arm: Arm, crossing: Set<RoadNode>): Exits {
-	const exits: Exits = {left: false, ahead: false, right: false};
-	const [hx, hz] = [-arm.dx, -arm.dz];
-
-	for (const node of crossing) {
-		for (const other of node.arms) {
-			if (other === arm || other.rank < 2 || !canLeave(other) || isShortLink(other)) {
-				continue;
-			}
-
-			const along = other.dx * hx + other.dz * hz;
-
-			if (along > Straight) {
-				exits.ahead = true;
-			} else if (along > -Straight) {
-				exits[other.dx * -hz + other.dz * hx > 0 ? 'right' : 'left'] = true;
-			}
-		}
-	}
-
-	return exits;
-}
 
 /** Outlines of an arrow, [to the right, ahead], from the end of its shaft */
 export function getArrow({left, ahead, right}: Exits): Point[][] {
@@ -151,21 +77,6 @@ export function getArrow({left, ahead, right}: Exits): Point[][] {
 	return outlines;
 }
 
-/** What the lanes of an approach, from the left, are for: the outer ones turn, the ones between go on */
-export function getLaneExits(lanes: number, {left, ahead, right}: Exits): Exits[] {
-	return Array.from({length: lanes}, (_, i) => {
-		const turnsLeft = left && i === 0;
-		const turnsRight = right && i === lanes - 1;
-
-		return {
-			left: turnsLeft,
-			right: turnsRight,
-			// With three lanes or more the left one is for turning alone
-			ahead: ahead && !(turnsLeft && lanes > 2) || !turnsLeft && !turnsRight
-		};
-	});
-}
-
 const getBox = ([ax, az]: Point, [bx, bz]: Point, width: number): Box => {
 	const length = Math.hypot(bx - ax, bz - az);
 
@@ -179,10 +90,6 @@ export function doBoxesOverlap(p: Box, q: Box): boolean {
 
 		return Math.abs((p.x - q.x) * nx + (p.z - q.z) * nz) < reach - 1e-6;
 	});
-}
-
-function getBendAway([x, z]: Point, [ax, az]: Point, [bx, bz]: Point): number {
-	return Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / (Math.hypot(bx - ax, bz - az) || 1);
 }
 
 export default function getJunctionPaint(
@@ -206,17 +113,14 @@ export default function getJunctionPaint(
 			continue;
 		}
 
-		const bigArms = node.arms.filter(({rank}) => rank === 3).length;
-
 		for (const arm of node.arms) {
 			if (arm.rank < 2 || !node.isFull && arm.rank === node.rank || isShortLink(arm)) {
 				continue;
 			}
 
-			const isCrossed = arm.near < MaxNear && (node.hasSignals || node.rank === 3 && (arm.rank < 3 || bigArms > 2));
-			const painted = isCrossed ? paintApproach(arm, bigArms > 2 && arm.rank === 3 ? BigSetback : SmallSetback) : null;
+			const approach = getApproach(arm);
 
-			arms.set(arm, {end: painted ?? arm.near + PlainGap[Math.min(arm.rank, bigArms > 2 ? 3 : 2)]});
+			arms.set(arm, {end: approach ? paintApproach(arm, approach) : getPlainEnd(arm)});
 		}
 	}
 
@@ -224,44 +128,14 @@ export default function getJunctionPaint(
 
 	return {paint, arms};
 
-	/** Null where it does not fit, or how much of the arm it takes */
-	function paintApproach(arm: Arm, setback: number): number | null {
-		const {road, node} = arm;
-		const next = getNextNode(arm, 120);
-		const [incoming, outgoing] = arm.sense === 1 ? [road.lanesBackward, road.lanesForward] : [road.lanesForward, road.lanesBackward];
-		const hasStop = canEnter(arm);
-		const hasBox = hasStop && node.hasSignals && arm.rank === 3 && incoming > 1;
-		const room = next ? next.distance - (next.arm?.near ?? 0) - 2 : 120;
-		const barsAndStop = BarLength + (hasStop ? StopGap + StopWidth / 2 : 0.3);
-		let start = arm.near + setback;
-		let line: Point[] = null;
-
-		// Past a bend right at the junction
-		for (; !line && start < arm.near + setback + 6; start += 1) {
-			const path = start + barsAndStop < room ? getArmPath(arm, start, start + barsAndStop) : [];
-
-			if (path.length > 1 && path.every(point => getBendAway(point, path[0], path[path.length - 1]) < MaxBend)) {
-				line = path;
-				break;
-			}
-		}
-
-		if (!line) {
-			return null;
-		}
-
-		const [[ax, az], [bx, bz]] = [line[0], line[line.length - 1]];
-		const length = Math.hypot(bx - ax, bz - az);
-		const [dx, dz] = [(bx - ax) / length, (bz - az) / length];
-		// `side` grows to the right of who drives towards the junction
-		const at = (along: number, side: number): Point => [ax + dx * along + dz * side, az + dz * along - dx * side];
-		const half = road.halfWidth;
-		const inner = half - half * 2 * incoming / (incoming + outgoing);
-		const own = getBox(at(0, 0), at(barsAndStop, 0), half * 2);
+	/** How much of the arm it takes */
+	function paintApproach(arm: Arm, {start, length, at, incoming, outgoing, inner, laneWidth, stop, rear, arrows}: Approach): number {
+		const half = arm.road.halfWidth;
+		const own = getBox(at(0, 0), at(length, 0), half * 2);
 
 		// Two roads drawn over each other, such as a bus lane in the big road: one set of bars, and no lines through it
 		if (taken.some(box => doBoxesOverlap(box, own))) {
-			return start + barsAndStop;
+			return start + length;
 		}
 
 		taken.push(own);
@@ -293,27 +167,16 @@ export default function getJunctionPaint(
 			}
 		}));
 
-		if (!hasStop) {
+		if (stop === null) {
 			return start + BarLength + 0.3;
 		}
 
-		const stop = BarLength + StopGap;
 		const [from, to] = [outgoing > 0 ? inner + 0.1 : inner + 0.2, half - 0.2];
+		const getLane = (i: number): number => inner + laneWidth * (i + 0.5);
 
 		paint.push({points: [at(stop, from), at(stop, to)], width: StopWidth});
 
-		const laneWidth = half * 2 / (incoming + outgoing);
-		const getLane = (i: number): number => inner + laneWidth * (i + 0.5);
-		const canFit = (end: number): boolean => {
-			const path = start + end < room - FarSide ? getArmPath(arm, start, start + end) : [];
-
-			return path.length > 1 && path.every(point => getBendAway(point, at(0, 0), at(10, 0)) < MaxBend);
-		};
-		let end = stop + StopWidth / 2;
-
-		if (hasBox && canFit(stop + BoxDepth + 1)) {
-			const rear = stop + BoxDepth;
-
+		if (rear !== null) {
 			paint.push({points: [at(rear, from), at(rear, to)], width: BoxRearLine});
 			[from + BoxLine / 2, to - BoxLine / 2].forEach(side => paint.push({points: [at(stop, side), at(rear, side)], width: BoxLine}));
 
@@ -324,22 +187,16 @@ export default function getJunctionPaint(
 					});
 				}
 			}
-
-			end = rear + BoxRearLine / 2;
 		}
 
-		const clear = start + end;
-
-		if (arm.rank === 3 && incoming > 1 && canFit(end + ArrowGap + ArrowLength)) {
-			const tail = end + ArrowGap + ArrowLength;
-
-			getLaneExits(incoming, getExits(arm, getCrossing(node, crossings))).forEach((exits, i) => {
+		if (arrows !== null) {
+			getLaneExits(incoming, getExits(arm, getCrossing(arm.node, crossings))).forEach((exits, i) => {
 				getArrow(exits).forEach(outline => paint.push({
-					points: outline.map(([u, v]) => at(tail - v, getLane(i) + u)), width: null
+					points: outline.map(([u, v]) => at(arrows - v, getLane(i) + u)), width: null
 				}));
 			});
 		}
 
-		return clear;
+		return start + (rear === null ? stop + StopWidth / 2 : rear + BoxRearLine / 2);
 	}
 }

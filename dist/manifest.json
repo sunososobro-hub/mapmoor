@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "28993be9ca042068",
+  "build": "3f49da97d1a46476",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -42,6 +42,7 @@
     "createJunctions",
     "createKeptSource",
     "createLandFormMap",
+    "createLaneGraph",
     "createMapObjects",
     "createMapRoadSpace",
     "createMapboxReader",
@@ -115,6 +116,7 @@
     "isDitchGround",
     "isInTaiwan",
     "isInWater",
+    "joinLaneGraphs",
     "keepOffRoads",
     "keepWeedsOffDitches",
     "layQuays",
@@ -127,6 +129,7 @@
     "movePolesOffRoads",
     "moveShore",
     "neighbourRules",
+    "packLaneGraph",
     "paintOverWindows",
     "parseGroundChoices",
     "pathRule",
@@ -141,6 +144,7 @@
     "stampArmour",
     "typeGround",
     "typeLines",
+    "unpackLaneGraph",
     "useEarthworks",
     "vectorTileTagTypes",
     "version",
@@ -152,9 +156,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 583060,
-      "gzip": 197854,
-      "sha256": "3ae785da43d2f793dcdfcb12ae778a9d624ab90942cfebfa202eb834605f9e36"
+      "bytes": 597059,
+      "gzip": 204032,
+      "sha256": "f384be8721ca8140bdacfdcfe20769ca42834b2b01328256c000201c97f62aac"
     },
     "loader.js": {
       "bytes": 8946,
@@ -177,9 +181,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 14135,
-      "gzip": 4921,
-      "sha256": "b60c31073db34067b8df1c02f33f0cb5185b8f78797568f498149138187d28e1"
+      "bytes": 17296,
+      "gzip": 5941,
+      "sha256": "4bb82756695adac7444144e1ea438bcca22ce83747baf01d72af8fa01a90c8b8"
     },
     "buildings.d.ts": {
       "bytes": 11996,

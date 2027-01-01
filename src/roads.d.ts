@@ -156,6 +156,68 @@ export interface RoadSpace {
 	nearest(x: number, z: number): GroundPoint | null;
 }
 
+/** One lane, as traffic drives it. Points and sizes of everything about lanes are in meters */
+export interface Lane {
+	/** The middle of it, the way it is driven. Where it has a stop line, it ends in the middle of that */
+	points: GroundPoint[];
+	width: number;
+	/** 3: the big roads, 2: streets, 1: driveways, alleys and parking */
+	rank: number;
+	/** The same for the lanes side by side that go the same way */
+	road: number;
+	/** Among them: 0 is next to the traffic that comes the other way */
+	index: number;
+	/** In `connectors`: the ways on. None where it is cut at its end, or where nobody may go on */
+	next: number[];
+	/** By the border of the tile: it goes on in the tile next door, see `joinLaneGraphs` */
+	isCutAtStart: boolean;
+	isCutAtEnd: boolean;
+	/** A stop line is painted across its end */
+	hasStopLine: boolean;
+	/** At its end are traffic lights */
+	hasSignals: boolean;
+	/** Cars wait this far before its end, behind the scooters; 0 without a box for them */
+	scooterBox: number;
+}
+/** A way through a junction, or on to where there are more or fewer lanes */
+export interface LaneConnector {
+	/** In `lanes` */
+	from: number;
+	to: number;
+	/** In `junctions` */
+	junction: number;
+	/** `back`: turning round at the end of a road */
+	turn: 'left' | 'ahead' | 'right' | 'back';
+	/** From the last point of the one lane to the first of the other */
+	points: GroundPoint[];
+}
+export interface LaneJunction {
+	x: number;
+	z: number;
+	/** How many roads meet: 1 is a dead end, at 2 only the lanes change */
+	roads: number;
+	hasSignals: boolean;
+}
+/** Where a scooter waits that turns across the other traffic in two steps */
+export interface LaneTurnBox {
+	x: number;
+	z: number;
+	/** Unit direction it faces then */
+	dx: number;
+	dz: number;
+	junction: number;
+	/** The lane it came on, and the one behind it: it goes on when that one may */
+	from: number;
+	behind: number;
+}
+/** Each junction is in one tile only, with all its connectors. Lanes may reach a few meters over the border to one */
+export interface LaneGraph {
+	lanes: Lane[];
+	connectors: LaneConnector[];
+	junctions: LaneJunction[];
+	turnBoxes: LaneTurnBox[];
+}
+
 /** Lays things on the ground, cut along the squares of the land. Places and sizes are Mercator meters */
 export interface GroundBuilder {
 	/** The area within the rings. `uvScale`: size of one repeat. `isPlanted`: grass that does not end where the ground is made */
@@ -225,6 +287,20 @@ export declare function createBanks(options: {map: Pick<VectorFeatureCollection,
 export declare function createRoadSurface(options: {map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers}): RoadSurface;
 /** What a town in Taiwan has along its roads: sidewalks, red lines, drains, poles, lights, trees, pots, weeds and parked scooters */
 export declare function createStreet(options: StreetOptions): TilePart<GroundPiece | GroundMask | Thing>;
+
+/**
+ * The lanes of the hard-paved roads and the ways from one to another, as the arrows and lines of `createRoadSurface` tell them. Without
+ * motorways. Nothing is worked out before it is asked for. `drivesLeft`: traffic on the left
+ */
+export declare function createLaneGraph(options: {
+	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>; scale: number; drivesLeft?: boolean;
+}): LaneGraph;
+/** All of it as numbers, for another thread. Only `unpackLaneGraph` of the same copy of this code is sure to read them */
+export declare function packLaneGraph(graph: LaneGraph): Float32Array;
+/** Places come back to less than a tenth of a millimeter */
+export declare function unpackLaneGraph(data: Float32Array): LaneGraph;
+/** Pairs of indices: which lane of `from` goes on into which one of `to`, a tile next to it. `offset`: from its corner to that of `to` */
+export declare function joinLaneGraphs(from: Pick<LaneGraph, 'lanes'>, to: Pick<LaneGraph, 'lanes'>, offset: GroundPoint): [number, number][];
 
 /** `surfaces`: closed outlines of road surface, `walls`: of what nothing is pushed into. All in meters */
 export declare function createRoadSpace(options: {
