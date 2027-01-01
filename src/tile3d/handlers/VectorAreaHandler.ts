@@ -76,6 +76,8 @@ export interface BuildingSettings {
 	 * all along the walls, not only at the corners (#69). Left out: the lowest corner, or the highest for `buildingFoundation`
 	 */
 	floorToRoad?: boolean;
+	/** With `floorToRoad`: the ground was cut level for the houses (`houses` of `createEarthworks`), so a hill behind one never lifts its floor (#120) */
+	isGroundCut?: boolean;
 }
 
 export interface AreaSettings {
@@ -864,6 +866,11 @@ export default class VectorAreaHandler implements Handler {
 
 		if (!this.settings.buildings?.floorToRoad || this.frontHeight === -Infinity) {
 			return fallback;
+		}
+
+		// What is left above it is the edge of a road that could not be cut
+		if (this.settings.buildings.isGroundCut) {
+			return this.frontHeight;
 		}
 
 		// Let into the hill up to its top storey (a low house no more than half its walls): the ground stays off its roof

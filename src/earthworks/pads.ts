@@ -42,7 +42,7 @@ export interface PadSource {
 }
 
 /** Ground that rises less than this under a house is left alone. Meters */
-const LeastRise = 0.3;
+const LeastRise = 0.8;
 /** The ground is level for at least so far around the walls */
 const Apron = 0.8;
 /** Beyond that the cut ends in a face: one meter back for so many up, but not shorter or longer than this */

@@ -224,8 +224,9 @@ export interface HouseOptions {
 	lots?: MappedLot[];
 	makeUpHouses?: boolean;
 	floorToRoad?: boolean;
+	isGroundCut?: boolean;
 	mostUpperFloors?: number;
 }
 
-export const createHouses = ({map, x, y, scale, ground, size, floors, signs, lots = [], makeUpHouses = false, floorToRoad = false, mostUpperFloors}: HouseOptions): TilePart =>
-	withScale(new HouseHandler(map, x, y, {ground, size, floors, signs, floorToRoad, mostUpperFloors}, lots, makeUpHouses), scale);
+export const createHouses = ({map, x, y, scale, ground, size, floors, signs, lots = [], makeUpHouses = false, floorToRoad = false, isGroundCut = false, mostUpperFloors}: HouseOptions): TilePart =>
+	withScale(new HouseHandler(map, x, y, {ground, size, floors, signs, floorToRoad, isGroundCut, mostUpperFloors}, lots, makeUpHouses), scale);
