@@ -13,7 +13,7 @@ const root = path.resolve(import.meta.dirname, '../..'), dir = mkdtempSync(path.
 globalThis.Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 globalThis.self ??= globalThis;
 
-const names = ['Tile3DFromVectorProvider:lib/tile-processing/tile3d/providers/Tile3DFromVectorProvider', 'EarthworksMap:lib/earthworks/EarthworksMap',
+const names = ['Tile3DFromVectorProvider:lib/tile-processing/tile3d/providers/Tile3DFromVectorProvider', 
 	'TerrainHeightProvider:app/terrain/TerrainHeightProvider', 'OwnElevationFetcher:app/terrain/OwnElevationFetcher', 'Config:app/Config'];
 const entry = names.map(n => n.split(':')).map(([name, from]) => `export {default as ${name}} from '~/${from}';`).join('') +
 	"export * from '~/app/terrain/islandLand'; export {toMap, showIsland} from '~/lib/scenery/island'; export {setMapmoor} from '~/lib/mapmoor';";
