@@ -112,6 +112,29 @@ test('no quay is cut into a hill', () => {
 	expect(coast.getHeight(395, 260)).toBeCloseTo(steep(395), 5);
 });
 
+test('where a hill stays behind the wall of a quay, no ditch is left between the two', () => {
+	const high = (): number => 16 * scale;
+	const coast = make({getNatural: (x, z) => z > 320 ? high() : hill(x)});
+	const walls = coast.getQuayEdges().filter(({a, b}) => Math.min(a[1], b[1]) > 325);
+
+	expect(walls.length).toBeGreaterThan(0);
+
+	for (const away of [0.2, 1, 2, 4, 6, 8]) {
+		expect(coast.getHeight(shoreAt + 60, 330 + away * scale)).toBeGreaterThan(QuayTop * scale - 0.01);
+	}
+
+	expect(coast.getHeight(shoreAt + 60, 330 + 12 * scale)).toBeCloseTo(high(), 1);
+
+	for (const level of [0, 1, 2]) {
+		const step = CellSize / LevelSquares[level];
+		const [i, j] = [(shoreAt + 60) / step, 331 / step].map(Math.floor);
+
+		for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+			expect(read(coast, (x, z) => z > 320 ? high() : hill(x), level, (i + u) * step, (j + v) * step)).toBeGreaterThan(QuayTop * scale - 0.01);
+		}
+	}
+});
+
 test('two tiles find the same ground where they meet', () => {
 	const west = make({basins: [box(shoreAt - 60, 560, shoreAt + 90, 700)], water: [[
 		[-Size, -Size], [shoreAt, -Size], [shoreAt, 560], [shoreAt + 90, 560], [shoreAt + 90, 700], [shoreAt, 700], [shoreAt, 2 * Size], [-Size, 2 * Size]

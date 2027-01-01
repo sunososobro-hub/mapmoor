@@ -5,5 +5,6 @@ import {BuildingMaterialNames} from './tile3d/buildingMaterials.ts';
 
 export {createAreas, createHouses, createJunctions, planTown} from './tile3d/buildingParts.ts';
 export {setSkeletonBuilder} from './tile3d/builders/skeleton.ts';
+export {clearWindows, findOpeningFaults, findPaintedWindows, fitOpenings, paintOverWindows} from './tile3d/openings.ts';
 
 export const getBuildingMaterials = () => [...BuildingMaterialNames];

@@ -19,6 +19,7 @@ import type {BuildingColors, ShopSignShape} from '../taiwan/gameValues.ts';
 import {getOrchard, suitsGround} from '../taiwan/orchard.ts';
 import {getRoofPosts, MaxPostHeight} from '../taiwan/roofPosts.ts';
 import {isSanheyuan} from '../taiwan/sanheyuan.ts';
+import type {OpeningRect, WallLine} from '../openings.ts';
 import getShopFront, {getWallSigns, hasShopFront, hasTallShopFront, Point, WallSign} from '../taiwan/shopFront.ts';
 import {MaxBuried, planFloor} from '../slopeFloor.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
@@ -61,6 +62,8 @@ export interface BuildingSettings {
 	materialNumbers: BuildingMaterialNumbers;
 	/** Those of Taiwan; a building elsewhere has the colors of the map */
 	colors: BuildingColors;
+	/** In Taiwan: how many levels a house-sized building gets that the map says nothing about, least and most. 2 to 4 when left out */
+	houseLevels?: readonly [number, number];
 	/** Of a house made of parts, in meters: a front has one shop sign for each */
 	houseWidth: number;
 	signShape: ShopSignShape;
@@ -155,7 +158,7 @@ export default class VectorAreaHandler implements Handler {
 			isCourtyard: this.rings.length === 1 && isSanheyuan(
 				this.rings[0].nodes.slice(1).map(n => [n.x / this.mercatorScale, n.y / this.mercatorScale])
 			)
-		}, this.settings.buildings.colors);
+		}, this.settings.buildings.colors, this.settings.buildings.houseLevels);
 
 		this.descriptor = descriptor;
 		this.ironRoof = ironRoof;
@@ -760,10 +763,8 @@ export default class VectorAreaHandler implements Handler {
 
 		// A tall block without an arcade keeps its plain ground floor
 		const signs: WallSign[] = [...arcade?.signs ?? []];
-
-		if (isLow || arcade) {
-			this.addShutters(signs, builder, facadeMinHeight, facadeMinHeight + wallHeight, arcade);
-		}
+		const fronts = isLow || arcade ?
+			this.addShutters(signs, builder, facadeMinHeight, facadeMinHeight + wallHeight, arcade) : [];
 
 		// On a slope the walls go on down into the ground: the drawn ground can be a bit lower than
 		// the heights sampled at the corners, which shows as a gap under the building
@@ -824,6 +825,9 @@ export default class VectorAreaHandler implements Handler {
 				unit: this.mercatorScale
 			});
 		}
+
+		// Only now: on a slope there are more windows below the floor
+		builder.clearWindowsUnder(fronts);
 
 		const geometry = builder.getGeometry();
 		geometry.isFlagged = this.settings.buildings.flagBuilding?.(this.descriptor.buildingKind);
@@ -956,8 +960,9 @@ export default class VectorAreaHandler implements Handler {
 	/** Without an arcade the shops have their signs on the wall: they are added to `signs` */
 	private addShutters(
 		signs: WallSign[], builder: Tile3DExtrudedGeometryBuilder, floor: number, wallTop: number, arcade: Arcade | null
-	): void {
+	): {line: WallLine; rects: OpeningRect[]}[] {
 		const {colors, houseWidth, signShape} = this.settings.buildings;
+		const fronts: {line: WallLine; rects: OpeningRect[]}[] = [];
 
 		for (const {type, nodes} of this.getMultipolygon().rings) {
 			if (type !== Tile3DRingType.Outer) {
@@ -986,6 +991,18 @@ export default class VectorAreaHandler implements Handler {
 				}));
 			}
 
+			if (panels.length > 0) {
+				// The panels run along one wall, from the first to the last: shutters and the bare wall beside them
+				const line: WallLine = [...panels[0].a, ...panels[panels.length - 1].b];
+				const [x0, z0, x1, z1] = line;
+				const length = Math.hypot(x1 - x0, z1 - z0) || 1;
+				const along = ([x, z]: Point): number => ((x - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / length;
+
+				fronts.push({line, rects: panels.map(({a, b, bottomA, bottomB, top}) => ({
+					from: along(a), to: along(b), bottom: Math.min(bottomA, bottomB), top
+				}))});
+			}
+
 			for (const {a, b, bottomA, bottomB, top, normal, color, isPlain} of panels) {
 				const width = Math.hypot(b[0] - a[0], b[1] - a[1]) / this.mercatorScale / ShutterTextureSize;
 				const [bu, au, tu] = [bottomB, bottomA, top].map(y => y / ShutterTextureSize);
@@ -1003,6 +1020,8 @@ export default class VectorAreaHandler implements Handler {
 				});
 			}
 		}
+
+		return fronts;
 	}
 
 	private addIronRoof(builder: Tile3DExtrudedGeometryBuilder, terrainHeight: number): void {

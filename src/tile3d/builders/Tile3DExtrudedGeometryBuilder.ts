@@ -22,7 +22,7 @@ import OrientedGabledRoofBuilder from './roofs/OrientedGabledRoofBuilder.ts';
 import Vec3 from '../../math/Vec3.ts';
 import OnionRoofBuilder from './roofs/OnionRoofBuilder.ts';
 import DomeRoofBuilder from './roofs/DomeRoofBuilder.ts';
-import {BuildingMaterial, BuildingMaterialNumbers} from '../buildingMaterials.ts';
+import {BuildingMaterial, BuildingMaterialNames, BuildingMaterialNumbers} from '../buildingMaterials.ts';
 import {getMaterialNumber} from '../groundMaterials.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
 import Vec2 from '../../math/Vec2.ts';
@@ -32,6 +32,7 @@ import OrientedRoundRoofBuilder from './roofs/OrientedRoundRoofBuilder.ts';
 import OrientedSaltboxRoofBuilder from './roofs/OrientedSaltboxRoofBuilder.ts';
 import Tile3DTerrainMaskGeometry from '../features/Tile3DTerrainMaskGeometry.ts';
 import {appendArrayInPlace} from '../arrays.ts';
+import {clearWindows, type OpeningRect, type WallLine, type WallVertex} from '../openings.ts';
 
 export enum RoofType {
 	Flat,
@@ -50,7 +51,7 @@ export enum RoofType {
 
 export default class Tile3DExtrudedGeometryBuilder {
 	private readonly osmReference: OSMReference;
-	private readonly arrays: {
+	private arrays: {
 		position: number[];
 		uv: number[];
 		normal: number[];
@@ -672,6 +673,44 @@ export default class Tile3DExtrudedGeometryBuilder {
 		this.addAndPaintGeometry({
 			position, normal: normals, uv, color, textureId: getMaterialNumber(this.materialNumbers, material), heightOffset: 0
 		});
+	}
+
+	/**
+	 * No painted window where a door or shutter stands on one of the walls (openings.ts). To be called when all walls are in
+	 *
+	 * @param taken for each such wall its line and what is taken on it: along it from the first end, heights as in the positions
+	 */
+	public clearWindowsUnder(taken: {line: WallLine; rects: OpeningRect[]}[]): void {
+		const windows = new Map<number, number>();
+
+		for (const name of BuildingMaterialNames) {
+			if (name.startsWith('facade_') && name.endsWith('_window')) {
+				const wall = name.replace(/_window$/, '_wall') as BuildingMaterial;
+
+				// A game may have no number for a material it never uses
+				if (this.materialNumbers[name] !== undefined && this.materialNumbers[wall] !== undefined) {
+					windows.set(this.materialNumbers[name], this.materialNumbers[wall]);
+				}
+			}
+		}
+
+		for (const {line, rects} of taken) {
+			const {position, normal, uv, color, textureId} = this.arrays;
+			const vertices = textureId.map((id, i): WallVertex & {color: number[]} => ({
+				position: position.slice(i * 3, i * 3 + 3),
+				normal: normal.slice(i * 3, i * 3 + 3),
+				uv: uv.slice(i * 2, i * 2 + 2),
+				color: color.slice(i * 3, i * 3 + 3),
+				textureId: id
+			}));
+			const cleared = clearWindows(vertices, line, rects, id => windows.get(id));
+
+			this.arrays.position = cleared.flatMap(v => v.position);
+			this.arrays.normal = cleared.flatMap(v => v.normal);
+			this.arrays.uv = cleared.flatMap(v => v.uv);
+			this.arrays.color = cleared.flatMap(v => v.color);
+			this.arrays.textureId = cleared.map(v => v.textureId);
+		}
 	}
 
 	private addAndPaintGeometry(

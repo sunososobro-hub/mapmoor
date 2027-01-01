@@ -76,6 +76,8 @@ export interface HouseSettings {
 	signs: number;
 	/** The floor level with the ground along the front, not with the highest corner (#69) */
 	floorToRoad?: boolean;
+	/** No house gets more upper floors than this. 3 when left out */
+	mostUpperFloors?: number;
 }
 
 export default class HouseHandler implements Handler {
@@ -449,7 +451,8 @@ export default class HouseHandler implements Handler {
 
 	private pickRecipe(rnd: SeededRandom, tallShare: number): number {
 		const random = rnd.generate();
-		const floors = random < tallShare ? 3 : (random < tallShare + (1 - tallShare) * 0.65 ? 2 : 1);
+		const drawn = random < tallShare ? 3 : (random < tallShare + (1 - tallShare) * 0.65 ? 2 : 1);
+		const floors = Math.min(drawn, this.settings.mostUpperFloors ?? 3);
 		const candidates = this.settings.floors.map((_, i) => i).filter(i => this.settings.floors[i] === floors);
 
 		if (candidates.length === 0) {
