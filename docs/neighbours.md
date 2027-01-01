@@ -42,7 +42,7 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 | `yard` | 擠在一起的房子之間 | `yard`（`concrete`） | 獨棟四周、公園、田 |
 | `woodside` | 樹林外約 6 公尺 | `woodside`（`forest_floor`） | 房子和路旁邊 |
 
-順序：`harbour` → `harbourSide` → `wharf` → `apron`，前面判過的地後面不蓋。
+順序：`harbour` → `harbourSide` → `wharf` → `apron`，前面判過的地後面不蓋。有 `apron` 就不用 `wharf`，窄堤它也管得到。
 
 依據（分數相加，過門檻就算）：
 - `near`：離最近的房子、路多遠。`count`：附近有幾間，一間農舍不算聚落。`inside`：在樹林、公園、鋪面裡。
@@ -66,7 +66,9 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 
 **防波堤頂**：`layQuays({…, breakwater: 'quay'})` 沒寫 `surface` 的防波堤也鋪水泥，跟旁邊的碼頭連成一片；不傳照舊是石頭。
 
-**交界**：地面規則加 `rough`（公尺），邊就照雜訊彎來彎去，給自然地面用；路、水、圖上的面擋住的地方照樣是直的。雜訊在每塊圖磚頭尾相接，接縫對得上。預設 0。
+**交界**：地面規則加 `rough`（公尺），邊就照雜訊彎來彎去、碎開的寬度是它的一半（`descriptor.fringe`），給自然地面用；路、水、圖上的面擋住的地方照樣是直的。雜訊在每塊圖磚頭尾相接，接縫對得上。預設 0。
+
+![烏石近海，左改前、右 `rough: 12`](shots/87/shore.jpg)
 
 內陸：市區和沒有水的圖磚不切塊，也不多問鄰居；空地本來就是同一片底層地面。要加內陸的整塊規則，寫一筆 `kind: 'block'` 就好。
 
@@ -109,6 +111,7 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 - 13 個地方 117 塊圖磚：不傳 `rules` 的結果和改之前完全相同；索引改成用到哪種才整理，判定少花約三成時間。
 - 加上 `wharfRoad`、`wharf` 後每塊多花（雲端容器，真手機未測）：市區 0～3 ms，港口平均 8～13 ms、最久約 50 ms。要問的鄰居：沒有水的圖磚不變，有水的平均多 1～6 塊（多半是岸邊本來就要讀的）。
 
+@@BENCH@@
 ## 還有哪些只看單一標籤
 - 路緣圍起來的小空地：**圖磚沒有 `barrier=kerb`**，看不出來，沒有做。要做得先把路緣切進圖磚。
 - 路邊水溝蓋：有房子的路兩側都鋪，不管圖上旁邊是不是已經有一條水溝。

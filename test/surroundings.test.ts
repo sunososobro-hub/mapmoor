@@ -241,11 +241,12 @@ test('the top of a breakwater can be the concrete of the quay; left out it is ro
 
 test('the edge of natural ground wanders when it is told to, the same on both tiles at a seam, and stays by the water', () => {
 	const world: World = { lines: [road(1, [[-50, 250], [1300, 250]])], areas: [area(1, { type: 'water' }, box(-50, 300, 1300, 700))] };
-	const [shore] = pick('shore'), rules = api.adjustRules([shore], { shore: { rough: 7 } }), side = Units / M;
+	const [shore] = pick('shore'), rules = api.adjustRules([shore], { shore: { rough: 12 } }), side = Units / M;
 	const edge = (ground: VectorArea[], x: number, tx = 0) => { let y = 299; while (y > 250 && has(ground, x, y, tx)) y -= 0.25; return 300 - y; };
 	const [plain, west, east] = [judge(world, 0, 0, { rules: [shore] }), judge(world, 0, 0, { rules }), judge(world, 1, 0, { rules })].map(({ ground }) => ground);
 	const widths = Array.from({ length: 50 }, (_, i) => edge(west, 20 + i * 10)), spread = Math.max(...widths) - Math.min(...widths);
-	assert.ok(spread > 5 && Math.min(...widths) > 10 && Math.max(...widths) < 27, `${Math.min(...widths)} to ${Math.max(...widths)} m`);
+	assert.ok(spread > 8 && Math.min(...widths) > 6 && Math.max(...widths) < 27, `${Math.min(...widths)} to ${Math.max(...widths)} m`);
+	assert.deepEqual([plain[0].descriptor.fringe, west[0].descriptor.fringe], [undefined, 6], 'and breaks up over more');
 	assert.ok(Math.abs(edge(plain, 100) - edge(plain, 300)) < 0.5, 'straight when it is not');
 	assert.ok(Math.abs(edge(west, side - 0.05) - edge(east, side + 0.05, 1)) < 0.5);
 });

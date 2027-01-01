@@ -2,7 +2,7 @@ import type {VectorArea, VectorFeatureCollection, VectorNode} from '../vector.js
 import type {GroundRule, Judgement, NeighbourKind, Rule} from '../neighbours.ts';
 import {getPieces, getStrip, subtract, toArea, unite, type Area} from '../tile3d/taiwan/polygons.ts';
 import {type Box, getBoxGap, getNeeded, getReachOf, getReasons} from './judge.ts';
-import {layBlocks} from './blocks.ts';
+import {getIsTaken, layBlocks} from './blocks.ts';
 import {getCorner, getTiles, type NearTile, type Place, Places} from './places.ts';
 import {isStreet, type Shapes, TileSize, Units} from './surroundings.ts';
 
@@ -124,7 +124,7 @@ const shake = ([x, z]: Place, reach: number): Place => [0, 1].map(k =>
 	(k ? z : x) + reach / Math.SQRT2 * Waves.reduce((sum, [count, share], i) => sum + share * getNoise(x, z, count, i * 2 + k + 1), 0)) as Place;
 
 /** The sums of a rule at the corners of a tile, and the mean of those that come to the threshold; null where none does */
-function judge(rule: GroundRule, places: Places, isAllowed?: (x: number, y: number) => boolean): {field: Field; mean: number} | null {
+function judge(rule: GroundRule, places: Places, isAllowed?: (x: number, y: number) => boolean, isTaken?: ((x: number, z: number) => boolean) | null): {field: Field; mean: number} | null {
 	const {beside, evidence, threshold, stoppedBy = [], squares = 128, rough = 0} = rule;
 	const {unitsPerMeter} = places.tiles[0];
 	const step = Units / squares, side = squares + 1;
@@ -132,6 +132,11 @@ function judge(rule: GroundRule, places: Places, isAllowed?: (x: number, y: numb
 	let count = 0, total = 0;
 
 	const ask = (x: number, z: number): number => {
+		// It is cut out after: only its edge must not show
+		if (isTaken?.(x, z)) {
+			return 1;
+		}
+
 		const place: Place = [x, z], judged = rough > 0 ? shake(place, rough * unitsPerMeter) : place;
 		const {way, distance} = places.getWayTo(beside.kind, place, beside.within, unitsPerMeter);
 
@@ -198,14 +203,14 @@ export function layGround(
 	const found: VectorArea[] = [];
 	let taken: Area = [];
 
-	const add = (ground: Area, judgement: Judgement, minSize: number = 6): void => {
+	const add = (ground: Area, judgement: Judgement, minSize: number = 6, rough: number = 0): void => {
 		const {type, partOf, material} = judgement;
 
 		// The first rule that says something about a place counts
 		taken = unite(taken, ground);
 		found.push(...getPieces(ground, minSize).map(({outer, holes}): VectorArea => ({
 			type: 'area', osmReference: {type: 0, id: 0},
-			descriptor: partOf === 'quay' ? {type: 'harbour', harbourKind: 'land', judged: judgement} : {type: 'ground', material: material ?? type, judged: judgement},
+			descriptor: partOf === 'quay' ? {type: 'harbour', harbourKind: 'land', judged: judgement} : {type: 'ground', material: material ?? type, judged: judgement, ...(rough > 0 && {fringe: rough / 2})},
 			rings: [outer, ...holes].map((points, i) => ({
 				type: i === 0 ? 1 : 0,
 				nodes: [...points, points[0]].map(([x, z]): VectorNode => ({
@@ -220,8 +225,10 @@ export function layGround(
 		add(subtract(ground, taken), judgement, rule.minSize);
 	}
 
+	const isTaken = wanted.length > 0 ? getIsTaken(rules, places.tiles) : null;
+
 	for (const rule of wanted) {
-		const judged = judge(rule, places, isAllowed && ((x, y): boolean => isAllowed(rule.name, x, y)));
+		const judged = judge(rule, places, isAllowed && ((x, y): boolean => isAllowed(rule.name, x, y)), rule.first.partOf && isTaken);
 
 		if (!judged) {
 			continue;
@@ -250,7 +257,7 @@ export function layGround(
 			...rule.first, rule: rule.name, confidence: Math.round(Math.min(1, Math.max(0, (judged.mean - rule.threshold) / (1 - rule.threshold))) * 100) / 100
 		};
 
-		add(ground, judgement, rule.minSize);
+		add(ground, judgement, rule.minSize, rule.rough);
 	}
 
 	return found;

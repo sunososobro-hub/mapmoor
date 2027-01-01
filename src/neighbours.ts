@@ -96,7 +96,7 @@ export interface GroundRule {
 	squares?: number;
 	/** Smaller pieces are left out. Square meters, 6 when left out */
 	minSize?: number;
-	/** The edge wanders by up to so many meters, as that of natural ground does. Where a street or water ends it, it stays there. Left out: 0 */
+	/** The edge wanders by up to so many meters, as that of natural ground does, and breaks up over half of that. Where a street or water ends it, it stays there. Left out: 0 */
 	rough?: number;
 }
 
@@ -269,7 +269,7 @@ export const apronRule: GroundRule = {
 		{name: 'park', inside: 'park', weight: -0.6},
 		{name: 'forest', inside: 'forest', weight: -0.6}
 	],
-	threshold: 0.5, first: {type: 'wharf', material: 'concrete', partOf: 'quay'}
+	threshold: 0.5, squares: 64, first: {type: 'wharf', material: 'concrete', partOf: 'quay'}
 };
 
 /** `wharfRoadRule` that also knows the blocks of `harbourRule`: a road without a surface on one is a part of it. In the place of the other */

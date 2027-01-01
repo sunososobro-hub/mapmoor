@@ -213,8 +213,17 @@ export class Places {
 				return distance === 0 ? 1 : 0;
 			}
 
-			return evidence.and.reduce((most, kind) => Math.max(most,
-				ramp(distance + this.getWayTo(kind, place, evidence.none - distance, unitsPerMeter, way).distance, evidence.full, evidence.none)), 0);
+			let most = 0;
+
+			for (const kind of evidence.and) {
+				most = Math.max(most, ramp(distance + this.getWayTo(kind, place, evidence.none - distance, unitsPerMeter, way).distance, evidence.full, evidence.none));
+
+				if (most === 1) {
+					break;
+				}
+			}
+
+			return most;
 		}
 
 		if ('block' in evidence) {

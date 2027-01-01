@@ -1105,7 +1105,7 @@ export default class VectorAreaHandler implements Handler {
 		});
 
 		if (material in FringeWidths) {
-			builder.addFringe({width: FringeWidths[material] * this.mercatorScale, material});
+			builder.addFringe({width: (kind === 'ground' && this.descriptor.fringe || FringeWidths[material]) * this.mercatorScale, material});
 		}
 
 		const features: Tile3DFeature[] = [{...builder.getGeometry(), ground} as Tile3DFeature];

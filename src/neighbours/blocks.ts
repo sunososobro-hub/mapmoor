@@ -131,20 +131,27 @@ function isMinding({needs, hints = []}: BlockRule, {areas, lines}: Shapes): bool
 		hints.includes(kind) && rings.some(ring => ring.some(v => v <= 0 || v >= Units))) || lines.some(({kind}) => needs.includes(kind));
 }
 
+/** Anything to judge at all: what the rule needs lies on one of the tiles */
+const isNear = (rule: BlockRule, tiles: readonly Pick<Tile, 'shapes'>[]): boolean => isMinding(rule, tiles[0].shapes) &&
+	tiles.some(({shapes: {areas, lines}}) => areas.some(({kind}) => rule.needs.includes(kind)) || lines.some(({kind}) => rule.needs.includes(kind)));
+
 interface Block {
 	isWhole: boolean;
 	sum: number;
-	/** Squares of three tiles by three, by row */
-	squares: number[];
 }
 
 /** From the south west of the nine tiles */
 const Wide = Side * 3;
+/** All around there is a row of `Unknown`, so that nobody has to look whether a square is on it */
+const Row = Wide + 2;
+const Steps = [Row, 1, -Row, -1];
+/** The squares of a block while it is looked for: one list for all */
+const Queue = new Int32Array(Wide * Wide);
 
 /** The blocks that lie on the tile in the middle, and what a rule says of them */
 class Blocks {
-	private readonly codes: (Uint8Array | null)[] = Array.from({length: 9}, () => null);
-	private readonly labels: Int32Array = new Int32Array(Wide * Wide);
+	private readonly codes: Uint8Array = new Uint8Array(Row * Row).fill(Unknown);
+	private readonly labels: Uint16Array = new Uint16Array(Row * Row);
 	private readonly found: Block[] = [];
 	private readonly maxSpan: number;
 	private readonly maxCount: number;
@@ -159,58 +166,65 @@ class Blocks {
 
 		for (const {x, z, shapes, unitsPerMeter} of tiles) {
 			if (isMinding(rule, shapes) || shapes.areas.length === 0 && shapes.lines.length === 0) {
-				this.codes[(x / Units + 1) * 3 + z / Units + 1] = paint(shapes, unitsPerMeter);
+				const squares = paint(shapes, unitsPerMeter), start = (x / Cell + Side + 1) * Row + z / Cell + Side + 1;
+
+				for (let i = 0; i < Side; i++) {
+					this.codes.set(squares.subarray(i * Side, (i + 1) * Side), start + i * Row);
+				}
 			}
 		}
-	}
-
-	private getCode(i: number, j: number): number {
-		return i < 0 || j < 0 || i >= Wide || j >= Wide ? Unknown :
-			this.codes[Math.floor(i / Side) * 3 + Math.floor(j / Side)]?.[i % Side * Side + j % Side] ?? Unknown;
 	}
 
 	/** The block with this square; null where that is no ground */
 	public getAt(i: number, j: number): Block | null {
-		if (!isGround(this.getCode(i, j), this.rule)) {
+		const at = (i + 1) * Row + j + 1;
+
+		if (!isGround(this.codes[at], this.rule)) {
 			return null;
 		}
 
-		const known = this.labels[i * Wide + j];
+		const known = this.labels[at];
 
-		return known > 0 ? this.found[known - 1] : this.grow(i, j);
+		return known > 0 ? this.found[known - 1] : this.grow(at);
 	}
 
-	private grow(i: number, j: number): Block {
+	private grow(start: number): Block {
+		const {codes, labels, rule, maxSpan, maxCount} = this;
 		const label = this.found.length + 1;
-		const block: Block = {isWhole: true, sum: 0, squares: [i * Wide + j]};
-		const edges = new Map<number, number>();
-		let [low, high, left, right, sides, ports] = [i, i, j, j, 0, 0];
+		const block: Block = {isWhole: true, sum: 0};
+		const edges = new Int32Array(Painted.length + 1);
+		let [low, high, left, right] = [Row, 0, Row, 0];
+		let count = 1, sides = 0, ports = 0;
 
 		this.found.push(block);
-		this.labels[i * Wide + j] = label;
+		labels[start] = label;
+		Queue[0] = start;
 
-		for (let k = 0; k < block.squares.length && block.isWhole; k++) {
-			const at = block.squares[k], m = Math.floor(at / Wide), n = at % Wide;
+		for (let k = 0; k < count && block.isWhole; k++) {
+			const at = Queue[k], m = Math.floor(at / Row), n = at - m * Row;
 
-			[low, high, left, right] = [Math.min(low, m), Math.max(high, m), Math.min(left, n), Math.max(right, n)];
-			ports += this.getCode(m, n) === Port ? 1 : 0;
+			low = Math.min(low, m);
+			high = Math.max(high, m);
+			left = Math.min(left, n);
+			right = Math.max(right, n);
+			ports += codes[at] === Port ? 1 : 0;
 
-			if (high - low >= this.maxSpan || right - left >= this.maxSpan || block.squares.length > this.maxCount) {
+			if (high - low >= maxSpan || right - left >= maxSpan || count > maxCount) {
 				block.isWhole = false;
 			}
 
-			for (const [di, dj] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-				const code = this.getCode(m + di, n + dj), next = (m + di) * Wide + n + dj;
+			for (let side = 0; side < 4; side++) {
+				const next = at + Steps[side], code = codes[next];
 
 				if (code === Unknown) {
 					block.isWhole = false;
-				} else if (!isGround(code, this.rule)) {
+				} else if (!isGround(code, rule)) {
 					sides++;
-					edges.set(code, (edges.get(code) ?? 0) + 1);
-				} else if (this.labels[next] === 0) {
-					this.labels[next] = label;
-					block.squares.push(next);
-				} else if (this.labels[next] !== label) {
+					edges[code]++;
+				} else if (labels[next] === 0) {
+					labels[next] = label;
+					Queue[count++] = next;
+				} else if (labels[next] !== label) {
 					// It ran into one that was given up
 					block.isWhole = false;
 				}
@@ -219,9 +233,9 @@ class Blocks {
 
 		if (block.isWhole) {
 			const weigh = (one: BlockEvidence): number => Math.min(1, ('edge' in one ?
-				(edges.get(Painted.indexOf(one.edge as typeof Painted[number]) + 1) ?? 0) / (sides || 1) : ports / block.squares.length) / one.full);
+				edges[Painted.indexOf(one.edge as typeof Painted[number]) + 1] / (sides || 1) : ports / count) / one.full);
 
-			block.sum = this.rule.evidence.reduce((sum, one) => sum + one.weight * weigh(one), 0);
+			block.sum = rule.evidence.reduce((sum, one) => sum + one.weight * weigh(one), 0);
 		}
 
 		return block;
@@ -257,7 +271,7 @@ const Beside = 5;
 
 /** How much of a place, units from the corner of the tile that asks, is in a block the rule says yes to: 0 to 1. On a road that cuts them it is what lies around */
 export function getBlockShare(rule: BlockRule, tiles: readonly Tile[], [x, z]: readonly [number, number]): number {
-	if (!isMinding(rule, tiles[0].shapes)) {
+	if (!isNear(rule, tiles)) {
 		return 0;
 	}
 
@@ -281,6 +295,17 @@ export function getBlockShare(rule: BlockRule, tiles: readonly Tile[], [x, z]: r
 	}
 
 	return yes / (yes + no || 1);
+}
+
+/** Whether a place on the tile that asks is in a block one of the rules says yes to */
+export function getIsTaken(rules: readonly Rule[], tiles: readonly Tile[]): ((x: number, z: number) => boolean) | null {
+	const all = rules.filter(isForBlocks).filter(rule => isNear(rule, tiles)).map(rule => getBlocks(rule, tiles));
+
+	return all.length === 0 ? null : (x, z) => {
+		const [i, j] = [Math.floor(x / Cell) + Side, Math.floor(z / Cell) + Side];
+
+		return all.some(blocks => blocks.isJudged(blocks.getAt(i, j)));
+	};
 }
 
 /** The tiles a block that lies on this one can reach without being too wide */
@@ -340,7 +365,7 @@ export function layBlocks(
 	rules: readonly Rule[], tiles: readonly Tile[], {areas, polylines}: Pick<VectorFeatureCollection, 'areas' | 'polylines'>, scale: number
 ): {ground: Area; rule: BlockRule; judgement: Judgement}[] {
 	return rules.filter(isForBlocks).flatMap(rule => {
-		if (!isMinding(rule, tiles[0].shapes)) {
+		if (!isNear(rule, tiles)) {
 			return [];
 		}
 
