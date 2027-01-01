@@ -16,7 +16,7 @@ if (!out['loader.js'].includes('webpackIgnore')) throw new Error('loader.js lost
 const types = mkdtempSync(path.join(tmpdir(), 'mapmoor-'));
 try {
   execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', path.join(root, 'tsconfig.types.json'), '--outDir', types], { stdio: 'inherit' });
-  for (const f of ['vector.d.ts', 'earthworks.d.ts', 'terrain.d.ts', 'roads.d.ts', 'buildings.d.ts', 'shore.d.ts']) out[f] = readFileSync(path.join(root, 'src', f), 'utf8');
+  for (const f of ['vector.d.ts', 'earthworks.d.ts', 'terrain.d.ts', 'roads.d.ts', 'buildings.d.ts', 'shore.d.ts', 'bridges.d.ts']) out[f] = readFileSync(path.join(root, 'src', f), 'utf8');
   // these and materials.d.ts are not in FILES, so releases made before it can still be locked; the manifest keeps it checked
   for (const f of [...FILES.filter(f => f.endsWith('.d.ts')), 'materials.d.ts', 'neighbours.d.ts', 'placement.d.ts', 'ditches.d.ts']) out[f] = readFileSync(path.join(types, f), 'utf8').replace(/(from\s+'\.\/[\w/-]+)\.ts'/g, "$1'");   // games may use an older TypeScript
 } finally { rmSync(types, { recursive: true, force: true }); }

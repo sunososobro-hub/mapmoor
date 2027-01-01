@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "51b6aa17627e10d8",
+  "build": "aeee147828ef1ce6",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -11,6 +11,8 @@
     "adjustRules",
     "apronRule",
     "build",
+    "buildBridgeDecks",
+    "buildBridgeDecksInSteps",
     "classifyGround",
     "clearWindows",
     "convertCommandsToLineString",
@@ -20,6 +22,7 @@
     "createBanks",
     "createBumps",
     "createCoast",
+    "createDeckIndex",
     "createDitchClear",
     "createDitches",
     "createEarthworks",
@@ -58,20 +61,29 @@
     "fitOpenings",
     "getAreaQualifiers",
     "getBarrierTypes",
+    "getBridgeMarks",
+    "getBridgePlacesBeyond",
     "getBuildingMaterials",
     "getBuildingParams",
     "getCornerWeights",
+    "getDeckEdge",
+    "getDeckWalk",
     "getFirstCell",
+    "getFootbridges",
     "getGroundGrid",
     "getGroundMaterials",
+    "getHungDecks",
     "getNeighbourTileTypes",
+    "getParapetSpans",
     "getPathParams",
     "getPathParamsFromTags",
     "getPlacementRules",
     "getPolygonTools",
     "getQuayFittings",
     "getQuayWalls",
+    "getRailSpan",
     "getReach",
+    "getRoadBridges",
     "getRoadStrips",
     "getShoreMarks",
     "getShoreOnTile",
@@ -86,6 +98,7 @@
     "isCellChanged",
     "isDitchGround",
     "isInTaiwan",
+    "isInWater",
     "keepOffRoads",
     "keepWeedsOffDitches",
     "layQuays",
@@ -122,9 +135,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 554606,
-      "gzip": 186160,
-      "sha256": "7b77b3de641673f956016c3d48a355b88bff68404dad958f14acb79ac9a1f9bb"
+      "bytes": 572739,
+      "gzip": 193686,
+      "sha256": "83b5f17e517cf9accc1eca883e71514da14b80848723a160d7460d7b857f4be0"
     },
     "loader.js": {
       "bytes": 8946,
@@ -161,10 +174,15 @@
       "gzip": 4724,
       "sha256": "a47d922f1162c3975c514f108e8ef1fe4a54d069c17a00b21d49fad39ca22882"
     },
+    "bridges.d.ts": {
+      "bytes": 8697,
+      "gzip": 3080,
+      "sha256": "5fdb945a1fc76c13b8b89b67c6ee46649110a3e9cd527450023e8929acd22fed"
+    },
     "mapmoor.d.ts": {
-      "bytes": 629,
-      "gzip": 276,
-      "sha256": "16d4ba3d22c7ed88bda4240ffb4140510a9675e657eebefee943656dd46c5cfb"
+      "bytes": 659,
+      "gzip": 282,
+      "sha256": "54c6d2b6e3760b27658e15878f3e5919c0ec7c47983167c74ab60ddea0729d7f"
     },
     "loader.d.ts": {
       "bytes": 3503,
