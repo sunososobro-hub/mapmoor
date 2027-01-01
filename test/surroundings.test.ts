@@ -192,6 +192,64 @@ test('a game sets its own numbers by name; a name there is not is an error', () 
 		assert.throws(() => api.adjustRules(own, changes), JSON.stringify(changes));
 });
 
+// Blocks (#87). A basin to the west of x 200, a street along x 300, and a service road between them that ends at the street
+const harbour = pick('harbourRoad', 'harbour', 'harbourSide', 'wharf', 'apron');
+const front = [area(1, { type: 'water' }, box(0, 60, 200, 400)), area(4, { type: 'harbour', harbourKind: 'basin' }, box(0, 60, 200, 400))];
+const street = (id: number, points: Point[]) => road(id, points, { roadClass: 'tertiary' });
+const block: World = { areas: front, lines: [street(11, [[200, 60], [300, 60], [300, 400], [200, 400]]), road(10, [[250, 60], [250, 300]])] };
+
+test('the land between a basin and the street behind it is one piece of concrete, and so is the service road on it', () => {
+	const { lines, ground, map } = judge(block, 0, 0, { rules: harbour });
+	assert.deepEqual([ground[0].descriptor.type, ground[0].descriptor.judged!.rule], ['harbour', 'harbour']);
+	assert.deepEqual([[202, 70], [240, 200], [290, 390], [190, 200], [310, 200], [250, 50]].map(([x, y]) => has(ground.slice(0, 1), x, y)), [true, true, true, false, false, false]);
+	assert.deepEqual(types(lines.filter(l => l.osmReference.id === 10)), ['wharf']);
+	assert.deepEqual(types(lines.filter(l => l.osmReference.id === 11)).filter(Boolean), [], 'a street stays one');
+	const laid: VectorArea[] = api.layQuays({ map: { areas: map.areas.concat(ground), polylines: lines }, scale });
+	const [piece, ...others] = laid.filter(a => a.descriptor.type === 'quay' && has([a], 240, 200));
+	assert.ok(others.length === 0 && has([piece], 202, 70) && has([piece], 290, 390));
+	assert.ok(piece.rings[0].nodes.length < 40, `its edges are those of the map, not of squares: ${piece.rings[0].nodes.length}`);
+});
+
+test('what the map or a tag says of the ground stays, and a block of wood or fields is no quay', () => {
+	const at = (more: World['areas'], x = 280, y = 200) => has(judge({ ...block, areas: [...front, ...more!] }, 0, 0, { rules: harbour }).ground, x, y);
+	assert.equal(at([]), true);
+	assert.equal(at([area(5, { type: 'grass' }, box(270, 190, 290, 210))]), false, 'a lawn on it');
+	assert.equal(at([area(5, { type: 'harbour', harbourKind: 'land', harbourType: 'port', surface: 'gravel' }, box(270, 190, 290, 210))]), false, 'a port with a surface of its own');
+	assert.equal(at([area(5, { type: 'harbour', harbourKind: 'land', harbourType: 'port' }, box(270, 190, 290, 210))]), true);
+	const wood = area(5, { type: 'forest' }, box(212, 70, 290, 390));
+	assert.equal(has(judge({ ...block, areas: [...front, wood] }, 0, 0, { rules: pick('harbour') }).ground, 250, 200), false);
+});
+
+test('a wall cuts: what lies behind it and touches no basin is left alone', () => {
+	const wall = { id: 12, descriptor: { type: 'wall', wallType: 'concrete' }, points: [[235, 60], [235, 400]] as Point[] };
+	const { ground } = judge({ areas: front, lines: [block.lines![0], wall] }, 0, 0, { rules: pick('harbour', 'harbourSide') });
+	assert.deepEqual([has(ground, 215, 200), has(ground, 234, 200), has(ground, 237, 200), has(ground, 270, 200)], [true, true, false, false]);
+});
+
+test('land that runs on along the coast is concrete up to the street or the houses, and no further than that', () => {
+	const coast = (width: number): World => ({ areas: [area(1, { type: 'water' }, box(-300, -400, 200, 1500)), area(4, { type: 'harbour', harbourKind: 'basin' }, box(0, -400, 200, 1500))], lines: [street(11, [[200 + width, -400], [200 + width, 1500]])] });
+	const at = (width: number, x: number) => has(judge(coast(width), 0, 0, { rules: harbour }).ground, x, 300);
+	assert.deepEqual([at(50, 240), at(50, 260), at(200, 240)], [true, false, false]);
+});
+
+test('the top of a breakwater can be the concrete of the quay; left out it is rock as before', () => {
+	const areas = [...sea, basin, area(7, { type: 'harbour', harbourKind: 'land', harbourType: 'breakwater' }, box(214, 300, 225, 520))], { map, lines, ground } = judge({ ...mole, areas }, 0, 0, { rules: harbour });
+	const lay = (breakwater?: string, surface?: string): string[] => api.layQuays({ map: { areas: map.areas.map(a => a.descriptor.harbourType ? { ...a, descriptor: { ...a.descriptor, ...(surface && { surface }) } } : a).concat(ground), polylines: lines }, scale, breakwater })
+		.filter((a: VectorArea) => a.descriptor.type !== 'water').map((a: VectorArea) => a.descriptor.type).sort();
+	assert.deepEqual([lay(), lay('quay'), lay('quay', 'rock')], [['quay', 'rock'], ['quay'], ['quay', 'rock']]);
+});
+
+test('the edge of natural ground wanders when it is told to, the same on both tiles at a seam, and stays by the water', () => {
+	const world: World = { lines: [road(1, [[-50, 250], [1300, 250]])], areas: [area(1, { type: 'water' }, box(-50, 300, 1300, 700))] };
+	const [shore] = pick('shore'), rules = api.adjustRules([shore], { shore: { rough: 7 } }), side = Units / M;
+	const edge = (ground: VectorArea[], x: number, tx = 0) => { let y = 299; while (y > 250 && has(ground, x, y, tx)) y -= 0.25; return 300 - y; };
+	const [plain, west, east] = [judge(world, 0, 0, { rules: [shore] }), judge(world, 0, 0, { rules }), judge(world, 1, 0, { rules })].map(({ ground }) => ground);
+	const widths = Array.from({ length: 50 }, (_, i) => edge(west, 20 + i * 10)), spread = Math.max(...widths) - Math.min(...widths);
+	assert.ok(spread > 5 && Math.min(...widths) > 10 && Math.max(...widths) < 27, `${Math.min(...widths)} to ${Math.max(...widths)} m`);
+	assert.ok(Math.abs(edge(plain, 100) - edge(plain, 300)) < 0.5, 'straight when it is not');
+	assert.ok(Math.abs(edge(west, side - 0.05) - edge(east, side + 0.05, 1)) < 0.5);
+});
+
 /** Basins, moles, roads and breakwaters thrown over 3 x 3 tiles */
 function throwWorld(seed: number): World {
 	const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, side = Units / M;
@@ -220,6 +278,28 @@ test('the tiles asked for are enough, and two tiles draw the same edge up to the
 	assert.ok(wharves > 30 && grounds > 30, `${wharves} roads, ${grounds} pieces of ground`);
 	assert.ok(other <= same * 0.005, `${other} of ${same + other} places differ across the seam`);
 	assert.ok(asked <= 96);
+});
+
+test('blocks: the tiles asked for are enough, and the ground goes on over the seam', () => {
+	let pieces = 0, same = 0, other = 0, differ = 0;
+	for (let seed = 1; seed <= 16; seed++) {
+		const world = throwWorld(seed), rules = harbour.concat(api.adjustRules(pick('shore'), { shore: { rough: 7 } }));
+		world.lines!.push({ id: 200, descriptor: { type: 'wall', wallType: 'concrete' }, points: world.lines![3].points.map(([x, y]): Point => [x + 30, y]) });
+		const some = judge(world, 1, 1, { rules }), whole = judge(world, 1, 1, { rules, isAll: true });
+		assert.deepEqual(some.ground, whole.ground, `ground of seed ${seed}`);
+		if (JSON.stringify(some.lines) !== JSON.stringify(whole.lines)) differ++;
+		pieces += some.ground.filter(a => /^harbour/.test(a.descriptor.judged!.rule)).length;
+		for (const [tx, ty] of [[2, 1], [1, 2]]) {
+			const next = judge(world, tx, ty, { rules }), at = 2 * Units / M;
+			for (let v = Units / M; v < 2 * Units / M; v += 1.7) {
+				const [a, b] = tx === 2 ? [[at - 0.05, v], [at + 0.05, v]] : [[v, at - 0.05], [v, at + 0.05]];
+				has(some.ground, a[0], a[1], 1, 1) === has(next.ground, b[0], b[1], tx, ty) ? same++ : other++;
+			}
+		}
+	}
+	assert.ok(pieces > 10, `${pieces} blocks`);
+	assert.equal(differ, 0, 'lines');
+	assert.ok(other <= same * 0.005, `${other} of ${same + other} places differ across the seam`);
 });
 
 // Real tiles, made by docs/n1/fixtures.mjs. © OpenStreetMap contributors, ODbL
@@ -274,6 +354,8 @@ test('towns and hills are what they were: no road and no ground of theirs change
 		const before = JSON.stringify(api.typeLines(map, y, [], { own: surroundings }));
 		assert.equal(JSON.stringify(api.typeLines(map, y, [], { own: surroundings, rules: own })), before, name);
 		assert.deepEqual(api.typeGround(map, y, [], { own: surroundings, rules: own }), [], name);
+		assert.deepEqual(api.typeGround(map, y, [], { own: surroundings, rules: harbour }), [], name);
+		assert.equal(JSON.stringify(api.typeLines(map, y, [], { own: surroundings, rules: pick('waterway', 'path').concat(harbour) })), before, name);
 		assert.ok(map.polylines.some(l => l.descriptor.roadClass === 'service' && !l.descriptor.surface), `${name} has service roads to get wrong`);
 	}
 	const Known = readFileSync(new URL('../src/neighbours.ts', import.meta.url), 'utf8');
