@@ -82,7 +82,7 @@ export interface GroundRule {
 	hints?: readonly NeighbourKind[];
 	/** Only so near to one of these. Meters */
 	beside: {kind: NeighbourKind; within: number};
-	/** Not across one of these from there: the middle of a line, or an area */
+	/** Not across one of these from there: the middle of a line, or the edge of an area, also where the way ends at it */
 	stoppedBy?: readonly NeighbourKind[];
 	evidence: readonly PlaceEvidence[];
 	/** Such ground from this sum on */
@@ -179,14 +179,12 @@ export const wharfRule: GroundRule = {
 /** Shingle between a road and the sea (tin-apocalypse#780). The tiles do not tell the sea from a pond, or a beach from a cliff: `isAllowed` has to */
 export const shoreRule: GroundRule = {
 	name: 'shore', kind: 'ground', needs: ['water'], beside: {kind: 'water', within: 26},
-	stoppedBy: ['roadway', 'port', 'breakwater', 'paved', 'park', 'farmland', 'forest'],
+	// Where the nearest water is a basin there is a quay, and no shore behind it
+	stoppedBy: ['roadway', 'basin'],
 	evidence: [
 		{name: 'water', near: 'water', full: 14, none: 26, weight: 0.5},
 		{name: 'road', near: 'roadway', full: 50, none: 65, weight: 0.4},
-		// That is a quay, and what lies behind it
-		{name: 'basin', near: 'basin', full: 20, none: 24, weight: -1},
-		{name: 'port', inside: 'port', weight: -1},
-		{name: 'breakwater', inside: 'breakwater', weight: -1}
+		{name: 'port', inside: 'port', weight: -1}
 	],
 	threshold: 0.65, first: {type: 'shore', material: 'gravel'}
 };

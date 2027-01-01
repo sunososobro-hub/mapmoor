@@ -14,8 +14,8 @@ type Point = [number, number];
 const Block = 8;
 /** Out on the water, further than so many squares from its edge, nothing is asked: that is cut away after */
 const Brim = 2;
-/** What stands on the ground, and what `layQuays` makes ground of */
-const NotGround = ['building', 'buildingPart', 'harbour'];
+/** What stands on the ground */
+const NotGround = ['building', 'buildingPart'];
 /** A walk without a width of its own. Meters, as in `layQuays` */
 const WalkWidth = 2;
 const StreetWidth = 6;
