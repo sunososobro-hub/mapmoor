@@ -28,7 +28,7 @@ flowchart LR
 - 地形高度的抓取與解碼、整地（路切進山坡、海岸和碼頭的高低）、外加一塊地；岸邊（岸、碼頭、岸壁、水流、海面、哪裡有水、水溝、消波塊）：[`docs/ground.md`](docs/ground.md)
 - 道路、路口、人行道、標線、路邊物件、電線的幾何，和把東西鋪在地上的工具：[`docs/geometry.md`](docs/geometry.md)
 - 橋：哪些路和步道上橋、橋面多高、人站在哪一層、吊橋：[`docs/bridges.md`](docs/bridges.md)
-- 哪裡能放什麼（草、坡面植物、石塊、雜草叢查同一份面分類和水溝退縮），和樹林裡哪裡長得下樹的網格：[`docs/placement.md`](docs/placement.md)
+- 哪裡能放什麼（草、坡面植物、石塊、雜草叢查同一份面分類，和水溝、溝蓋、人孔的占位表），和樹林裡哪裡長得下樹的網格：[`docs/placement.md`](docs/placement.md)
 - 製圖工具：線上的全台圖磚由這裡切，換上線要 owner 核准，[`docs/map-tools.md`](docs/map-tools.md)
 - 建物和各種地面：牆、屋頂、騎樓、店面、連棟、工地、果園，以及用遊戲自己的零件屋排街：[`docs/d3.md`](docs/d3.md)
 
