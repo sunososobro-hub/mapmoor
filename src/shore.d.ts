@@ -135,6 +135,8 @@ export declare function layQuays(options: {
 	scale: number;
 	/** What a breakwater without a surface tag is made of. Left out: `rock`; `quay`: concrete, one piece with the quay it touches (#87) */
 	breakwater?: 'rock' | 'quay';
+	/** The concrete on top of breakwaters stays a piece of its own, `isBreakwater`, with the material `breakwater_concrete` (#119) */
+	keepBreakwaters?: boolean;
 }): VectorArea[];
 /** null where the tile has no sea. `around`: the eight tiles around, moved to where they lie. `getNatural`: the untouched land, in map units */
 export declare function createTileCoast(options: {
@@ -221,7 +223,7 @@ export declare function getQuayWalls(options: {
 	coast: Coast;
 	roads?: GroundPoint[][];
 	scale: number;
-	materialNumbers: Pick<ShoreMaterialNumbers, 'concrete'>;
+	materialNumbers: Pick<ShoreMaterialNumbers, 'concrete'> & Pick<GroundMaterialNumbers, 'quay_concrete'>;
 }): QuayWalls | null;
 
 /** Meters. The defaults are a start, not measured; a game may give its own */
@@ -275,7 +277,7 @@ export declare function createSeaWalls(options: {
 	around: ShoreOnTile[];
 	coast: Coast | null;
 	scale: number;
-	materialNumbers: Pick<GroundMaterialNumbers, 'concrete_wall'>;
+	materialNumbers: Pick<GroundMaterialNumbers, 'concrete_wall' | 'sea_wall'>;
 	sizes?: Partial<SeaWallSizes>;
 	facing?: Partial<SeaWallFacing>;
 }): SeaWalls | null;

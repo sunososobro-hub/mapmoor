@@ -75,6 +75,8 @@ export interface VectorAreaDescriptor {
 	harbourKind?: 'basin' | 'land';
 	/** Which land of a harbour it is. Tiles cut before #1018 do not say */
 	harbourType?: 'port' | 'quay' | 'breakwater';
+	/** Of a `quay`: the top of a breakwater, where `layQuays` keeps those apart */
+	isBreakwater?: boolean;
 	/** Ground that is not concrete but has the edge of a quay: a breakwater keeps its wall */
 	quayEdge?: boolean;
 	intersectionMaterial?: 'asphalt' | 'concrete' | 'cobblestone';

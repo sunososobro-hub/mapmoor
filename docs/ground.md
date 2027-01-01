@@ -142,6 +142,8 @@
   - `faces` 是擋人的線（牆腳外框和兩端），要不要擋、多高才擋由遊戲決定。
   - 遊戲接上：`getShoreOnTile` 要給 `polylines`，鄰居圖磚多要 `getSeaWallTypes()` 的種類，`createMapObjects` 加 `hasSeaWalls: true`（不然會畫兩次）。都不接的話照舊是 1 公尺的直牆。
   - 判斷有沒有現成的：沒有套件做「沿線長出有收分、有開口的牆」，自己寫。
+- **碼頭、防波堤頂、屋前空地分開**（#119，選配）：三樣原本都是 `concrete`。遊戲在材質編號表多給 `quay_concrete`（碼頭、港區、港內併入碼頭的路、岸壁和路緣）、`breakwater_concrete`（堤頂和堤上的路）、`sea_wall`（海堤）就分得開；沒給的用 `getFinerMaterials()` 寫的那個代號，畫面不變。屋前空地一直是 `concrete`。
+  - 堤頂跟旁邊的碼頭原本併成一塊，要分開再給 `layQuays` 加 `keepBreakwaters: true`（那塊的 `isBreakwater` 是 true）；不加就跟碼頭同一個代號。
 - 外框是一般物件；沒有頂點的面（溪整條在圖磚外）外框是 `null`。遊戲要當成「空的」，不能當成原點上的一個點，不然整塊圖磚的外框會被拉到原點。
 - **消波塊**（#52）：全台同一套規則，不寫地點，數字全由 `rules` 傳入；參數照 Tin 原樣，不是一個物件。堤形是 `getShoreOnTile` 的 `breakwaters`（有牆的面）和 `barriers`（轉成 `mounds`）。相鄰圖磚各算各的，接縫不重複也不漏。用哪個模型、多大、線狀堤沒標寬度時多寬、陸地高過堤頂就不放，都由遊戲決定（Tin 的 `armourOnTile.ts`）。
 - `stampArmour` 要在 `getWaterMap` 給了 `isBelowWall` 時才有用；只標水格，陸地和堤頂不變。

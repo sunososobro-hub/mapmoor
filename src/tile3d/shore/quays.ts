@@ -54,9 +54,10 @@ const MinSize = 4;
 
 /**
  * @param breakwater what one is made of that has no surface tag. `quay`: its top is the concrete of the quay beside it (#87)
+ * @param keepBreakwaters the tops of breakwaters that are concrete are areas of their own (#119)
  * @returns the areas without the ones of the harbour, and with the ground that belongs to them, in tile units
  */
-export default function layQuays({areas, polylines}: Pick<VectorFeatureCollection, 'areas' | 'polylines'>, scale: number, breakwater: 'rock' | 'quay' = 'rock'): VectorArea[] {
+export default function layQuays({areas, polylines}: Pick<VectorFeatureCollection, 'areas' | 'polylines'>, scale: number, breakwater: 'rock' | 'quay' = 'rock', keepBreakwaters: boolean = false): VectorArea[] {
 	const harbours = areas.filter(({descriptor}) => descriptor.type === 'harbour');
 
 	if (harbours.length === 0) {
@@ -147,9 +148,17 @@ export default function layQuays({areas, polylines}: Pick<VectorFeatureCollectio
 
 		const own = list.filter(({descriptor}) => descriptor.harbourType === 'breakwater');
 		const other = subtract(collect(list.filter(area => !own.includes(area))), breakwaters);
-		const all = unite(other, collect(own), ...(key === concrete ? quays : []));
+		const descriptor = {...ground, ...(ground.type === 'quay' ? {} : {quayEdge: true})};
 
-		return lay(all, {...ground, ...(ground.type === 'quay' ? {} : {quayEdge: true})});
+		if (keepBreakwaters && ground.type === 'quay') {
+			const tops = collect(own);
+
+			return [
+				...lay(subtract(unite(other, ...(key === concrete ? quays : [])), tops), descriptor), ...lay(tops, {...descriptor, isBreakwater: true})
+			];
+		}
+
+		return lay(unite(other, collect(own), ...(key === concrete ? quays : [])), descriptor);
 	}).flat());
 }
 
