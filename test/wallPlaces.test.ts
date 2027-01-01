@@ -173,9 +173,10 @@ test('above `highest` there are none, and the others are as they were', async ()
 	assert.deepEqual(low.roofs, all.roofs);
 });
 
-const Inside = (x: number, z: number, t: number[][]): boolean => {
+/** Strictly, or with `slack` also on a seam between two triangles */
+const Inside = (x: number, z: number, t: number[][], slack = -1e-3): boolean => {
 	const sides = t.map((a, i) => { const b = t[(i + 1) % 3]!; return (b[0]! - a[0]!) * (z - a[2]!) - (b[2]! - a[2]!) * (x - a[0]!); });
-	return sides.every(s => s > 1e-3) || sides.every(s => s < -1e-3);
+	return sides.every(s => s > -slack) || sides.every(s => s < slack);
 };
 
 describe('real tiles', () => {
@@ -223,11 +224,10 @@ describe('real tiles', () => {
 
 			assert.ok(rooms.filter(({ room }: any) => room === 0).length > 40 && rooms.some(({ room }: any) => room === 1));
 
-			// Half a hand in, or a corner that is on the seam of two triangles is in neither
 			for (const r of rooms) {
 				for (const [px, pz] of getFoot({ ...r, x: 0, z: 0 }, sizes)) {
 					const [at, to] = [r.x + px * scale / Scale * 0.98, r.z + pz * scale / Scale * 0.98];
-					assert.ok(lids[r.piece].some((t: number[][]) => Math.abs(t[0]![1]! - r.y) < 0.1 && Inside(at, to, t)), `a corner of ${JSON.stringify(r)} is off the roof`);
+					assert.ok(lids[r.piece].some((t: number[][]) => Math.abs(t[0]![1]! - r.y) < 0.1 && Inside(at, to, t, 0.1)), `a corner of ${JSON.stringify(r)} is off the roof`);
 					lids.forEach((all: number[][][], i: number) => assert.ok(i === r.piece || !all.some(t => Math.min(...t.map(c => c[1]!)) > r.y + 0.1 && Inside(at, to, t)), `${JSON.stringify(r)} is in ${i}`));
 				}
 			}
