@@ -52,6 +52,8 @@ const FaceLength = [4.8, 8];
 const OtherLevel = 0.6;
 /** Roads and paths a little wider than they are: their edges stay too */
 const KeptEdge = 0.2;
+/** Where there is room the face ends so far before a road: its kerb and sidewalk lie there */
+const Shoulder = 1.5;
 /** Between two heights asked for along a wall */
 const SampleStep = 2;
 /** So little is not worth a finer grid */
@@ -366,7 +368,7 @@ class PadGrid {
 		}
 
 		// Of those higher up the door stays level with its street, and the hill under them stays too
-		let free = this.getRoad(cornerX, cornerZ).edge;
+		let free = Math.max(0, this.getRoad(cornerX, cornerZ).edge - Shoulder);
 
 		for (const other of this.houses.at(x, z)) {
 			if (other === house || other.floor < house.floor + OtherLevel) {
