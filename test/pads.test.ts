@@ -147,18 +147,17 @@ describe('what stays', () => {
 	});
 
 	test('so does the shore', () => {
-		// The house has a ridge behind it, and behind that the sea
-		const water: GroundPoint[][] = [[[200, -100], [280, -100], [280, 700], [200, 700]]], land: GetHeight = x => x < 290 ? Math.max(0, (x - 280) * 3) : 30 - (x - 290) * 2.4;
-		const getCoast = (): unknown => createCoast({ water, basins: [], ports: [], decks: [], getNatural: land, scale: 1 });
-		const pad: Pad = { outline: box(290, 300, 12, 10), front: [[[302, 300], [302, 310]]] }, [before, after] = [null, [pad]].map(pads => build(land, [], pads, { coast: getCoast() }));
-		let cut = 0;
+		// A harbour: a level quay, and behind it the slope up to the hill. One house stands on that slope, one behind it
+		const water: GroundPoint[][] = [[[-TileSize, -TileSize], [250, -TileSize], [250, 2 * TileSize], [-TileSize, 2 * TileSize]]], land: GetHeight = x => Math.max(0, x - 250) * 0.2;
+		const getCoast = (): any => createCoast({ water, basins: [], ports: [[[200, 200], [300, 200], [300, 400], [200, 400]]], decks: [], getNatural: land, scale: 1 });
+		const coast = getCoast(), pads = [house(286, 300), house(306, 300, 14)], [before, after] = [null, pads].map(list => build(land, [], list, { coast: getCoast() }));
+		const [shaped, hill] = [[...across(box(190, 280, 110, 60), 1.1)], [...across(box(306, 300, 20, 10))]];
+		// With all the corners around it
+		const isShaped = ([x, z]: GroundPoint): boolean => [-3, 0, 3].every(i => [-3, 0, 3].every(j => coast.getHeight(x + i, z + j) !== land(x + i, z + j)));
 
-		for (const [x, z] of across(box(190, 280, 130, 60), 1.1)) {
-			if (x < 286) assert.equal(after!.getChange(x, z), before!.getChange(x, z), `${x}, ${z}`);
-			cut = Math.max(cut, before!.getChange(x, z) - after!.getChange(x, z));
-		}
-
-		assert.ok(cut > 5);
+		assert.ok(shaped.filter(isShaped).length > 1000);
+		for (const [x, z] of shaped.filter(isShaped)) assert.equal(after!.getChange(x, z), before!.getChange(x, z), `${x}, ${z}`);
+		assert.ok(Math.max(...hill.map(([x, z]) => before!.getChange(x, z) - after!.getChange(x, z))) > 1.5);
 	});
 
 	test('so does the ground before the door, where the street is higher than the house', () => {
