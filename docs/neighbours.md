@@ -1,41 +1,73 @@
-# 看鄰居判定這是什麼（#43）
+# 看鄰居判定這是什麼（#43、#78）
 
-只看自己的 OSM 標籤常會畫錯：聚落裡標 `stream` 的其實是水泥水溝，山上標 `path` 的不是鋪路磚。`typeLines` 看一條線四周有什麼，再沿著線往兩頭看，決定它是什麼；同一條線可以分段。只輸出類型、把握和幾何要的數字，長相由遊戲決定。
+只看自己的 OSM 標籤常會畫錯：聚落裡標 `stream` 的其實是水泥水溝，山上標 `path` 的不是鋪路磚，堤上的 `service` 不是柏油路。一張規則表看四周有什麼，決定兩種東西是什麼：
+- **線**（`typeLines`）：沿著線往兩頭看，同一條線可以分段。
+- **沒標示的地**（`typeGround`）：在全台共用的格點上算分數，過門檻的圍成一塊。
+
+只輸出類型、把握和幾何要的數字，長相由遊戲決定。
 
 ## 用法
 ```js
 // map：一塊圖磚（zoom 16），節點已換成 x 北、y 東的公尺（同 docs/geometry.md）
+const rules = adjustRules(getSurroundingRules(), {wharf: {threshold: 0.6}}).filter(rule => wanted.includes(rule.name));
 const own = getSurroundings(map);
-const around = await Promise.all(getTilesToAsk(own, tileY).map(async ([dx, dy]) => ({
+const around = await Promise.all(getTilesToAsk(own, tileY, rules).map(async ([dx, dy]) => ({
   dx, dy, surroundings: getSurroundings(await read(x + dx, y + dy, getNeighbourTileTypes()))   // getFeaturesOfTypes
 })));
-const polylines = typeLines(map, tileY, around, {own});
+const polylines = typeLines(map, tileY, around, {own, rules, choices});
+const ground = typeGround(map, tileY, around, {own, rules});
+const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale});
 ```
 - 要在改動 `map`（切房子、鋪碼頭）**之前**呼叫，不然跟隔壁圖磚看到的不一樣。
-- 有判定的線帶 `descriptor.judged`：`{rule, type, confidence, width?, waterDepth?, material?}`；`width`（圖上沒標寬度才換）和 `material` 也直接寫進 `descriptor`；畫線的程式（`VectorPolylineHandler`）在指定表和 `surface` 都沒說時照它鋪。沒有規則管的線是原來的物件；整塊都沒有就回傳原來的陣列，也不問鄰居。
-- `rules` 可以只挑幾條，或傳自己的。
+- 不傳 `rules` 時只用 `neighbourRules`（小溪、山徑），跟以前一樣；要其他規則就自己從 `getSurroundingRules()` 挑。
+- 有判定的線帶 `descriptor.judged`：`{rule, type, confidence, width?, waterDepth?, material?, partOf?}`；`width`（圖上沒標寬度才換）和 `material` 也直接寫進 `descriptor`。沒有規則管的線是原來的物件；整塊都沒有就回傳原來的陣列。
+- 地面回傳要加進去的面：`type: 'ground'`＋`material`（`createAreas` 畫在圖上所有東西下面），或 `partOf: 'quay'` 的港區陸地，交給 `layQuays` 跟碼頭鋪成一片。圖上已有東西的地方、水面不會蓋。
+- `partOf: 'quay'` 的線不再是路：沒有車道、標線，路邊不長東西、不停車，鋪跟四周一樣的水泥；線還在 `map` 裡，車子照樣能走、別的東西照樣讓開。
+
+**先後**：單一物件指定（`choices`）→ `surface` 標籤 → 規則 → 該類別的預設。
 
 ## 現有規則
 | 規則 | 對象 | 判成 | 不動的 |
 |---|---|---|---|
-| `waterwayRule` | `waterway=stream` | `ditch`（寬 1.2、水深 0.2 公尺）／`stream` | `river`、`canal`、`ditch`、`drain`、寬過 4 公尺 |
-| `pathRule` | `highway=path` | `paved`／`trail`（材質 `soil`） | 有 `surface` 的、`footway`、`pedestrian`、`steps` |
+| `waterway` | `waterway=stream` | `ditch`（寬 1.2、水深 0.2 公尺）／`stream` | `river`、`canal`、`ditch`、`drain`、寬過 4 公尺 |
+| `path` | `highway=path` | `paved`／`trail`（材質 `soil`） | 有 `surface` 的、`footway`、`pedestrian`、`steps` |
+| `wharfRoad` | `highway=service`、`track` | 堤上、碼頭、港區、貼著防波堤的：`wharf`（併入碼頭水泥） | 有 `surface` 的、停車場裡的、其他路 |
+| `wharf` | 港池和海（或防波堤）之間的窄地 | `wharf`（併入碼頭水泥） | 隔著街道或步道的；港池邊 10 公尺的水泥照舊由 `layQuays` 鋪 |
+| `shore` | 路和水之間 20 公尺內 | `shore`（`gravel`） | 圖磚分不出海和池塘、沙灘和懸崖：遊戲用 `isAllowed` 說哪裡可以 |
+| `yard` | 擠在一起的房子之間 | `yard`（`concrete`） | 獨棟四周、公園、田 |
+| `woodside` | 樹林外約 6 公尺 | `woodside`（`forest_floor`） | 房子和路旁邊 |
 
-依據（分數相加，過門檻就是第一種）：
+依據（分數相加，過門檻就算）：
 - `near`：離最近的房子、路多遠。`count`：附近有幾間，一間農舍不算聚落。`inside`：在樹林、公園、鋪面裡。
-- `pipeUnder`：線在路邊斷掉，表示接涵管。**圖磚沒有地下的東西**，涵管只能這樣推；兩個斷頭相距 40 公尺內當成同一條繼續看。
-- 每個地方的分數再跟線上前後 `window` 公尺的加權平均，過接頭、過涵管都算（鄰居的鄰居）。標了 `ditch`／`drain` 的照標籤，但會影響接著它的小溪。
+- `between`／`and`：一邊是甲、正對面是乙，看中間多寬。堤道就是港池和海之間的窄地。
+- `pipeUnder`（只有線）：線在路邊斷掉，表示接涵管。**圖磚沒有地下的東西**，涵管只能這樣推；兩個斷頭相距 40 公尺內當成同一條繼續看。
+- 線上每個地方的分數再跟前後 `window` 公尺的加權平均，過接頭、過涵管都算。標了 `ditch`／`drain` 的照標籤，但會影響接著它的小溪。
 - 山裡的路常沿著溪走、也常跨溪，所以只有路和涵管不會變水溝。
 
-加規則：在 `src/neighbours.ts` 加一筆 `NeighbourRule`，放進 `neighbourRules`；換一種依據才要改 `src/neighbours/judge.ts`。
+鄰居的種類見 `NeighbourKind`；#78 加了 `street`（`service`、`track` 以外的車道）、`basin`（港池）、`port`（港區陸地）、`breakwater`。
+
+## 加一條新規則
+1. 在 `src/neighbours.ts` 加一筆 `NeighbourRule`（線）或 `GroundRule`（地面），放進 `allRules`。同一種東西有兩條規則時，前面的算數。**不要放進 `neighbourRules`**，那是沒指定規則時的預設，改了會動到別的遊戲。
+2. 每個依據給 `name`，遊戲才改得到它的數字；門檻、距離、權重都寫在規則裡，程式裡不放數字。
+3. 只跟少數東西有關的，寫 `needs`（附近沒有這些就不算）；那些東西可能剛好在隔壁圖磚時，再寫 `hints`（自己這塊有水才去問鄰居）。沒寫 `needs` 的線規則每塊都算。
+4. 不成立時要維持原狀的線，`second` 寫 `isAsMapped: true`。
+5. 地面規則：`beside` 是從什麼東西往外長、最遠多少，`stoppedBy` 是過不去的路，`squares` 是一邊幾格（越多越細也越慢）。
+6. 測試照 `test/surroundings.test.ts`：成立、不成立、有 `surface`、隔一條街，和「問到的鄰居夠不夠、接縫對不對」。再用 `docs/n1/check.mjs` 看真圖磚。
+7. 現有的依據不夠用才改 `src/neighbours/places.ts`。
+
+**遊戲改數字**：`adjustRules(rules, {規則: {threshold, window, within, width, …, evidence: {依據: {weight, full, none, within}}}})`。依據沒有 `name` 的用它看的種類叫（`building`，`count` 的是 `buildingCount`）。名字打錯會丟錯誤，不會默默不管。
 
 ## 為什麼兩塊圖磚會一致
 - 座標先換成圖磚的整數格（4096 格），只用差值算，搬到哪一塊算都是同一個數字。
-- 每塊只拿自己方格內的線來判，切點在全台共用的格線（約 18 公尺）上。
+- 每塊只拿自己方格內的線來判，切點在全台共用的格線（約 18 公尺）上；地面的格點也是全台共用，邊線只看兩個格點的分數。
+- 只在圖磚外緣露出一點的路，照隔壁那塊的判定。
 - 一次判定最遠看 `getReach(rule)` 公尺，這範圍碰到的鄰居圖磚都會問到；沒碰到的不問。
+- 例外：港池在隔壁那塊、自己這塊連水都沒有時，不會去問，那一小段照一般的路畫。
 - 鄰居讀不到時當成空地，那條邊可能不一致；重新載入就好。
 
 ## 用現成還是自己寫
+#78 再找過一次（2027-01-01，GitHub 搜尋）：沒有找到依周圍推斷鋪面、能在瀏覽器逐磚算的。[osm2streets](https://github.com/a-b-street/osm2streets)（Apache-2.0）是從標籤推車道和路口，不看周圍土地。圍出地面用的是 marching squares：[marchingsquares](https://www.npmjs.com/package/marchingsquares) 是 AGPL，不能用；[d3-contour](https://www.npmjs.com/package/d3-contour)（ISC）可以用，但只為這一步多帶兩個套件，圖磚邊還是要自己收，所以自己寫約 70 行，多邊形加減用庫裡已有的 Clipper。
+
 找過（2026-12-31）：[osmenrich](https://github.com/sodascience/osmenrich)（MIT，R，離線統計一個點附近有幾個什麼）做法相近，但不能在瀏覽器逐磚算，也不管線的分段和接縫。其他找到的是標籤分類或推薦標籤的工具，沒有看空間關係的。自己寫，沒有抄程式碼，沒有加套件。`rbush` 不用：格子索引只要幾行，而且要照圖磚分開查才會一致。
 
 ## 實測（2026-12-31，`docs/n1/check.mjs`）
@@ -44,6 +76,7 @@ const polylines = typeLines(map, tileY, around, {own});
 - 9 個地方 81 塊圖磚：接縫 27 處，沒有一處剛好在接縫換類型。每塊多：讀一塊鄰居 1.6 ms、判定 3.7 ms（最久 20 ms；雲端容器，真手機未測）。
 
 ## 還有哪些只看單一標籤
+- 路緣圍起來的小空地：**圖磚沒有 `barrier=kerb`**，看不出來，沒有做。要做得先把路緣切進圖磚。
 - 路邊水溝蓋：有房子的路兩側都鋪，不管圖上旁邊是不是已經有一條水溝。
 - `highway=footway` 沒標 `surface` 一律路磚，山上也是；台灣很多公園步道也這樣標，要先看圖再收進 `pathRule`。
 - `highway=track` 一律土路，聚落裡和田間的產業道路其實多是水泥。

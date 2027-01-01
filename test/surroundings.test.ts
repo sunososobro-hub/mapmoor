@@ -245,7 +245,8 @@ test('Green Island: the road on the mole (way/407487523) is concrete, with nothi
 		const ask = street.getRequestedHeightPositions();
 		ask?.callback(new Float64Array(ask.positions.length / 2));
 		const line = parts[1];
-		const isNear = (px: number, pz: number): boolean => line.nodes.slice(1).some((b, i) => {
+		// But for the first meters from the land, where weeds stand on the earth beside it
+		const isNear = (px: number, pz: number): boolean => Math.hypot(px - line.nodes[0].x, pz - line.nodes[0].y) > 12 * tileScale && line.nodes.slice(1).some((b, i) => {
 			const a = line.nodes[i], [dx, dz] = [b.x - a.x, b.y - a.y], t = Math.min(1, Math.max(0, ((px - a.x) * dx + (pz - a.y) * dz) / (dx * dx + dz * dz || 1)));
 			return Math.hypot(a.x + dx * t - px, a.y + dz * t - pz) < 7 * tileScale;
 		});
