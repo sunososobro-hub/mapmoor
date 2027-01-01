@@ -209,7 +209,7 @@ export function differentBeyond(a, b, ids, name, added = null) {
 	});
 }
 
-/** The things of a tile without the numbers that only count them: those of the buildings we add (ways from `first` on) and of the water of the coast */
+/** The things of a tile without the numbers that only count them: those of the buildings we add (ways from `first` on), of the water of the coast and of the woods we add */
 export function withoutNumbers(content, first) {
 	return content.map(text => {
 		const [layer, id, type, named, ...rest] = JSON.parse(text);
@@ -217,7 +217,7 @@ export function withoutNumbers(content, first) {
 		// planetiler makes the id of a way: its number, then one digit for the kind
 		const isAdded = layer === 'buildings' && id >= first * 10;
 		const isCoast = layer === 'water' && !named.some(([key]) => key === 'osmId');
-		return isAdded || isCoast ? JSON.stringify([layer, 0, type, named.filter(([key]) => key !== 'osmId'), ...rest]) : text;
+		return isAdded || isCoast || layer === 'woodFill' ? JSON.stringify([layer, 0, type, named.filter(([key]) => key !== 'osmId'), ...rest]) : text;
 	}).sort();
 }
 

@@ -40,8 +40,9 @@ jobs:
           for f in "$PBF" "$PBF.md5" asia/taiwan.poly; do curl -fsSL --retry 6 --retry-delay 30 --retry-all-errors --retry-connrefused -O "https://download.geofabrik.de/$f"; done
           curl -fsSL --retry 3 -o water.zip https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
           unzip -q -j water.zip -d water && rm water.zip
+          mkdir cover                                # filled by the first cut, used by the others (woods.py)
           sha256sum *.pbf water/*.shp
-          for d in ../old ../new; do ln -s "$PWD"/*.pbf "$PWD"/*.md5 "$PWD/taiwan.poly" "$PWD/water" "$d/"; done
+          for d in ../old ../new; do ln -s "$PWD"/*.pbf "$PWD"/*.md5 "$PWD/taiwan.poly" "$PWD/water" "$PWD/cover" "$d/"; done
       - name: Build planetiler with the additions of each
         run: for d in old new; do (cd "$d" && tools/map/planetiler.sh); done
       - name: Cut twice with the old tools, once with the new         # twice: what differs between those two was no change of ours

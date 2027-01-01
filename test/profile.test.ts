@@ -20,7 +20,8 @@ function writtenBy(method: string): string[] {
 for (const [method, tags] of Object.entries({
 	processHarbour: ['type', 'harbourType', 'surface'],
 	processSeaBarrier: ['type', 'width', 'surface', 'material'],
-	processBridge: ['type', 'width', 'bridge:structure', 'layer']
+	processBridge: ['type', 'width', 'bridge:structure', 'layer'],
+	processWoodFill: ['type']
 })) {
 	test(`the decoder reads every tag of ${method}`, () => {
 		const written = writtenBy(method);

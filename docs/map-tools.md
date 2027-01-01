@@ -44,6 +44,7 @@
 | `harbour` | 16 | `harbourBasin` 港池、`harbourLand` 港區和防波堤（`harbourType`、`surface`） |
 | `seaBarrier` | 16 | 靠海的堤，見下 |
 | `bridge` | 16 | 橋，見下 |
+| `woodFill` | 16 | OpenStreetMap 沒標的樹林，見 [`woods.md`](woods.md) |
 
 ### 靠海的堤（`seaBarrier`）
 
