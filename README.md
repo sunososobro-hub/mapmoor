@@ -53,6 +53,8 @@ flowchart LR
 
 材質代號（只增不改）：`asphalt`、`concrete`、`paving_stones`、`cobblestone`、`dirt`、`sand`、`gravel`、`wood`、`rock`、`grass`、`soil`、`manicured_grass`、`garden`、`forest_floor`、`farmland`、`water`、`pitch`、`cycleway`、`helipad`。
 
+水泥還可以再分細（選配，不在上面的表裡）：`quay_concrete`、`breakwater_concrete`、`sea_wall`，見 [`docs/ground.md`](docs/ground.md) 的「岸邊」。
+
 可以指定給單一物件的（`ChoiceNames`）：`paving_stones`、`concrete`、`asphalt`、`cobblestone`、`grass`、`soil`、`sand`、`rock`。
 
 </details>

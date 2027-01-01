@@ -1,5 +1,7 @@
 import type {VectorAreaDescriptor} from '../vector/qualifiers/descriptors.ts';
 import type VectorFeatureCollection from '../vector/features/VectorFeatureCollection.ts';
+import type VectorArea from '../vector/features/VectorArea.ts';
+import type VectorPolyline from '../vector/features/VectorPolyline.ts';
 import {VectorAreaRingType} from '../vector/features/VectorArea.ts';
 import RoadGraph from '../road-graph/RoadGraph.ts';
 import type Intersection from '../road-graph/Intersection.ts';
@@ -13,7 +15,7 @@ import {SurfaceBuilderOrientation} from './builders/SurfaceBuilder.ts';
 import Tile3DMultipolygon, {OMBBResult} from './builders/Tile3DMultipolygon.ts';
 import Tile3DProjectedGeometryBuilder from './builders/Tile3DProjectedGeometryBuilder.ts';
 import Tile3DRing, {Tile3DRingType} from './builders/Tile3DRing.ts';
-import type {GroundMaterialNumbers, GroundSettings} from './groundMaterials.ts';
+import {isPartOfGround, type GroundMaterialNumbers, type GroundSettings} from './groundMaterials.ts';
 import BankHandler from './handlers/BankHandler.ts';
 import PowerlineHandler from './handlers/PowerlineHandler.ts';
 import VectorNodeHandler from './handlers/VectorNodeHandler.ts';
@@ -51,19 +53,39 @@ function getJunctionMaterial({directions}: Intersection, materials: Map<Road, Ju
 }
 
 export interface MapObjectsOptions {
-	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>;
+	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'> & Partial<Pick<VectorFeatureCollection, 'areas'>>;
 	scale: number;
 	ground: GroundSettings;
 	hasRoadSurface?: boolean;
+	hasSeaWalls?: boolean;
 }
 
-export function createMapObjects({map: {nodes, polylines}, scale, ground, hasRoadSurface = false}: MapObjectsOptions): {
+/** Whether more than half of the points along the line, some meters apart, are inside of the areas */
+function isMostlyOn({nodes}: VectorPolyline, areas: VectorArea[]): boolean {
+	const points = nodes.slice(1).flatMap((b, i) => {
+		const a = nodes[i];
+		const count = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 5) || 1;
+
+		return Array.from({length: count}, (_, k): Point => [a.x + (b.x - a.x) * (k + 0.5) / count, a.y + (b.y - a.y) * (k + 0.5) / count]);
+	});
+	const isInside = ([x, y]: Point): boolean => areas.some(({rings}) => rings.reduce((isIn, ring) => ring.nodes.slice(1).reduce((is, b, i) => {
+		const a = ring.nodes[i];
+
+		return (a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x ? !is : is;
+	}, isIn), false));
+
+	return areas.length > 0 && points.filter(isInside).length * 2 > points.length;
+}
+
+export function createMapObjects({map: {nodes, polylines, areas = []}, scale, ground, hasRoadSurface = false, hasSeaWalls = false}: MapObjectsOptions): {
 	points: TilePart;
 	lines: TilePart;
 	junctions: {material: Junction; points: Point[]}[];
 } {
 	const points = nodes.map(node => new VectorNodeHandler(node));
-	const lines = polylines.map(line => new VectorPolylineHandler(line, ground));
+	const breakwaters = areas.filter(({descriptor}) => descriptor.isBreakwater);
+	const lines = polylines.filter(({descriptor}) => !(hasSeaWalls && descriptor.isSeaWall)).map(line =>
+		new VectorPolylineHandler(line, ground, isPartOfGround(line.descriptor) && isMostlyOn(line, breakwaters)));
 	const graph = new RoadGraph();
 	const materials = new Map<Road, Junction>();
 	const junctions: {material: Junction; points: Point[]}[] = [];

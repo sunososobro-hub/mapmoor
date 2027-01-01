@@ -2,7 +2,8 @@ import Coast, {Edge, QuayTop} from '../../earthworks/coast.ts';
 import AABB3D from '../../math/AABB3D.ts';
 import Vec3 from '../../math/Vec3.ts';
 import Tile3DHuggingGeometry from '../features/Tile3DHuggingGeometry.ts';
-import {getShoreNumber, ShoreMaterialNumbers} from './materials.ts';
+import {getMaterialNumber, type GroundMaterialNumbers} from '../groundMaterials.ts';
+import type {ShoreMaterialNumbers} from './materials.ts';
 
 // The wall of a quay (#780): straight down from its edge into the water, with a low curb on top, as on every quay a car
 // could roll off. It stands on the ground as fences do, so its heights count from the top of the quay. Meters
@@ -25,7 +26,7 @@ type Point = [number, number];
 export default function getQuayWalls(
 	coast: Coast, size: number, scale: number, roads: Point[][], materialNumbers: ShoreMaterialNumbers
 ): Tile3DHuggingGeometry | null {
-	const concrete = getShoreNumber(materialNumbers, 'concrete');
+	const concrete = getMaterialNumber(<GroundMaterialNumbers>(materialNumbers ?? {}), 'quay_concrete');
 	const position: number[] = [];
 	const normal: number[] = [];
 	const uv: number[] = [];
