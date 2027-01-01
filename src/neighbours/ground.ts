@@ -2,6 +2,7 @@ import type {VectorArea, VectorFeatureCollection, VectorNode} from '../vector.js
 import type {GroundRule, Judgement, NeighbourKind, Rule} from '../neighbours.ts';
 import {getPieces, getStrip, subtract, toArea, unite, type Area} from '../tile3d/taiwan/polygons.ts';
 import {type Box, getBoxGap, getNeeded, getReachOf, getReasons} from './judge.ts';
+import {getIsTaken, layBlocks} from './blocks.ts';
 import {getCorner, getTiles, type NearTile, type Place, Places} from './places.ts';
 import {isStreet, type Shapes, TileSize, Units} from './surroundings.ts';
 
@@ -100,16 +101,43 @@ export function trace({side, step, sums}: Field, threshold: number): Point[][] {
 	return rings;
 }
 
+/** Waves of the edges of natural ground, in a tile: whole numbers, so that it goes on over the seam as it comes back at the other side. Meters in Taiwan: 35, 13 */
+const Waves = [[16, 0.7], [43, 0.3]] as const;
+
+/** -1 to 1 at the corners of a grid, and smooth between them */
+function getNoise(x: number, z: number, count: number, seed: number): number {
+	const at = (i: number, j: number): number => {
+		let hash = Math.imul((i % count + count) % count + 1, 374761393) ^ Math.imul((j % count + count) % count + 1, 668265263) ^ Math.imul(seed, 2147483647);
+
+		hash = Math.imul(hash ^ hash >>> 13, 1274126177);
+
+		return ((hash ^ hash >>> 16) >>> 0) / 2147483648 - 1;
+	};
+	const [u, v] = [x / Units * count, z / Units * count], [i, j] = [Math.floor(u), Math.floor(v)];
+	const [s, t] = [u - i, v - j].map(w => w * w * (3 - 2 * w));
+
+	return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t;
+}
+
+/** Somewhere near, at most `reach` off: what is asked there gives an edge that wanders. The same from either side of a seam */
+const shake = ([x, z]: Place, reach: number): Place => [0, 1].map(k =>
+	(k ? z : x) + reach / Math.SQRT2 * Waves.reduce((sum, [count, share], i) => sum + share * getNoise(x, z, count, i * 2 + k + 1), 0)) as Place;
+
 /** The sums of a rule at the corners of a tile, and the mean of those that come to the threshold; null where none does */
-function judge(rule: GroundRule, places: Places, isAllowed?: (x: number, y: number) => boolean): {field: Field; mean: number} | null {
-	const {beside, evidence, threshold, stoppedBy = [], squares = 128} = rule;
+function judge(rule: GroundRule, places: Places, isAllowed?: (x: number, y: number) => boolean, isTaken?: ((x: number, z: number) => boolean) | null): {field: Field; mean: number} | null {
+	const {beside, evidence, threshold, stoppedBy = [], squares = 128, rough = 0} = rule;
 	const {unitsPerMeter} = places.tiles[0];
 	const step = Units / squares, side = squares + 1;
 	const sums = new Float64Array((side + 2) ** 2);
 	let count = 0, total = 0;
 
 	const ask = (x: number, z: number): number => {
-		const place: Place = [x, z];
+		// It is cut out after: only its edge must not show
+		if (isTaken?.(x, z)) {
+			return 1;
+		}
+
+		const place: Place = [x, z], judged = rough > 0 ? shake(place, rough * unitsPerMeter) : place;
 		const {way, distance} = places.getWayTo(beside.kind, place, beside.within, unitsPerMeter);
 
 		if (distance === Infinity || way && stoppedBy.some(kind => places.isCrossed(kind, place, way)) ||
@@ -118,7 +146,7 @@ function judge(rule: GroundRule, places: Places, isAllowed?: (x: number, y: numb
 			return 0;
 		}
 
-		return Math.max(0, evidence.reduce((sum, one) => sum + one.weight * places.weigh(one, place, unitsPerMeter), 0));
+		return Math.max(0, evidence.reduce((sum, one) => sum + one.weight * places.weigh(one, judged, unitsPerMeter), 0));
 	};
 
 	for (let i = 0; i < side; i += Block) {
@@ -175,14 +203,38 @@ export function layGround(
 	const found: VectorArea[] = [];
 	let taken: Area = [];
 
+	const add = (ground: Area, judgement: Judgement, minSize: number = 6, rough: number = 0): void => {
+		const {type, partOf, material} = judgement;
+
+		// The first rule that says something about a place counts
+		taken = unite(taken, ground);
+		found.push(...getPieces(ground, minSize).map(({outer, holes}): VectorArea => ({
+			type: 'area', osmReference: {type: 0, id: 0},
+			descriptor: partOf === 'quay' ? {type: 'harbour', harbourKind: 'land', judged: judgement} : {type: 'ground', material: material ?? type, judged: judgement, ...(rough > 0 && {fringe: rough / 2})},
+			rings: [outer, ...holes].map((points, i) => ({
+				type: i === 0 ? 1 : 0,
+				nodes: [...points, points[0]].map(([x, z]): VectorNode => ({
+					type: 'node', osmReference: {type: 0, id: 0}, descriptor: {}, x: x * scale, y: z * scale, rotation: 0
+				}))
+			}))
+		})));
+	};
+
+	// Whole blocks first: the others have what is left
+	for (const {ground, rule, judgement} of layBlocks(rules, places.tiles, {areas, polylines}, scale)) {
+		add(subtract(ground, taken), judgement, rule.minSize);
+	}
+
+	const isTaken = wanted.length > 0 ? getIsTaken(rules, places.tiles) : null;
+
 	for (const rule of wanted) {
-		const judged = judge(rule, places, isAllowed && ((x, y): boolean => isAllowed(rule.name, x, y)));
+		const judged = judge(rule, places, isAllowed && ((x, y): boolean => isAllowed(rule.name, x, y)), rule.first.partOf && isTaken);
 
 		if (!judged) {
 			continue;
 		}
 
-		const {type, partOf, material} = rule.first;
+		const {partOf} = rule.first;
 		const outlines = trace(judged.field, rule.threshold).map(ring => ring.map(([x, z]): Point => [
 			x / places.tiles[0].unitsPerMeter, z / places.tiles[0].unitsPerMeter
 		]));
@@ -205,18 +257,7 @@ export function layGround(
 			...rule.first, rule: rule.name, confidence: Math.round(Math.min(1, Math.max(0, (judged.mean - rule.threshold) / (1 - rule.threshold))) * 100) / 100
 		};
 
-		// The first rule that says something about a place counts
-		taken = unite(taken, ground);
-		found.push(...getPieces(ground, rule.minSize ?? 6).map(({outer, holes}): VectorArea => ({
-			type: 'area', osmReference: {type: 0, id: 0},
-			descriptor: partOf === 'quay' ? {type: 'harbour', harbourKind: 'land', judged: judgement} : {type: 'ground', material: material ?? type, judged: judgement},
-			rings: [outer, ...holes].map((points, i) => ({
-				type: i === 0 ? 1 : 0,
-				nodes: [...points, points[0]].map(([x, z]): VectorNode => ({
-					type: 'node', osmReference: {type: 0, id: 0}, descriptor: {}, x: x * scale, y: z * scale, rotation: 0
-				}))
-			}))
-		})));
+		add(ground, judgement, rule.minSize, rule.rough);
 	}
 
 	return found;

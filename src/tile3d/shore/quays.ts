@@ -17,12 +17,12 @@ type Point = [number, number];
 type Ground = Pick<VectorAreaDescriptor, 'type' | 'surface'>;
 
 /** What a piece of harbour land is made of: its surface tag first, then what it is */
-export function getHarbourGround({harbourType, surface}: VectorAreaDescriptor): Ground | null {
+export function getHarbourGround({harbourType, surface}: VectorAreaDescriptor, breakwater: 'rock' | 'quay' = 'rock'): Ground | null {
 	if (Object.prototype.hasOwnProperty.call(Surfaces, surface)) {
 		return Surfaces[surface];
 	}
 
-	return {type: harbourType === 'breakwater' ? 'rock' : 'quay'};
+	return {type: harbourType === 'breakwater' ? breakwater : 'quay'};
 }
 
 /** From the water of a basin this much land is quay, up to the first walk or street (#1018) */
@@ -52,8 +52,11 @@ const Joint = 1.5;
 /** Specks left over between two outlines, square meters */
 const MinSize = 4;
 
-/** @returns the areas without the ones of the harbour, and with the ground that belongs to them, in tile units */
-export default function layQuays({areas, polylines}: Pick<VectorFeatureCollection, 'areas' | 'polylines'>, scale: number): VectorArea[] {
+/**
+ * @param breakwater what one is made of that has no surface tag. `quay`: its top is the concrete of the quay beside it (#87)
+ * @returns the areas without the ones of the harbour, and with the ground that belongs to them, in tile units
+ */
+export default function layQuays({areas, polylines}: Pick<VectorFeatureCollection, 'areas' | 'polylines'>, scale: number, breakwater: 'rock' | 'quay' = 'rock'): VectorArea[] {
 	const harbours = areas.filter(({descriptor}) => descriptor.type === 'harbour');
 
 	if (harbours.length === 0) {
@@ -85,7 +88,7 @@ export default function layQuays({areas, polylines}: Pick<VectorFeatureCollectio
 	const grounds = new Map<string, {ground: Ground | null; list: VectorArea[]}>();
 
 	for (const area of land) {
-		const ground = getHarbourGround(area.descriptor);
+		const ground = getHarbourGround(area.descriptor, breakwater);
 		const key = ground ? `${ground.type}/${ground.surface ?? ''}` : '';
 
 		if (!grounds.has(key)) {

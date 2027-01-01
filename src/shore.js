@@ -27,7 +27,7 @@ const toPlain = feature => {
 
 export const getShoreMarks = () => ({seaLevel: SeaLevelFlag, stripe: StripeMark, waterCells: WaterCells, ditch: DitchFlag, trench: TrenchFlag, trenchWall: TrenchMark, pipe: PipeDepth});
 export const getBarrierTypes = () => [...BarrierTypes];
-export const layQuays = ({map, scale}) => lay(map, scale);
+export const layQuays = ({map, scale, breakwater}) => lay(map, scale, breakwater);
 export const createTileCoast = ({map, own, around, getNatural, scale}) => getCoast(map, own, around, getNatural, scale);
 export const createWaterFlow = ({own, loadAround, getHeights, scale}) => WaterFlow.create(own, loadAround, getHeights, TileSize, scale);
 

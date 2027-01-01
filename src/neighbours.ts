@@ -8,15 +8,17 @@ import type {GroundChoices} from './materials.ts';
 import type {VectorArea, VectorFeatureCollection, VectorPolyline} from './vector.js';
 import {getSurroundings as read, type Shapes} from './neighbours/surroundings.ts';
 import {getAskedForLines, getReachOf, judge} from './neighbours/judge.ts';
+import {getAskedForBlocks} from './neighbours/blocks.ts';
 import {getAskedForGround, layGround} from './neighbours/ground.ts';
 import {getUnitsPerMeter} from './neighbours/places.ts';
 
 /**
  * What can be a neighbour. 'building' has its parts with it, 'roadway' is for cars, 'path' is every other way. 'street': the roadways that are not
- * `service` or `track`. 'basin': the water of a harbour, which is 'water' as well; 'port': its land, 'breakwater' apart
+ * `service` or `track`. 'basin': the water of a harbour, which is 'water' as well; 'port': its land, 'breakwater' apart.
+ * 'grass': also what else the map draws of open ground (rock, a building site)
  */
 export type NeighbourKind = 'building' | 'roadway' | 'path' | 'waterway' | 'water' | 'forest' | 'farmland' | 'park' | 'paved' |
-	'street' | 'basin' | 'port' | 'breakwater';
+	'street' | 'basin' | 'port' | 'breakwater' | 'wall' | 'sand' | 'grass';
 
 /** One reason for (or, with a negative weight, against) the first type. Each gives 0 to 1, times `weight`. `name`: for `adjustRules`. Meters */
 export type Evidence = {weight: number; name?: string} & (
@@ -28,6 +30,8 @@ export type Evidence = {weight: number; name?: string} & (
 	{inside: NeighbourKind} |
 	/** Near a loose end of such a line that stops beside a road: it goes on in a pipe. The tiles leave out what is under the ground */
 	{pipeUnder: NeighbourKind; within: number; none: number} |
+	/** In a block, or on a road with them on both sides, the `BlockRule` of this name says yes to. That rule has to be among those given */
+	{block: string} |
 	/** On a strip with one of the first on this side and one of `and` right across: up to `full` meters wide 1, from `none` on nothing */
 	{between: NeighbourKind; and: readonly NeighbourKind[]; full: number; none: number}
 );
@@ -92,9 +96,35 @@ export interface GroundRule {
 	squares?: number;
 	/** Smaller pieces are left out. Square meters, 6 when left out */
 	minSize?: number;
+	/** The edge wanders by up to so many meters, as that of natural ground does, and breaks up over half of that. Where a street or water ends it, it stays there. Left out: 0 */
+	rough?: number;
 }
 
-export type Rule = NeighbourRule | GroundRule;
+/** What is said of a block: by what lies along its edge, or how much of it is land of a port. 0 to 1, from `full` on 1, times `weight` */
+export type BlockEvidence = {weight: number; full: number; name?: string} & ({edge: NeighbourKind} | {inside: 'port'});
+
+/**
+ * Bare ground that is one piece, cut out by water, walls, streets, walks, houses and all the map draws, and is the same from edge to edge (#87).
+ * What is wider than it may be is left to the other rules
+ */
+export interface BlockRule {
+	name: string;
+	kind: 'block';
+	/** As in `NeighbourRule`. Of `hints` only what reaches the edge of the tile. A block that goes on to a tile with neither is left alone */
+	needs: readonly NeighbourKind[];
+	hints?: readonly NeighbourKind[];
+	/** To the north and to the east, meters: less than 500, as nobody looks further than the next tile. And square meters */
+	maxSpan: number;
+	maxSize: number;
+	/** Service roads and tracks cut it as streets do. Left out: they run on it */
+	isCutByLanes?: boolean;
+	evidence: readonly BlockEvidence[];
+	threshold: number;
+	first: JudgedType;
+	minSize?: number;
+}
+
+export type Rule = NeighbourRule | GroundRule | BlockRule;
 
 /** What `typeLines` adds to the descriptor of a line, and `typeGround` to that of an area */
 export interface Judgement extends JudgedType {
@@ -214,7 +244,53 @@ export const woodsideRule: GroundRule = {
 	threshold: 0.5, first: {type: 'woodside', material: 'forest_floor'}
 };
 
-const allRules: readonly Rule[] = Object.freeze([waterwayRule, pathRule, wharfRoadRule, wharfRule, shoreRule, yardRule, woodsideRule]);
+/** The ground between a basin and the first street behind it is one piece of concrete, whatever its size up to a few hundred meters (#87) */
+export const harbourRule: BlockRule = {
+	name: 'harbour', kind: 'block', needs: ['basin', 'port', 'breakwater'], maxSpan: 400, maxSize: 80000,
+	evidence: [
+		{name: 'basin', edge: 'basin', full: 0.1, weight: 0.6},
+		{name: 'port', inside: 'port', full: 0.5, weight: 0.6},
+		{name: 'breakwater', edge: 'breakwater', full: 0.2, weight: 0.3},
+		{name: 'forest', edge: 'forest', full: 0.4, weight: -0.5},
+		{name: 'farmland', edge: 'farmland', full: 0.3, weight: -0.5},
+		{name: 'sand', edge: 'sand', full: 0.2, weight: -0.5}
+	],
+	threshold: 0.45, first: {type: 'wharf', material: 'concrete', partOf: 'quay'}
+};
+
+/** Where the service roads let such a block run out into the land, it ends at them */
+export const harbourSideRule: BlockRule = {...harbourRule, name: 'harbourSide', isCutByLanes: true};
+
+/** `wharfRule` for a wider mole, and up to a wall on it as well. In the place of the other */
+export const moleRule: GroundRule = {
+	...wharfRule, name: 'mole', evidence: [
+		{name: 'mole', between: 'basin', and: ['water', 'breakwater', 'wall'], full: 45, none: 70, weight: 1},
+		{name: 'park', inside: 'park', weight: -0.6},
+		{name: 'forest', inside: 'forest', weight: -0.6}
+	], beside: {kind: 'basin', within: 65}
+};
+
+/** What these leave because it goes on along the coast for too long: between a basin and the street, the houses or the other water behind it */
+export const apronRule: GroundRule = {
+	name: 'apron', kind: 'ground', needs: ['basin'], hints: ['water', 'breakwater'], beside: {kind: 'basin', within: 70}, stoppedBy: ['roadway', 'path'],
+	evidence: [
+		{name: 'strip', between: 'basin', and: ['roadway', 'building', 'paved', 'wall', 'basin', 'water', 'breakwater'], full: 45, none: 75, weight: 1},
+		{name: 'park', inside: 'park', weight: -0.6},
+		{name: 'forest', inside: 'forest', weight: -0.6}
+	],
+	threshold: 0.5, squares: 64, first: {type: 'wharf', material: 'concrete', partOf: 'quay'}
+};
+
+/** `wharfRoadRule` that also knows the blocks of `harbourRule`: a road without a surface on one is a part of it. In the place of the other */
+export const harbourRoadRule: NeighbourRule = {
+	...wharfRoadRule, name: 'harbourRoad', evidence: [
+		{name: 'harbour', block: 'harbour', weight: 0.8}, {name: 'harbourSide', block: 'harbourSide', weight: 0.8}, ...wharfRoadRule.evidence
+	]
+};
+
+const allRules: readonly Rule[] = Object.freeze([
+	waterwayRule, pathRule, wharfRoadRule, harbourRule, harbourSideRule, wharfRule, moleRule, apronRule, shoreRule, yardRule, woodsideRule, harbourRoadRule
+]);
 
 /** All the rules there are, for lines and for ground. More can come: a game names those it wants. Of two about the same thing the first counts */
 export function getSurroundingRules(): readonly Rule[] {
@@ -222,14 +298,14 @@ export function getSurroundingRules(): readonly Rule[] {
 }
 
 /** Other numbers for a rule, by its name; for a piece of evidence by the name that has, or what it is about (`building` for `{near: 'building'}`) */
-export type RuleChanges = Readonly<Record<string, Partial<Record<'threshold' | 'window' | 'maxWidth' | 'squares' | 'minSize' | 'within' | 'width' | 'waterDepth', number>> & {
+export type RuleChanges = Readonly<Record<string, Partial<Record<'threshold' | 'window' | 'maxWidth' | 'squares' | 'minSize' | 'rough' | 'maxSpan' | 'maxSize' | 'within' | 'width' | 'waterDepth', number>> & {
 	evidence?: Readonly<Record<string, Partial<Record<'weight' | 'full' | 'none' | 'within', number>>>>;
 }>>;
 
-const RuleNumbers = ['threshold', 'window', 'maxWidth', 'squares', 'minSize', 'within', 'width', 'waterDepth', 'evidence'];
+const RuleNumbers = ['threshold', 'window', 'maxWidth', 'squares', 'minSize', 'rough', 'maxSpan', 'maxSize', 'within', 'width', 'waterDepth', 'evidence'];
 
-const getEvidenceName = (one: Evidence): string =>
-	one.name ?? ('near' in one ? one.near : 'count' in one ? `${one.count}Count` : 'inside' in one ? one.inside : 'pipeUnder' in one ? 'pipe' : one.between);
+const getEvidenceName = (one: Evidence | BlockEvidence): string =>
+	one.name ?? ('edge' in one ? one.edge : 'block' in one ? one.block : 'near' in one ? one.near : 'count' in one ? `${one.count}Count` : 'inside' in one ? one.inside : 'pipeUnder' in one ? 'pipe' : one.between);
 
 /** The rules with some of their numbers changed: what a game has in its settings. Throws at a name or a number there is not, so a slip does not go unseen */
 export function adjustRules<T extends Rule>(rules: readonly T[], changes: RuleChanges): T[] {
@@ -252,7 +328,7 @@ export function adjustRules<T extends Rule>(rules: readonly T[], changes: RuleCh
 			throw new Error(`Rule ${rule.name} has no ${key}`);
 		});
 		Object.entries(others).forEach(([name, values]) => {
-			const one = (rule.evidence as readonly Evidence[]).find(one => getEvidenceName(one) === name);
+			const one = (rule.evidence as readonly (Evidence | BlockEvidence)[]).find(one => getEvidenceName(one) === name);
 
 			if (!one) {
 				throw new Error(`Rule ${rule.name} has no evidence ${name}`);
@@ -270,7 +346,7 @@ export function adjustRules<T extends Rule>(rules: readonly T[], changes: RuleCh
 		return {
 			...rule, ...rest, ...(rule.kind === 'ground' && within !== undefined && {beside: {...rule.beside, within}}),
 			first: {...rule.first, ...(width !== undefined && {width}), ...(waterDepth !== undefined && {waterDepth})},
-			evidence: (rule.evidence as readonly Evidence[]).map(one => ({...one, ...others[getEvidenceName(one)]}))
+			evidence: (rule.evidence as readonly (Evidence | BlockEvidence)[]).map(one => ({...one, ...others[getEvidenceName(one)]}))
 		} as T;
 	});
 }
@@ -279,7 +355,7 @@ export function adjustRules<T extends Rule>(rules: readonly T[], changes: RuleCh
 export function getNeighbourTileTypes(): string[] {
 	return [
 		'building', 'path', 'waterway', 'water', 'forest', 'scrub', 'farmland', 'garden', 'fairway', 'pitch', 'playground', 'dogPark', 'parking', 'bridge',
-		'apron', 'pier', 'harbourBasin', 'harbourLand'
+		'apron', 'pier', 'harbourBasin', 'harbourLand', 'wall', 'sand', 'rock', 'grass', 'construction', 'brownfield', 'helipad'
 	];
 }
 
@@ -293,7 +369,8 @@ export function getReach(rule: Rule): number {
 	return getReachOf(rule);
 }
 
-const isForLines = (rule: Rule): rule is NeighbourRule => rule.kind !== 'ground';
+const isForLines = (rule: Rule): rule is NeighbourRule => rule.kind !== 'ground' && rule.kind !== 'block';
+const isForBlocks = (rule: Rule): rule is BlockRule => rule.kind === 'block';
 
 /** Which of the eight tiles around are needed, as [x, y] steps of the tile numbers; none when there is nothing to judge near that side */
 export function getTilesToAsk(own: Surroundings, tileY: number, rules: readonly Rule[] = neighbourRules): [number, number][] {
@@ -301,7 +378,9 @@ export function getTilesToAsk(own: Surroundings, tileY: number, rules: readonly 
 	const asked = [getAskedForLines(shapes, tileY, rules.filter(isForLines))];
 
 	for (const rule of rules) {
-		if (!isForLines(rule)) {
+		if (isForBlocks(rule)) {
+			asked.push(getAskedForBlocks(rule, shapes, getUnitsPerMeter(tileY)));
+		} else if (!isForLines(rule)) {
 			asked.push(getAskedForGround(rule, shapes, getUnitsPerMeter(tileY)));
 		}
 	}
@@ -332,7 +411,7 @@ export function typeLines(
 	{rules = neighbourRules, own = getSurroundings(map), choices = {}}: {rules?: readonly Rule[]; own?: Surroundings; choices?: GroundChoices} = {}
 ): VectorPolyline[] {
 	return judge(map.polylines, own.shapes as Shapes, tileY, toShapes(around), rules.filter(isForLines), ({osmReference}) =>
-		!!osmReference && Object.prototype.hasOwnProperty.call(choices, `${osmReference.type === 3 ? 'relation' : 'way'}/${osmReference.id}`));
+		!!osmReference && Object.prototype.hasOwnProperty.call(choices, `${osmReference.type === 3 ? 'relation' : 'way'}/${osmReference.id}`), rules.filter(isForBlocks));
 }
 
 /**

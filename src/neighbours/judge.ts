@@ -1,5 +1,5 @@
 import type {VectorNode, VectorPolyline} from '../vector.js';
-import type {Evidence, JudgedType, Judgement, NeighbourKind, NeighbourRule, Rule} from '../neighbours.ts';
+import type {BlockRule, Evidence, JudgedType, Judgement, NeighbourKind, NeighbourRule, Rule} from '../neighbours.ts';
 import {getCorner, getFar, getTiles, getUnitsPerMeter, isClose, type NearTile, type Place, Places, type Tile} from './places.ts';
 import {getSquare, type Line, type Shapes, Units} from './surroundings.ts';
 
@@ -36,9 +36,13 @@ interface Joint {
 }
 
 export const getReachOf = (rule: Rule): number => {
+	if (rule.kind === 'block') {
+		return rule.maxSpan;
+	}
+
 	const far = rule.evidence.reduce((most, one) => Math.max(most, getFar(one)), 0);
 
-	return rule.kind === 'ground' ? Math.max(far, rule.beside.within) : far + rule.window;
+	return rule.kind === 'ground' ? Math.max(far + (rule.rough ?? 0), rule.beside.within) : far + rule.window;
 };
 
 /** x from and to, z from and to. Units */
@@ -437,7 +441,8 @@ function split(line: VectorPolyline, runs: Run[], rule: string): VectorPolyline[
 }
 
 export function judge(
-	polylines: VectorPolyline[], own: Shapes, tileY: number, around: readonly NearTile[], rules: readonly NeighbourRule[], isChosen: (line: VectorPolyline) => boolean
+	polylines: VectorPolyline[], own: Shapes, tileY: number, around: readonly NearTile[], rules: readonly NeighbourRule[], isChosen: (line: VectorPolyline) => boolean,
+	blocks: readonly BlockRule[] = []
 ): VectorPolyline[] {
 	const about = rules.map(rule => ({rule, lines: own.lines.filter(line => isJudged(rule, line) && !isChosen(polylines[line.index]))})).filter(({lines}) => lines.length > 0);
 
@@ -445,7 +450,7 @@ export function judge(
 		return polylines;
 	}
 
-	const places = new Places(getTiles(own, tileY, around));
+	const places = new Places(getTiles(own, tileY, around), blocks);
 	const parts = new Map<number, VectorPolyline[]>();
 
 	for (const {rule, lines} of about) {

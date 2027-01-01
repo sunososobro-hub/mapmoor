@@ -1,4 +1,5 @@
-import type {Evidence, NeighbourKind, PlaceEvidence} from '../neighbours.ts';
+import type {BlockRule, Evidence, NeighbourKind, PlaceEvidence} from '../neighbours.ts';
+import {getBlockShare} from './blocks.ts';
 import {getSquare, type Shapes, type Stretch, type Thing, TileIndex, TileSize, Units} from './surroundings.ts';
 
 // What lies around a place, asked of the tile it is on and those around: the same for lines and for bare ground
@@ -90,9 +91,11 @@ function getWay(px: number, pz: number, {ax, az, bx, bz}: Stretch, side?: Place)
 
 export class Places {
 	public readonly tiles: readonly Tile[];
+	private readonly blocks: readonly BlockRule[];
 
-	public constructor(tiles: readonly Tile[]) {
+	public constructor(tiles: readonly Tile[], blocks: readonly BlockRule[] = []) {
 		this.tiles = tiles;
+		this.blocks = blocks;
 	}
 
 	/** Tiles with something within reach. Not one more: the next tile would not have it, and may round what both have otherwise */
@@ -210,8 +213,23 @@ export class Places {
 				return distance === 0 ? 1 : 0;
 			}
 
-			return evidence.and.reduce((most, kind) => Math.max(most,
-				ramp(distance + this.getWayTo(kind, place, evidence.none - distance, unitsPerMeter, way).distance, evidence.full, evidence.none)), 0);
+			let most = 0;
+
+			for (const kind of evidence.and) {
+				most = Math.max(most, ramp(distance + this.getWayTo(kind, place, evidence.none - distance, unitsPerMeter, way).distance, evidence.full, evidence.none));
+
+				if (most === 1) {
+					break;
+				}
+			}
+
+			return most;
+		}
+
+		if ('block' in evidence) {
+			const rule = this.blocks.find(({name}) => name === evidence.block);
+
+			return rule ? getBlockShare(rule, this.tiles, place) : 0;
 		}
 
 		return this.getNearest(evidence.inside, place, 0, unitsPerMeter) === 0 ? 1 : 0;
