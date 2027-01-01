@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "c52c3dc722d81ce7",
+  "build": "7fb863dae8a80844",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -161,9 +161,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 621470,
-      "gzip": 214401,
-      "sha256": "c361bd1577e5e84bc181b0a6745a21fec56f247943d8cc812dd8f6f35aaa4cfa"
+      "bytes": 623667,
+      "gzip": 215340,
+      "sha256": "bade1a8e0b9dfad336db382a80abb6517ba62693b5ed913f4864dc1af7a9d40d"
     },
     "loader.js": {
       "bytes": 8946,
@@ -176,9 +176,9 @@
       "sha256": "a43870fd4b380282d1b28a6145ea9710d0e9042f1f743e7c9b41879e2439b077"
     },
     "earthworks.d.ts": {
-      "bytes": 7651,
-      "gzip": 2551,
-      "sha256": "e9dffb630a20ac35ee3afa10cf57649b390f9a0e7da1da4bab9df3fd76087b18"
+      "bytes": 7788,
+      "gzip": 2605,
+      "sha256": "5d18cdb58c1b234015948c649d212e03dce2c6f472e34166f360aa6ac4b230a3"
     },
     "terrain.d.ts": {
       "bytes": 5830,
@@ -196,9 +196,9 @@
       "sha256": "0c45858f84933449a2c95fb9eac742fe8a4a22cfeeaeef6d90d90ccfd3b73b4b"
     },
     "shore.d.ts": {
-      "bytes": 17656,
-      "gzip": 5661,
-      "sha256": "24e82b8581cddd627537a15fca2b26cdce6ff311bc274bff979f7c4314796da4"
+      "bytes": 18457,
+      "gzip": 5921,
+      "sha256": "5bae2d9a33f98ae9aa11f632ddf182fed614137f78aedb1b574172d8158ebf0f"
     },
     "bridges.d.ts": {
       "bytes": 8697,
