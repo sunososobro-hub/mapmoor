@@ -33,7 +33,7 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 | `path` | `highway=path` | `paved`／`trail`（材質 `soil`） | 有 `surface` 的、`footway`、`pedestrian`、`steps` |
 | `wharfRoad` | `highway=service`、`track` | 堤上、碼頭、港區、貼著防波堤的：`wharf`（併入碼頭水泥） | 有 `surface` 的、停車場裡的、其他路 |
 | `wharf` | 港池和海（或防波堤）之間的窄地 | `wharf`（併入碼頭水泥） | 隔著街道或步道的；港池邊 10 公尺的水泥照舊由 `layQuays` 鋪 |
-| `shore` | 路和水之間 20 公尺內 | `shore`（`gravel`） | 圖磚分不出海和池塘、沙灘和懸崖：遊戲用 `isAllowed` 說哪裡可以 |
+| `shore` | 路和水之間 20 公尺內 | `shore`（`gravel`） | 最近的水是港池的；圖磚分不出海和池塘、沙灘和懸崖：遊戲用 `isAllowed` 說哪裡可以 |
 | `yard` | 擠在一起的房子之間 | `yard`（`concrete`） | 獨棟四周、公園、田 |
 | `woodside` | 樹林外約 6 公尺 | `woodside`（`forest_floor`） | 房子和路旁邊 |
 

@@ -39,6 +39,9 @@ export const getCorner = (dx: number, dy: number): Pick<Tile, 'x' | 'z'> => ({x:
 
 export const isClose = (a: Place, b: Place, reach: number): boolean => Math.hypot(a[0] - b[0], a[1] - b[1]) <= reach;
 
+/** Edges that near to each other are the same. Units */
+const Beyond = 3;
+
 /** A tile is asked about its ground and its lines, and by up to eight others */
 const Indexes = new WeakMap<Shapes, TileIndex>();
 
@@ -166,8 +169,10 @@ export class Places {
 	}
 
 	/** Whether the straight way from a place goes over the middle of one of these lines, or the edge of one of these areas */
-	public isCrossed(kind: NeighbourKind, [x, z]: Place, [wx, wz]: Place): boolean {
-		const reach = Math.hypot(wx, wz);
+	public isCrossed(kind: NeighbourKind, [x, z]: Place, way: Place): boolean {
+		// A little further, to go over an edge that is just there
+		const length = Math.hypot(...way), reach = length + Beyond;
+		const [wx, wz] = way.map(v => v * reach / (length || 1));
 
 		return this.near(x, z, reach).some(tile => {
 			const [px, pz] = [x - tile.x, z - tile.z];
