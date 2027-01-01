@@ -56,6 +56,8 @@ const KeptEdge = 0.2;
 const Shoulder = 2.5;
 /** Between two heights asked for along a wall */
 const SampleStep = 2;
+/** As far as nothing at all */
+const FarOff = 1000;
 /** So little is not worth a finer grid */
 const LeastCut = 0.02;
 
@@ -88,12 +90,30 @@ const getBox = (points: Point[]): Box => {
 	return box;
 };
 
-const toSegment = (px: number, pz: number, [ax, az]: Point, [bx, bz]: Point): number => {
-	const [dx, dz] = [bx - ax, bz - az];
-	const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
+/** Asked some hundred thousand times for a tile: no lists, no `hypot` */
+const toSegment = (px: number, pz: number, a: Point, b: Point): number => {
+	const dx = b[0] - a[0];
+	const dz = b[1] - a[1];
+	const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+	const x = a[0] + dx * t - px;
+	const z = a[1] + dz * t - pz;
 
-	return Math.hypot(ax + dx * t - px, az + dz * t - pz);
+	return Math.sqrt(x * x + z * z);
 };
+
+const toRing = (x: number, z: number, ring: Point[]): number => {
+	let nearest = Infinity;
+
+	for (let i = 0, last = ring.length - 1; i < ring.length; last = i++) {
+		nearest = Math.min(nearest, toSegment(x, z, ring[last], ring[i]));
+	}
+
+	return nearest;
+};
+
+/** No further than this from anything in the box */
+const toBox = (x: number, z: number, {minX, maxX, minZ, maxZ}: Box): number =>
+	Math.max(minX - x, x - maxX, minZ - z, z - maxZ, 0);
 
 const turn = ([ax, az]: Point, [bx, bz]: Point, [cx, cz]: Point): number => (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
 
@@ -110,9 +130,10 @@ const isInside = (x: number, z: number, ring: Point[]): boolean => {
 	let inside = false;
 
 	for (let i = 0, last = ring.length - 1; i < ring.length; last = i++) {
-		const [[ax, az], [bx, bz]] = [ring[last], ring[i]];
+		const a = ring[last];
+		const b = ring[i];
 
-		if (az > z !== bz > z && x < ax + (z - az) / (bz - az) * (bx - ax)) {
+		if (a[1] > z !== b[1] > z && x < a[0] + (z - a[1]) / (b[1] - a[1]) * (b[0] - a[0])) {
 			inside = !inside;
 		}
 	}
@@ -310,9 +331,15 @@ class PadGrid {
 			const [x, z] = [cornerX * this.size, cornerZ * this.size];
 			const star = getStar(cornerX, cornerZ, this.size);
 
-			road = {edge: Infinity, isTouched: false};
+			road = {edge: FarOff, isTouched: false};
 
-			for (const {a, b, half} of this.lines.at(x, z)) {
+			for (const line of this.lines.at(x, z)) {
+				// From there on it makes no difference
+				if (toBox(x, z, line) > Math.max(FaceLength[1] * 2, this.size * Math.SQRT2)) {
+					continue;
+				}
+
+				const {a, b, half} = line;
 				const edge = Math.max(0, toSegment(x, z, a, b) - half);
 
 				road.edge = Math.min(road.edge, edge);
@@ -340,26 +367,21 @@ class PadGrid {
 	private getShare(house: House, cornerX: number, cornerZ: number): number {
 		const {size} = this;
 		const [x, z] = [cornerX * size, cornerZ * size];
-		const isIn = isInside(x, z, house.ring);
-		let edge = Infinity;
-		let isBefore = false;
-
-		house.ring.forEach((a, i) => {
-			edge = Math.min(edge, toSegment(x, z, a, house.ring[(i + 1) % house.ring.length]));
-		});
-
 		const length = Math.max(size, Math.min(FaceLength[1], Math.max(FaceLength[0], house.rise / FaceSlope)));
+
+		if (toBox(x, z, house) > size * Math.SQRT2 + Apron + length) {
+			return 0;
+		}
+
+		const isIn = isInside(x, z, house.ring);
+		const edge = toRing(x, z, house.ring);
 
 		if (!isIn && edge > size * Math.SQRT2 + Apron + length || this.isKept(cornerX, cornerZ, isIn ? 0 : edge)) {
 			return 0;
 		}
 
-		if (!isIn) {
-			// The ground before the door stays as the road has it
-			isBefore = house.front.some(([a, b]) => toSegment(x, z, a, b) <= edge + 1e-6);
-		}
-
-		if (isBefore) {
+		// The ground before the door stays as the road has it
+		if (!isIn && house.front.some(([a, b]) => toSegment(x, z, a, b) <= edge + 1e-6)) {
 			return 0;
 		}
 
@@ -379,11 +401,12 @@ class PadGrid {
 				continue;
 			}
 
-			let toOther = isInside(x, z, other.ring) ? 0 : Infinity;
+			if (toBox(x, z, other) >= free && toBox(x, z, other) >= size * Math.SQRT2) {
+				continue;
+			}
 
-			other.ring.forEach((a, i) => {
-				toOther = Math.min(toOther, toSegment(x, z, a, other.ring[(i + 1) % other.ring.length]));
-			});
+			const toOther = isInside(x, z, other.ring) ? 0 : toRing(x, z, other.ring);
+
 			free = Math.min(free, toOther);
 
 			if (isUnder && !isIn && toOther < size * Math.SQRT2 && other.front.length > 0) {

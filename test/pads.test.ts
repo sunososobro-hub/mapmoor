@@ -186,6 +186,15 @@ describe('what stays', () => {
 	});
 });
 
+test('with no road on the map near it the face is the same', () => {
+	// The game may say where the front is for reasons of its own
+	const ground = groundOf(build(steep, [], [house(300, 300)]), steep), floor = highest(ground, along(house(300, 300).front[0]!));
+
+	assert.ok(highest(ground, across(house(300, 300).outline)) - floor < 0.05);
+	assert.ok(ground(315, 305) < steep(315, 305) - 2, 'the cut goes on behind the walls');
+	for (let x = 312; x < 330; x += 0.1) assert.ok(ground(x + 0.1, 305) - ground(x, 305) < 0.1 * 5);
+});
+
 test('houses side by side in a climbing street meet each other', () => {
 	// The street climbs 1 in 10, the hill behind it 8 in 10
 	const land: GetHeight = (x, z) => 50 + (x - 294) * 0.8 + z * 0.1, pads = Array.from({ length: 8 }, (_, i) => house(300, 300 + i * 4.5, 12, 4.5));
