@@ -1,6 +1,7 @@
 // The commit that is checked out, from the real CDN. Prints what loading costs. Only the version list is pretended: the commit is not published yet.
 import assert from 'node:assert/strict'; import { execSync } from 'node:child_process'; import { close, dist, manifest, visit } from './page.mjs';
 import { transform } from 'esbuild'; import { chromium } from 'playwright';
+import { mkdirSync, writeFileSync } from 'node:fs'; import { checkMountain, cut, draw, Spacing, whole } from './snowLand.mjs';
 const commit = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim(), url = `https://cdn.jsdelivr.net/gh/sunososobro-hub/mapmoor@${commit}/dist/`;
 /** The real Terrain Tiles (small islands and Mount Fuji have no other heights), read by what Tin had before it moved here and by dist/: the same to the last bit (#6) */
 async function checkTerrainTiles() {
@@ -22,7 +23,26 @@ async function checkTerrainTiles() {
         console.log(`${name}, zoom ${zoom}: ${height} m, ${wrong} of 262144 pixels differ`);
         assert.deepEqual([errors, wrong], [[], 0]); if (zoom === 12) assert.ok(height >= low && height <= high, `${name}: ${height} m`);
       }
+    await checkSnow(page);
   } finally { await browser.close(); }
+}
+/** Snow on the real Mount Fuji (#107): nothing else has its heights, and they come from the real Terrain Tiles. The picture is kept by the run */
+async function checkSnow(page) {
+  const lat = 35.3606, lon = 138.7274, size = 512, half = size / 2, left = Math.round((lon + 180) / 360 * 4096 * size) - half, top = Math.round((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 4096 * size) - half;
+  const { heights, errors } = await page.evaluate(async ([left, top, size]) => {
+    const errors = [], out = new Float32Array(size * size), source = Mapmoor.createTerrariumSource({ endpoint: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium', onError: e => errors.push(e.message) });
+    for (let y = Math.floor(top / size); y * size < top + size; y++) for (let x = Math.floor(left / size); x * size < left + size; x++) {
+      const tile = await source.fetchHeights(x, y, 12);
+      for (let i = 0; i < tile.length; i++) { const column = x * size + i % size - left, row = y * size + Math.floor(i / size) - top; if (column >= 0 && row >= 0 && column < size && row < size) out[row * size + column] = tile[i]; }
+    }
+    return { heights: [...out], errors };
+  }, [left, top, size]);
+  assert.deepEqual(errors, []); assert.ok(Math.max(...heights.filter((_, i) => i % 7 === 0)) > 3600);
+  const api = new Function(`${await dist('mapmoor.js')}\nreturn Mapmoor;`)(), land = { size, heights: Float32Array.from(heights), scale: 1 / Math.cos(lat * Math.PI / 180), heightScale: 1, spacing: Spacing }, rules = { line: 2700, edge: 500, sun: 180 };
+  const all = api.createSnowMap(whole(land), rules); mkdirSync('shots', { recursive: true }); writeFileSync('shots/snow-fuji.png', draw(land, all));
+  checkMountain(api, land, rules, 'Mount Fuji');
+  for (const [c, r] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const part = api.createSnowMap(cut(land, 256, c, r), rules); for (let i = 0; i < 65536; i++) assert.equal(part?.amount[i] ?? 0, all.amount[(r * 256 + (i >> 8)) * size + c * 256 + (i & 255)], `tile ${c},${r}`); }
+  const times = Array.from({ length: 21 }, () => { const from = performance.now(); api.createSnowMap(whole(land), rules); return performance.now() - from; }).sort((a, b) => a - b); console.log(`Mount Fuji, 512 x 512: ${times[10].toFixed(1)} ms`);
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 try {

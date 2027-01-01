@@ -21,6 +21,8 @@ import VectorPolylineHandler from './handlers/VectorPolylineHandler.ts';
 import keep, {getClearance} from './taiwan/keepOffRoads.ts';
 import {getHouseTest} from './taiwan/orchard.ts';
 import RoadSpace, {Carriageway, Point} from './taiwan/roadSpace.ts';
+import getLaneGraph, {LaneGraph} from './taiwan/laneGraph.ts';
+import {getNetworkRoads, getSignals, TileSize} from './taiwan/networkRoads.ts';
 import type {RoadShape} from './taiwan/roadShape.ts';
 import RoadSurfaceHandler from './taiwan/RoadSurfaceHandler.ts';
 import StreetHandler, {HarbourShore, StreetLot} from './taiwan/StreetHandler.ts';
@@ -121,6 +123,10 @@ export function createBanks({map: {polylines, areas}, scale}: {map: Pick<VectorF
 export const createRoadSurface = ({map, scale, materialNumbers}: {
 	map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers;
 }): RoadSurfaceHandler => new RoadSurfaceHandler(map, scale, materialNumbers);
+
+export const createLaneGraph = ({map, scale, drivesLeft = false}: {
+	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>; scale: number; drivesLeft?: boolean;
+}): LaneGraph => getLaneGraph({roads: getNetworkRoads(map, scale), signals: getSignals(map, scale), size: TileSize / scale, drivesLeft});
 
 export interface StreetOptions {
 	map: VectorFeatureCollection;

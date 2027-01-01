@@ -34,6 +34,10 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:online
+      # Mount Fuji with the snow of this commit (#107)
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: shots/, if-no-files-found: ignore }
   preview:
     needs: [test, online]
     if: github.event_name == 'push'
