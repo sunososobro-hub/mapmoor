@@ -6,6 +6,7 @@
   sea barriers (#1081)   layer seaBarrier, zoom 16: seaBreakwater (lines), seaGroyne (lines and areas), seaWall (lines). Ways of seaGroyne and seaWall only when listed in the file of -Dtiecuo.seawalls (seawalls.py)
   bridges (#686)          layer bridge, zoom 16: every way of a road or railway with bridge=*, its OSM layer, width and bridge:structure (tin-apocalypse#1160)
   missing woods (#121)   layer woodFill, zoom 16: areas of type woodFill from the shapefile of -Dtiecuo.woodfill (woods.py), which are not in OpenStreetMap
+  kinds of wood (#141)   layer woodType, zoom 16: areas of type woodType from the shapefile of -Dtiecuo.woodtypes (foresttypes.py); leafType is a name of src/forestTypes.ts
   python3 tools/map/profile.py <path of StreetsProfile.java>"""
 import sys
 
@@ -21,6 +22,11 @@ SIGNALS = '''    if (sourceFeature.hasTag("highway", "traffic_signals")) {
 
 CALL = '''    if (WOOD_FILL.equals(sourceFeature.getSource())) {
       processWoodFill(sourceFeature, features);
+      return;
+    }
+
+    if (WOOD_TYPE.equals(sourceFeature.getSource())) {
+      processWoodType(sourceFeature, features);
       return;
     }
 
@@ -192,20 +198,36 @@ SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, Fea
     setCommonFeatureParams(feature, sourceFeature);
   }
 
-  private static Planetiler withWoodFill(Planetiler planetiler) {
-    var path = System.getProperty("tiecuo.woodfill");
-    return path == null ? planetiler : planetiler.addShapefileSource(WOOD_FILL, Path.of(path));
+  // What kind of wood grows where, whoever drew the wood. leafType because every version of the reader knows that tag
+  private static final String WOOD_TYPE = "woodType";
+
+  private static void processWoodType(SourceFeature sourceFeature, FeatureCollector features) {
+    var feature = features.polygon("woodType")
+      .setAttr("type", WOOD_TYPE)
+      .setAttr("leafType", sourceFeature.getTag("kind"));
+
+    setCommonFeatureParams(feature, sourceFeature);
+  }
+
+  private static Planetiler withWoods(Planetiler planetiler) {
+    for (var source : new String[]{WOOD_FILL, WOOD_TYPE}) {
+      var path = System.getProperty(source.equals(WOOD_FILL) ? "tiecuo.woodfill" : "tiecuo.woodtypes");
+      if (path != null) {
+        planetiler.addShapefileSource(source, Path.of(path));
+      }
+    }
+    return planetiler;
   }
 
   @Override
   public void processFeature('''
 
-RUN = '''    withWoodFill(Planetiler.create(args)
+RUN = '''    withWoods(Planetiler.create(args)
       .setProfile(new StreetsProfile())
       .addOsmSource("osm", Path.of("data", "sources", "planet.osm.pbf"))
       .addShapefileSource("water", Path.of("data", "sources", "water-polygons-split-3857", "water_polygons.shp")))
 '''
-OLD_RUN = RUN.replace('withWoodFill(', '').replace('.shp")))', '.shp"))')
+OLD_RUN = RUN.replace('withWoods(', '').replace('.shp")))', '.shp"))')
 
 path = sys.argv[1]
 with open(path, encoding='utf-8') as f:

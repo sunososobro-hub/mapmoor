@@ -36,16 +36,18 @@ test('trees stand in filled woods as in mapped ones', async () => {
 	assert.deepEqual(filled, await room(['natural', 'forest']));
 });
 
-test('the rules of the cut (tools/map/woods_test.py)', () => {
+test('the rules of the cut (tools/map/woods_test.py, foresttypes_test.py)', () => {
 	const run = (args: string[], packages = '') => spawnSync('python3', args, { encoding: 'utf8', env: { ...process.env, PYTHONPATH: packages } });
 	let packages = '';
 	try {
-		if (run(['-c', 'import numpy, rasterio, contourpy, shapefile, shapely']).status !== 0) {
+		if (run(['-c', 'import numpy, rasterio, contourpy, shapefile, shapely, pyogrio, pyproj']).status !== 0) {
 			packages = mkdtempSync(path.join(tmpdir(), 'woods-'));
 			const installed = run(['-m', 'pip', 'install', '-q', '--target', packages, '-r', path.join(tools, 'woods-needs.txt')]);
 			assert.equal(installed.status, 0, installed.stderr);
 		}
-		const { status, stderr } = run([path.join(tools, 'woods_test.py')], packages);
-		assert.equal(status, 0, stderr);
+		for (const file of ['woods_test.py', 'foresttypes_test.py']) {
+			const { status, stderr } = run([path.join(tools, file)], packages);
+			assert.equal(status, 0, stderr);
+		}
 	} finally { if (packages) rmSync(packages, { recursive: true, force: true }); }
 });

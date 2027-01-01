@@ -117,6 +117,11 @@ class Rules(unittest.TestCase):
         for tags in ({'leisure': 'nature_reserve'}, {'natural': 'valley'}, {'landuse': 'military'}, {'boundary': 'national_park'}, {'highway': 'track'}, {'tourism': 'attraction'}, {}):
             self.assertFalse(woods.is_ground(tags), tags)
 
+    def test_mangroves_are_trees_though_drawn_as_wetland(self):
+        self.assertTrue(woods.is_mangrove({'natural': 'wetland', 'wetland': 'mangrove'}))
+        for tags in ({'natural': 'wood', 'wetland': 'mangrove'}, {'natural': 'wetland', 'wetland': 'tidalflat'}, {'natural': 'wetland'}):
+            self.assertFalse(woods.is_mangrove(tags), tags)
+
     def test_two_blocks_meet_at_their_seam(self):
         with tempfile.TemporaryDirectory() as folder:
             random = np.random.default_rng(3)
