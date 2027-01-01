@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "bd8ca56a1545db77",
+  "build": "6ab62b023c480359",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -51,6 +51,7 @@
     "createPowerlines",
     "createRoadSpace",
     "createRoadSurface",
+    "createSeaWalls",
     "createShoreGround",
     "createSnowMap",
     "createStreet",
@@ -68,6 +69,7 @@
     "extendSeaToWalls",
     "findOpeningFaults",
     "findPaintedWindows",
+    "findWallPlaces",
     "fitOpenings",
     "getAreaQualifiers",
     "getBarrierTypes",
@@ -79,6 +81,7 @@
     "getCornerWeights",
     "getDeckEdge",
     "getDeckWalk",
+    "getFinerMaterials",
     "getFirstCell",
     "getFootbridges",
     "getForestRoom",
@@ -101,6 +104,7 @@
     "getReach",
     "getRoadBridges",
     "getRoadStrips",
+    "getSeaWallTypes",
     "getShoreMarks",
     "getShoreOnTile",
     "getSnowAmount",
@@ -158,9 +162,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 613558,
-      "gzip": 210811,
-      "sha256": "231ea7ee714946efb530399afa0970948f3ea092f83f21a594c513eef4413250"
+      "bytes": 631953,
+      "gzip": 218313,
+      "sha256": "3f49dcbc64e5a695f5f3e7f70cbb3d8a565693fe48a67afb34735ab55aa77fff"
     },
     "loader.js": {
       "bytes": 8946,
@@ -168,14 +172,14 @@
       "sha256": "3a365f191d20d63fe55ab8c12fb423b790c5cb40dbc464ae605bd3ae399e7e68"
     },
     "vector.d.ts": {
-      "bytes": 8766,
-      "gzip": 2926,
-      "sha256": "64913b74e3bcb94ea455c2466236a013eb41c4041ee51260708a24c6032c1053"
+      "bytes": 9067,
+      "gzip": 3015,
+      "sha256": "a43870fd4b380282d1b28a6145ea9710d0e9042f1f743e7c9b41879e2439b077"
     },
     "earthworks.d.ts": {
-      "bytes": 8399,
-      "gzip": 2861,
-      "sha256": "b1eb1ef05671e94abfec18aca284053515535909d50d68f64e58cff22a5169ae"
+      "bytes": 8633,
+      "gzip": 2944,
+      "sha256": "a5282843fe209b9ee549f805fbfba6b17c86e861980ff386f44e154464d75ca2"
     },
     "terrain.d.ts": {
       "bytes": 5830,
@@ -183,19 +187,19 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 18779,
-      "gzip": 6417,
-      "sha256": "81a32bbd45a99cf3fa1fd82e016d50c7e196bc5b8325b951d1493793e29a8b95"
+      "bytes": 19613,
+      "gzip": 6699,
+      "sha256": "88d25cd4918014004ceedbaa1bdcb7386335208dfdd6484f7b7215eaf09b60b6"
     },
     "buildings.d.ts": {
-      "bytes": 12915,
-      "gzip": 4685,
-      "sha256": "661820bb8f0931fcda78ca17a5570caa89726cfa9da3045b8ee384ccad047315"
+      "bytes": 15517,
+      "gzip": 5514,
+      "sha256": "0a5dbcab13805e71a0b1a086985af6c6aadb84b1650d439b7c2cd5e03ccaf1cb"
     },
     "shore.d.ts": {
-      "bytes": 14463,
-      "gzip": 4724,
-      "sha256": "a47d922f1162c3975c514f108e8ef1fe4a54d069c17a00b21d49fad39ca22882"
+      "bytes": 18457,
+      "gzip": 5921,
+      "sha256": "87602413047498615f27933ecbf4e3fdc19f86d6c73bec286a304fc60aed950b"
     },
     "bridges.d.ts": {
       "bytes": 8697,

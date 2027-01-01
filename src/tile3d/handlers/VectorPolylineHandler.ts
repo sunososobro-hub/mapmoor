@@ -31,7 +31,8 @@ export default class VectorPolylineHandler implements Handler {
 	private graphRoad: Road = null;
 	private graphGroup: number = -1;
 
-	public constructor(feature: VectorPolyline, private readonly ground: GroundSettings) {
+	/** @param isOnBreakwater see `handleWharf` */
+	public constructor(feature: VectorPolyline, private readonly ground: GroundSettings, private readonly isOnBreakwater: boolean = false) {
 		this.osmReference = feature.osmReference;
 		this.descriptor = feature.descriptor;
 		this.vertices = feature.nodes.map(node => new Vec2(node.x, node.y));
@@ -102,7 +103,8 @@ export default class VectorPolylineHandler implements Handler {
 		builder.setZIndex(WharfLevel);
 		builder.addRing(Tile3DRingType.Outer, this.vertices);
 		builder.addPath({
-			width: this.descriptor.width * this.mercatorScale, material: 'concrete', uvFollowRoad: false, uvScale: SlabSize * this.mercatorScale
+			width: this.descriptor.width * this.mercatorScale, material: this.isOnBreakwater ? 'breakwater_concrete' : 'quay_concrete',
+			uvFollowRoad: false, uvScale: SlabSize * this.mercatorScale
 		});
 
 		const {source} = chooseGround(this.osmReference, {kind: this.descriptor.pathType}, this.mercatorScale, this.ground.choices);

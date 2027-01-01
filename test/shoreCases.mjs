@@ -34,7 +34,7 @@ const harbour = () => ({
 });
 const land = x => Math.max(0, x - 180) * 0.025, getHeights = async p => Float64Array.from({ length: p.length / 2 }, (_, i) => land(p[i * 2]) * 2 + Math.max(0, Math.sin(p[i * 2 + 1] / 40)));
 
-async function read(api, x, y) {
+export async function read(api, x, y) {
   const data = readFileSync(new URL(`fixtures/shore/${x}_${y}.pbf`, import.meta.url));
   const map = await api.createVectorTileReader(async (a, b) => a === x && b === y ? new Uint8Array(data).buffer : null).getCollection({ x, y, zoom: 16 });
   // as a game turns it: x to the north
@@ -62,7 +62,9 @@ const digest = value => {
 export async function run(api, place) {
   const map = await Places[place](api), out = {}, say = (name, value, count = value?.length ?? 0) => { out[name] = `${count} ${digest(value)}`; };
   const own = api.getShoreOnTile(map), far = api.moveShore(own, -Size, 0), isDitch = l => l.descriptor.judged?.type === 'ditch', polylines = map.polylines.filter(l => !isDitch(l));
-  say('shore', [own, far], own.water.length);
+  // the walls against the sea came later (#119): test/seaWalls.test.ts
+  const plain = ({ seaWalls: _, ...shore }) => shore;
+  say('shore', [plain(own), plain(far)], own.water.length);
   say('names of barriers', api.getBarrierTypes());
   const areas = api.layQuays({ map, scale });
   say('quays', areas.map(a => [a.descriptor.type, a.descriptor.surface, a.descriptor.quayEdge, a.rings.map(r => [r.type, r.nodes.map(n => [n.x, n.y])])]));
