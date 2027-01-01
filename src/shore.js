@@ -10,6 +10,7 @@ import lay from './tile3d/shore/quays.ts';
 import buildWalls, {StripeMark} from './tile3d/shore/quayWalls.ts';
 import level, {reachWalls, SeaLevelFlag} from './tile3d/shore/seaSurface.ts';
 import drawWater, {WaterCells} from './tile3d/shore/waterMap.ts';
+import {getShoreNumber} from './tile3d/shore/materials.ts';
 import {TileSize} from './tile3d/tileGrid.ts';
 
 export {default as stampArmour} from './tile3d/shore/armourMap.ts';
@@ -47,11 +48,32 @@ export function createDitches({lines, flow = null, scale, materialNumbers}) {
 	return {getRequestedHeightPositions: () => null, getFeatures: () => handler.getFeatures().map(toPlain)};
 }
 
+// An error in here costs the ditches of the tile their trench and nothing else: the flat strips of `createDitches` stay (tin-apocalypse#1234).
+// A number the game does not give is its own mistake and still throws
 export function digDitches({lines, flow = null, scale, materialNumbers, sizes = {}, others = []}) {
-	const trench = new Trench(lines, scale, flow, materialNumbers, {...DefaultSizes, ...sizes}, others);
-	const ground = [trench.getWater()].filter(Boolean).map(toPlain), concrete = trench.getConcrete();
+	getShoreNumber(materialNumbers, 'shore');
+	getShoreNumber(materialNumbers, 'concrete');
 
-	return {ground, concrete: concrete && toPlain(concrete), opening: trench.getOpening(), cutGround: projected => trench.cutGround(projected)};
+	const report = error => console.warn('mapmoor: ditches of a tile left flat', error);
+
+	try {
+		const trench = new Trench(lines, scale, flow, materialNumbers, {...DefaultSizes, ...sizes}, others);
+		const ground = [trench.getWater()].filter(Boolean).map(toPlain), concrete = trench.getConcrete();
+		const cutGround = projected => {
+			try {
+				return trench.cutGround(projected);
+			} catch (error) {
+				report(error);
+				return projected;
+			}
+		};
+
+		return {ground, concrete: concrete && toPlain(concrete), opening: trench.getOpening(), cutGround};
+	} catch (error) {
+		report(error);
+
+		return {ground: [], concrete: null, opening: new Float32Array(), cutGround: projected => projected};
+	}
 }
 
 export const isDitchGround = ({ground, materialNumbers}) => isDitch(ground, materialNumbers);
