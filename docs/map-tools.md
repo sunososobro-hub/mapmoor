@@ -15,6 +15,7 @@
 | `tools/map/planetiler.sh` | 建 planetiler，加上 `profile.py` 的內容 |
 | `tools/map/cut.sh taiwan`、`cut.sh japan` | 切一份 `map.pmtiles`。`map` 流程的 `area` |
 | `tools/map/profile.py`、`seawalls.py`、`footprints.py` | 多收的圖層、靠海的堤、補房子輪廓 |
+| `tools/map/woods.py`、`woods_report.py`、`woods_test.py` | 圖上沒標的樹林，只有切全台時用（[`woods.md`](woods.md)） |
 | `tools/map/try.sh`、`try.py`、`seawalls_test.py`、`check.mjs` | 假資料試切（`map-try`）、規則測試、上傳前抽查 |
 | `tools/map/upload.py`、`worker.js` | 上傳、寫入端。`map`、`dem` 流程用 |
 | `tools/map/point.py` | 換指標：測試、上線、退回。`map` 流程用；規則測試在 `point_test.py` |
@@ -105,7 +106,7 @@ Actions 的 `map` 手動跑，`cut` 打勾，`area` 選 `taiwan`：問權限 →
 - 每切一次 R2 多 0.4 GB，不會自動刪，所以只有手動。上傳失敗先看原因，不要一直重跑。
 - 在遊戲裡看：Tin 的 `tools/preview.mjs` 加 `REAL=1 MAP_POINTER=v/map-test.json`。
 - **富士山**：`area` 選 `japan`。抽查後只存進 R2，不動任何指標；印出的 `stored:` 檔名填進遊戲的設定。遊戲裡的範圍另外寫，改 `japan.json` 兩邊一起改。
-- **高度檔**用 `dem` 流程：從本庫的 Release `dem-2026` 拿 `dem.pmtiles`，雜湊要是線上那份（`c13d807c…`）才往下，不換任何指標。Tin 的 `dem-data` 分支留著當備份。換新年版：用台灣的瀏覽器從 tgos.tw 下載（擋 GitHub 的機器），`tools/dem/build.py` 切好，放新的 Release，改 `dem.yml` 的標籤和雜湊。
+- **高度檔**用 `dem` 流程：從 Tin 的 `dem-data` 分支把兩段接起來，雜湊要是線上那份（`c13d807c…`）才往下，不換任何指標。**`dem-data` 分支不可刪**：高度檔的來源只放在那裡。換新年版：用台灣的瀏覽器從 tgos.tw 下載（擋 GitHub 的機器），`tools/dem/build.py` 切好，分段放進那條分支，改 `dem.yml` 的雜湊。
 
 ## 換指標：測試、上線、退回（`map` 流程的 `point`）
 

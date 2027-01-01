@@ -1,6 +1,6 @@
 # Stores the heights of Taiwan (tools/dem/build.py) in R2. The game names the file itself, no pointer moves.
-# tgos.tw refuses GitHub runners, so the cut is made elsewhere and kept in a release of this repository, which is not one of the program.
-# A new one: another release, its tag and its sha256 here. The branch dem-data of tin-apocalypse holds a second copy of this one, in parts.
+# tgos.tw refuses GitHub runners, so the cut is made elsewhere and kept in parts on the branch dem-data of tin-apocalypse.
+# That branch is the only source of the file: never delete it (docs/map-tools.md).
 # The writer (tools/map/worker.js) knows this file by its name: do not rename it.
 name: dem
 on: workflow_dispatch
@@ -13,10 +13,12 @@ jobs:
     permissions: {contents: read, id-token: write}
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - name: The file of the release is the one we know
+        with: {persist-credentials: false, path: code}
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, repository: sunososobro-hub/tin-apocalypse, ref: dem-data, path: data}
+      - name: The parts are the file we know
         run: |
-          curl -fsSL --retry 3 -o dem.pmtiles "https://github.com/$GITHUB_REPOSITORY/releases/download/dem-2026/dem.pmtiles"
+          cat data/dem.pmtiles.* > dem.pmtiles
           echo "c13d807c2bd5b1368f86f063b8a59d9d109aabd86418b6cfd05b77ffcfdd1534  dem.pmtiles" | sha256sum -c
-      - run: python3 tools/map/upload.py dem.pmtiles | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python3 code/tools/map/upload.py dem.pmtiles | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash                   # with pipefail

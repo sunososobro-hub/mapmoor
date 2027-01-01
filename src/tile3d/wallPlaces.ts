@@ -1,4 +1,4 @@
-import {cutAt, findPaintedWindows, isOverlapping, type OpeningRect, type WallLine, type WallVertex} from './openings.ts';
+import {findPaintedWindows, isOverlapping, type OpeningRect, type WallLine, type WallVertex} from './openings.ts';
 
 // Where a game may hang something on the walls of the map's buildings, or stand it on their roofs (tin-apocalypse#1330). Read off the
 // finished triangles, so that it agrees with what is drawn: slopes, arcades, shutters and houses cut from one block are all in there.
@@ -48,6 +48,12 @@ export interface RoofPlace {
 	clear: number;
 }
 
+/** Room for something large: its whole footprint is on the roof */
+export interface RoofRoom extends Omit<RoofPlace, 'clear'> {
+	/** Index into `rooms` */
+	room: number;
+}
+
 export interface WallPlaceOptions {
 	pieces: readonly Piece[];
 	scale: number;
@@ -63,6 +69,12 @@ export interface WallPlaceOptions {
 	/** A place on a roof is at least so far from its edge, meters, and there are no more than so many on one roof */
 	roofClear?: number;
 	mostOnRoof?: number;
+	/** Windows further up than this over the foot of their building are left out, meters: with towers that saves most of the work */
+	highest?: number;
+	/** Larger things for the roofs, meters along the longest wall (width) and across; one place for each of them on each roof with room for it */
+	rooms?: readonly {width: number; depth: number}[];
+	/** From such a thing to the edge of the roof at least, meters */
+	roomClear?: number;
 }
 
 /** With less air than this in front of it a wall stands against the next house: nobody sees it. Meters */
@@ -81,6 +93,8 @@ const RoofStep = 1.5;
 const MostTries = 150;
 /** Two places on one roof are so far from each other at least, meters */
 const RoofApart = 2.6;
+/** So far over the highest windows that are asked for the walls are still read: what is beside a window counts. Meters */
+const AboveHighest = 6;
 
 interface Wall {
 	line: WallLine;
@@ -169,9 +183,11 @@ function readBuilding({positionBuffer: p, normalBuffer: n, uvBuffer, textureIdBu
 const cross = (ax: number, az: number, bx: number, bz: number): number => ax * bz - az * bx;
 
 function isInTriangle(x: number, z: number, [a, b, c]: number[][]): boolean {
-	const sides = [[a, b], [b, c], [c, a]].map(([p, q]) => cross(q[0] - p[0], q[2] - p[2], x - p[0], z - p[2]));
+	const p = (b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0]);
+	const q = (c[0] - b[0]) * (z - b[2]) - (c[2] - b[2]) * (x - b[0]);
+	const r = (a[0] - c[0]) * (z - c[2]) - (a[2] - c[2]) * (x - c[0]);
 
-	return sides.every(side => side >= -1e-6) || sides.every(side => side <= 1e-6);
+	return p >= -1e-6 && q >= -1e-6 && r >= -1e-6 || p <= 1e-6 && q <= 1e-6 && r <= 1e-6;
 }
 
 function isInRing(x: number, z: number, ring: readonly Point[]): boolean {
@@ -197,7 +213,7 @@ function toSegment(x: number, z: number, ax: number, az: number, bx: number, bz:
 
 /** What stands at a place seen from above */
 class Plan {
-	private readonly lids: Map<string, {piece: number; corners: number[][]; top: number}[]> = new Map();
+	private readonly lids: Map<number, {piece: number; corners: number[][]; top: number}[]> = new Map();
 	private readonly outlines: {ring: readonly Point[]; box: number[]}[];
 
 	public constructor(buildings: Building[], outlines: readonly Point[][]) {
@@ -214,7 +230,7 @@ class Plan {
 
 				for (let x = Math.min(...xs); x <= Math.max(...xs); x++) {
 					for (let z = Math.min(...zs); z <= Math.max(...zs); z++) {
-						const key = `${x},${z}`;
+						const key = Plan.getKey(x, z);
 
 						this.lids.set(key, this.lids.get(key) ?? []);
 						this.lids.get(key).push(lid);
@@ -224,35 +240,77 @@ class Plan {
 		});
 	}
 
+	private static getKey(x: number, z: number): number {
+		return x * 1e6 + z;
+	}
+
 	/** Does another building than this one stand here, higher than `height` */
 	public isTaken(x: number, z: number, height: number, piece: number): boolean {
-		const lids = this.lids.get(`${Math.floor(x / Cell)},${Math.floor(z / Cell)}`) ?? [];
+		const lids = this.lids.get(Plan.getKey(Math.floor(x / Cell), Math.floor(z / Cell)));
 
-		return lids.some(lid => lid.piece !== piece && lid.top > height && isInTriangle(x, z, lid.corners)) ||
+		return lids !== undefined && lids.some(lid => lid.piece !== piece && lid.top > height && isInTriangle(x, z, lid.corners)) ||
 			this.outlines.some(({ring, box: [x0, x1, z0, z1]}) => x > x0 && x < x1 && z > z0 && z < z1 && isInRing(x, z, ring));
 	}
 }
 
-/** How much of the rectangle these triangles of the wall cover, 0 to 1 */
-function getShare(wall: Wall, {from, to, bottom, top}: OpeningRect, along: (v: WallVertex) => number): number {
+/** Corners of a polygon while it is cut: a triangle cut by four lines has seven at most */
+let [cutting, cut] = [new Float64Array(20), new Float64Array(20)];
+
+/** Of the area of the triangle that starts at `i` of `flat` (along, up), what is in the rectangle */
+function getCovered(flat: Float64Array, i: number, {from, to, bottom, top}: OpeningRect): number {
+	cutting.set(flat.subarray(i, i + 6));
+	let count = 3;
+
+	for (let side = 0; side < 4 && count > 2; side++) {
+		const axis = side >> 1;
+		const sign = side & 1 ? -1 : 1;
+		const edge = side === 0 ? from : side === 1 ? to : side === 2 ? bottom : top;
+		let kept = 0;
+
+		for (let k = 0; k < count; k++) {
+			const [a, b] = [k * 2, (k + 1) % count * 2];
+			const [da, db] = [(cutting[a + axis] - edge) * sign, (cutting[b + axis] - edge) * sign];
+
+			if (da >= 0) {
+				cut[kept * 2] = cutting[a];
+				cut[kept++ * 2 + 1] = cutting[a + 1];
+			}
+
+			if (da * db < 0) {
+				const t = da / (da - db);
+
+				cut[kept * 2] = cutting[a] + (cutting[b] - cutting[a]) * t;
+				cut[kept++ * 2 + 1] = cutting[a + 1] + (cutting[b + 1] - cutting[a + 1]) * t;
+			}
+		}
+
+		[cutting, cut] = [cut, cutting];
+		count = kept;
+	}
+
+	let area = 0;
+
+	for (let k = 0; k < count; k++) {
+		const next = (k + 1) % count * 2;
+
+		area += cutting[k * 2] * cutting[next + 1] - cutting[k * 2 + 1] * cutting[next];
+	}
+
+	return count > 2 ? Math.abs(area) / 2 : 0;
+}
+
+/** How much of the rectangle these triangles of a wall cover, 0 to 1 */
+function getShare(flat: Float64Array, rect: OpeningRect): number {
+	const {from, to, bottom, top} = rect;
 	let covered = 0;
 
-	for (let i = 0; i < wall.vertices.length; i += 3) {
-		let part = [0, 1, 2].map(k => [along(wall.vertices[i + k]), wall.vertices[i + k].position[1]]);
+	for (let i = 0; i < flat.length; i += 6) {
+		const isOff = flat[i] <= from && flat[i + 2] <= from && flat[i + 4] <= from || flat[i] >= to && flat[i + 2] >= to && flat[i + 4] >= to ||
+			flat[i + 1] <= bottom && flat[i + 3] <= bottom && flat[i + 5] <= bottom || flat[i + 1] >= top && flat[i + 3] >= top && flat[i + 5] >= top;
 
-		if (part.every(([x]) => x <= from) || part.every(([x]) => x >= to) || part.every(([, y]) => y <= bottom) || part.every(([, y]) => y >= top)) {
-			continue;
+		if (!isOff) {
+			covered += getCovered(flat, i, rect);
 		}
-
-		for (const [axis, sign, edge] of [[0, 1, from], [0, -1, to], [1, 1, bottom], [1, -1, top]]) {
-			part = cutAt(part, point => (point[axis] - edge) * sign);
-		}
-
-		covered += Math.abs(part.reduce((sum, [x, y], k) => {
-			const next = part[(k + 1) % part.length];
-
-			return sum + cross(x, y, next[0], next[1]);
-		}, 0)) / 2;
 	}
 
 	return covered / ((to - from) * (top - bottom));
@@ -296,9 +354,10 @@ function getOut(
 }
 
 function findWindows(
-	building: Building, piece: number, plan: Plan, {scale, isWindow, signs = [], reach = 1.2}: WallPlaceOptions
+	building: Building, piece: number, plan: Plan, {scale, isWindow, signs = [], reach = 1.2, highest = Infinity}: WallPlaceOptions
 ): WindowPlace[] {
 	const places: WindowPlace[] = [];
+	const limit = building.base + highest * scale;
 
 	for (const wall of building.walls) {
 		const {line: [x0, z0], dx, dz, nx, nz, vertices} = wall;
@@ -309,12 +368,23 @@ function findWindows(
 		for (let i = 0; i < vertices.length; i += 3) {
 			const triangle = vertices.slice(i, i + 3);
 
+			if (triangle.every(({position}) => position[1] > limit + AboveHighest * scale)) {
+				continue;
+			}
+
 			for (const rect of findPaintedWindows(triangle, wall.line, isWindow)) {
 				painted.set([rect.from, rect.to, rect.bottom, rect.top].map(v => v.toFixed(2)).join(), {...rect, textureId: triangle[0].textureId});
 			}
 		}
 
 		const windows = [...painted.values()];
+		const flat = new Float64Array(vertices.length * 2);
+
+		vertices.forEach((vertex, i) => {
+			flat[i * 2] = along(vertex);
+			flat[i * 2 + 1] = vertex.position[1];
+		});
+
 		const boards = signs.filter(({x, z}) => Math.abs(off(x, z)) < SignReach * scale).map(({x, y, z, width, height}): OpeningRect => {
 			const middle = (x - x0) * dx + (z - z0) * dz;
 
@@ -334,36 +404,39 @@ function findWindows(
 			}
 		}
 
-		// The pieces of the wall as high as a window: it ends where none goes on
-		const spans = new Map<string, [number, number]>();
+		// The stretches of the wall as high as a row of windows: it ends where none goes on
+		const rows = new Map<string, [number, number][]>();
 		const getSpan = ({from, to, bottom, top}: OpeningRect): [number, number] => {
-			const key = `${bottom.toFixed(2)},${top.toFixed(2)},${Math.round(from)}`;
+			const key = `${bottom.toFixed(2)},${top.toFixed(2)}`;
 
-			if (!spans.has(key)) {
-				const parts = coplanar.filter(([, , , , low, high]) => low < top && high > bottom).map(([ax, az, bx, bz]) => [(ax - x0) * dx + (az - z0) * dz, (bx - x0) * dx + (bz - z0) * dz].sort((p, q) => p - q));
-				let [start, end] = [from, to];
+			if (!rows.has(key)) {
+				const parts = coplanar.filter(([, , , , low, high]) => low < top && high > bottom)
+					.map(([ax, az, bx, bz]) => [(ax - x0) * dx + (az - z0) * dz, (bx - x0) * dx + (bz - z0) * dz].sort((p, q) => p - q) as [number, number])
+					.sort(([p], [q]) => p - q);
+				const joined: [number, number][] = [];
 
-				for (let isLonger = true; isLonger;) {
-					isLonger = false;
+				for (const [a, b] of parts) {
+					const last = joined[joined.length - 1];
 
-					for (const [a, b] of parts) {
-						if (a < end + 0.05 && b > start - 0.05 && (a < start - 0.001 || b > end + 0.001)) {
-							[start, end] = [Math.min(start, a), Math.max(end, b)];
-							isLonger = true;
-						}
+					if (last && a < last[1] + 0.05) {
+						last[1] = Math.max(last[1], b);
+					} else {
+						joined.push([a, b]);
 					}
 				}
 
-				spans.set(key, [start, end]);
+				rows.set(key, joined);
 			}
 
-			return spans.get(key);
+			return rows.get(key).filter(([a, b]) => a < to + 0.05 && b > from - 0.05)
+				.reduce(([start, end], [a, b]) => [Math.min(start, a), Math.max(end, b)], [from, to]);
 		};
+		const besides: OpeningRect[] = [...windows, ...boards];
 
 		for (const window of windows) {
 			const {from, to, bottom, top, textureId} = window;
 
-			if (boards.some(board => isOverlapping(board, window)) || getShare(wall, window, along) < Whole) {
+			if (bottom > limit || boards.some(board => isOverlapping(board, window)) || getShare(flat, window) < Whole) {
 				continue;
 			}
 
@@ -374,10 +447,20 @@ function findWindows(
 				continue;
 			}
 
-			const [start, end] = getSpan(window);
-			const beside = [...windows, ...boards].filter(other => other !== window && other.bottom < top && other.top > bottom);
-			const left = beside.reduce((near, other) => other.to <= from + 0.01 ? Math.max(near, other.to) : near, start);
-			const right = beside.reduce((near, other) => other.from >= to - 0.01 ? Math.min(near, other.from) : near, end);
+			let [left, right] = getSpan(window);
+
+			for (const other of besides) {
+				if (other !== window && other.bottom < top && other.top > bottom) {
+					if (other.to <= from + 0.01) {
+						left = Math.max(left, other.to);
+					}
+
+					if (other.from >= to - 0.01) {
+						right = Math.min(right, other.from);
+					}
+				}
+			}
+
 			const [x, z] = toPoint((from + to) / 2);
 
 			places.push({
@@ -390,22 +473,38 @@ function findWindows(
 	return places;
 }
 
-/** Places on the flat top of a building, those near its edge first: there they are seen from the street */
-function findRoofs(building: Building, piece: number, id: number, plan: Plan, {scale, roofClear = 1.2, mostOnRoof = 3}: WallPlaceOptions): RoofPlace[] {
-	const {lids, sides, top} = building;
+/** The flat top of a building, and the grid along its longest wall on which places are looked for */
+interface Roof {
+	piece: number;
+	top: number;
+	flat: number[][][];
+	/** Its edge: sides of the triangles that only one of them has. ax, az, bx, bz */
+	rim: number[][];
+	/** Along the longest wall, and across it */
+	dx: number;
+	dz: number;
+	/** From, to along and across */
+	box: [number, number, number, number];
+	/** As good as by lot, and the same every time */
+	getLot: (index: number) => number;
+}
+
+function readRoof({lids, sides, top}: Building, piece: number, id: number, scale: number): Roof | null {
 	const flat = lids.filter(corners => corners.every(corner => corner[1] > top - 0.05 * scale));
 
 	if (!flat.length) {
-		return [];
+		return null;
 	}
 
-	// Its edge: sides of the triangles that only one of them has
 	const edges = new Map<string, number[]>();
 
 	for (const corners of flat) {
+		const names = corners.map(([x, , z]) => `${x.toFixed(2)},${z.toFixed(2)}`);
+
 		corners.forEach((a, i) => {
-			const b = corners[(i + 1) % 3];
-			const key = [a, b].map(([x, , z]) => `${x.toFixed(2)},${z.toFixed(2)}`).sort().join();
+			const k = (i + 1) % 3;
+			const b = corners[k];
+			const key = names[i] < names[k] ? `${names[i]},${names[k]}` : `${names[k]},${names[i]}`;
 
 			if (edges.has(key)) {
 				edges.delete(key);
@@ -420,34 +519,53 @@ function findRoofs(building: Building, piece: number, id: number, plan: Plan, {s
 	const longest = rim.reduce((best, edge) => length(edge) > length(best) + 0.01 ? edge : best, rim[0]);
 
 	if (!longest || !sides.length || length(longest) < 0.1) {
-		return [];
+		return null;
 	}
 
 	const [dx, dz] = [(longest[2] - longest[0]) / length(longest), (longest[3] - longest[1]) / length(longest)];
-	const points = flat.flat().map(([x, , z]) => [x * dx + z * dz, -x * dz + z * dx]);
-	const [minA, maxA, minB, maxB] = [0, 1].flatMap(k => [Math.min(...points.map(p => p[k])), Math.max(...points.map(p => p[k]))]);
-	const inset = roofClear * scale;
-	const step = Math.max(RoofStep * scale, Math.sqrt((maxA - minA) * (maxB - minB) / MostTries));
-	const tries: RoofPlace[] = [];
+	const box: Roof['box'] = [Infinity, -Infinity, Infinity, -Infinity];
 
-	for (let a = minA + inset; a <= maxA - inset + 0.01; a += step) {
-		for (let b = minB + inset; b <= maxB - inset + 0.01; b += step) {
+	for (const [x, , z] of flat.flat()) {
+		const [a, b] = [x * dx + z * dz, -x * dz + z * dx];
+
+		box[0] = Math.min(box[0], a);
+		box[1] = Math.max(box[1], a);
+		box[2] = Math.min(box[2], b);
+		box[3] = Math.max(box[3], b);
+	}
+
+	return {piece, top, flat, rim, dx, dz, box, getLot: index => (id % 9973 * 31 + index * 7919) % 1009};
+}
+
+/** Points of the grid that are so far in from the box around the roof, map units */
+function* getTries({flat, dx, dz, box: [minA, maxA, minB, maxB]}: Roof, insetA: number, insetB: number, scale: number): Generator<Point> {
+	const step = Math.max(RoofStep * scale, Math.sqrt((maxA - minA) * (maxB - minB) / MostTries));
+
+	for (let a = minA + insetA; a <= maxA - insetA + 0.01; a += step) {
+		for (let b = minB + insetB; b <= maxB - insetB + 0.01; b += step) {
 			const [x, z] = [a * dx - b * dz, a * dz + b * dx];
 
-			if (!flat.some(corners => isInTriangle(x, z, corners))) {
-				continue;
-			}
-
-			const clear = Math.min(...rim.map(([ax, az, bx, bz]) => toSegment(x, z, ax, az, bx, bz))) / scale;
-
-			if (clear > roofClear - 0.02) {
-				tries.push({piece, x, y: top, z, rotation: Math.atan2(-dz, dx), clear});
+			if (flat.some(corners => isInTriangle(x, z, corners))) {
+				yield [x, z];
 			}
 		}
 	}
+}
 
-	// As good as by lot among those as near to the edge, and the same every time
-	const getLot = (index: number): number => (id % 9973 * 31 + index * 7919) % 1009;
+/** Places on the flat top of a building, those near its edge first: there they are seen from the street */
+function findRoofs(roof: Roof, plan: Plan, {scale, roofClear = 1.2, mostOnRoof = 3}: WallPlaceOptions): RoofPlace[] {
+	const {piece, top, rim, dx, dz, getLot} = roof;
+	const inset = roofClear * scale;
+	const tries: RoofPlace[] = [];
+
+	for (const [x, z] of getTries(roof, inset, inset, scale)) {
+		const clear = rim.reduce((near, [ax, az, bx, bz]) => Math.min(near, toSegment(x, z, ax, az, bx, bz)), Infinity) / scale;
+
+		if (clear > roofClear - 0.02) {
+			tries.push({piece, x, y: top, z, rotation: Math.atan2(-dz, dx), clear});
+		}
+	}
+
 	const order = tries.map((place, i) => ({place, near: Math.round(place.clear * 2), lot: getLot(i)}))
 		.sort((p, q) => p.near - q.near || p.lot - q.lot);
 	const kept: RoofPlace[] = [];
@@ -471,16 +589,69 @@ function findRoofs(building: Building, piece: number, id: number, plan: Plan, {s
 	return kept;
 }
 
-export default async function findWallPlaces(options: WallPlaceOptions): Promise<{windows: WindowPlace[]; roofs: RoofPlace[]}> {
-	const {pieces, scale, isWindow, outlines = [], getHeights} = options;
+/** Does the line reach into a rectangle around 0, 0 that is so wide and deep to each side */
+function isReaching(ax: number, az: number, bx: number, bz: number, wide: number, deep: number): boolean {
+	let [start, end] = [0, 1];
+
+	for (const [at, step, half] of [[ax, bx - ax, wide], [az, bz - az, deep]]) {
+		if (Math.abs(step) < 1e-9) {
+			if (Math.abs(at) >= half) {
+				return false;
+			}
+
+			continue;
+		}
+
+		const [p, q] = [(-half - at) / step, (half - at) / step];
+
+		start = Math.max(start, Math.min(p, q));
+		end = Math.min(end, Math.max(p, q));
+	}
+
+	return end - start > 1e-9;
+}
+
+/** One place for each of the larger things that the roof has room for, whichever of its four sides looks along the longest wall */
+function findRooms(roof: Roof, plan: Plan, {scale, rooms = [], roomClear = 0.4}: WallPlaceOptions): RoofRoom[] {
+	const {piece, top, rim, dx, dz, getLot} = roof;
+
+	return rooms.flatMap(({width, depth}, room) => {
+		const tries = [width, depth].flatMap((along, turn) => {
+			const [wide, deep] = [along, width + depth - along].map(v => v / 2 * scale);
+
+			return [...getTries(roof, wide + roomClear * scale, deep + roomClear * scale, scale)].map(([x, z]) => ({x, z, turn, wide, deep}));
+		}).map((place, i) => ({...place, lot: getLot(i)})).sort((p, q) => p.lot - q.lot);
+
+		const free = tries.find(({x, z, wide, deep}) => {
+			const toRoof = (px: number, pz: number): Point => [(px - x) * dx + (pz - z) * dz, -(px - x) * dz + (pz - z) * dx];
+			const [farA, farB] = [wide, deep].map(far => far + roomClear * scale - 0.02);
+
+			return !rim.some(([ax, az, bx, bz]) => isReaching(...toRoof(ax, az), ...toRoof(bx, bz), farA, farB)) &&
+				[-1, 0, 1].every(p => [-1, 0, 1].every(q => !plan.isTaken(
+					x + p * wide * dx - q * deep * dz, z + p * wide * dz + q * deep * dx, top + 0.05 * scale, piece
+				)));
+		});
+
+		return free ? [{
+			piece, x: free.x, y: top, z: free.z, rotation: Math.atan2(-dz, dx) + (free.turn + free.lot % 2 * 2) * Math.PI / 2, room
+		}] : [];
+	});
+}
+
+export default async function findWallPlaces(
+	options: WallPlaceOptions
+): Promise<{windows: WindowPlace[]; roofs: RoofPlace[]; rooms: RoofRoom[]}> {
+	const {pieces, scale, isWindow, outlines = [], getHeights, highest = Infinity} = options;
 	const buildings = pieces.map(piece => readBuilding(piece, isWindow));
 	const plan = new Plan(buildings, outlines);
 	const windows = buildings.flatMap((building, i) => building.walls.length ? findWindows(building, i, plan, options) : []);
 	// What has no window is no house: canopies, halls, sheds
-	const roofs = buildings.flatMap((building, i) => building.walls.length ? findRoofs(building, i, pieces[i].idBuffer[0], plan, options) : []);
+	const tops = buildings.map((building, i) => building.walls.length ? readRoof(building, i, pieces[i].idBuffer[0], scale) : null).filter(roof => roof !== null);
+	const roofs = tops.flatMap(roof => findRoofs(roof, plan, options));
+	const rooms = tops.filter(({piece, top}) => top <= buildings[piece].base + highest * scale).flatMap(roof => findRooms(roof, plan, options));
 
 	if (!getHeights || !windows.length) {
-		return {windows, roofs};
+		return {windows, roofs, rooms};
 	}
 
 	const grounds = await getHeights(new Float64Array(windows.flatMap(({x, z, rotation}) => [
@@ -489,5 +660,5 @@ export default async function findWallPlaces(options: WallPlaceOptions): Promise
 
 	windows.forEach((window, i) => window.lift = window.y / scale - grounds[i]);
 
-	return {windows: windows.filter(({lift}) => lift >= LeastLift), roofs};
+	return {windows: windows.filter(({lift}) => lift >= LeastLift), roofs, rooms};
 }

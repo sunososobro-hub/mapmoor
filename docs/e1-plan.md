@@ -136,7 +136,7 @@
 - 觀察至少 3 天，而且 mapmoor 完整更新過一次資料。期間 Tin 的退回一直可用。
 - 刪 Tin 已搬走的工具，以及 `map`、`map-japan`、`dem` 三支流程。`harbourTags.test.ts` 的檢查搬到 mapmoor。`docs/map-data.md` 的製圖部分搬過來，Tin 留連結。
 - 收掉 Tin 換 `v/map.json` 的權限，只留存檔（給島用）。
-- `dem-data` 分支留著當備份；同一個檔另放一份到 mapmoor 的 Release，mapmoor 的 `dem` 流程從那裡拿並核對雜湊。
+- `dem-data` 分支留著、不可刪；mapmoor 的 `dem` 流程從那裡接起高度檔並核對雜湊。（原本要另放一份到 mapmoor 的 Release，後來決定不放。）
 
 ### 自製島
 
