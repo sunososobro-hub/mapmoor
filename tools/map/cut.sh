@@ -58,7 +58,7 @@ fi
 
 woods=()
 if [ "$1" = taiwan ]; then                       # woods OpenStreetMap does not have
-  pip install -q numpy==2.5.3 rasterio==1.5.2 contourpy==1.4.0 pyshp==3.2.1
+  pip install -q -r "$tools/woods-needs.txt"
   mkdir -p cover
   for tile in N21E117 N21E120 N24E117 N24E120; do (cd cover && get "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_${tile}_Map.tif"); done
   sha256sum cover/*.tif
