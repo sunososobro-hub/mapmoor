@@ -36,8 +36,6 @@ export const ZIndexMap = {
 	AsphaltFootway: 17,
 	FootwayArea: 18,
 	Cycleway: 19,
-	/** A way that is a part of the quay around it, below the streets it leads into */
-	Wharf: 19.2,
 	/** Below the streets they lead into: its lines go on across the mouth */
 	AsphaltDriveway: 19.4,
 	AsphaltLane: 19.7,

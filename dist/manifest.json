@@ -1,6 +1,6 @@
 {
   "version": "0.8.0",
-  "build": "33a028636aa16fdb",
+  "build": "e1c229ce596b94b3",
   "exports": [
     "ChoiceNames",
     "MaterialNames",
@@ -64,6 +64,7 @@
     "getRoadStrips",
     "getShoreMarks",
     "getShoreOnTile",
+    "getSurroundingRules",
     "getSurroundings",
     "getTilesToAsk",
     "getWaterMap",
@@ -89,7 +90,6 @@
     "shoreRule",
     "stackArmour",
     "stampArmour",
-    "surroundingRules",
     "typeGround",
     "typeLines",
     "useEarthworks",
@@ -103,9 +103,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 536637,
-      "gzip": 179124,
-      "sha256": "9c0498c8bcd05bb05689bf1c3bcca58763fc88bf62a6f39e52e022e51f028420"
+      "bytes": 538141,
+      "gzip": 179647,
+      "sha256": "bdaca71d7140ec41a08ea61385685cc5218d29990bf8303ab5363e1eba68f637"
     },
     "loader.js": {
       "bytes": 8946,
@@ -158,9 +158,9 @@
       "sha256": "a20e045bc50c62d74b9910e260107308594958ee856576a6830b3059214db60a"
     },
     "neighbours.d.ts": {
-      "bytes": 9141,
-      "gzip": 3311,
-      "sha256": "51891acd38c8a0a07ade30beec1c7a2fc9299a1c96383a6caac5b0b22f71c9c0"
+      "bytes": 9353,
+      "gzip": 3357,
+      "sha256": "90106763b9bac2c3c8d75eaa7c6765fbab48ed8d54349ff27ea270dd0ce86644"
     }
   }
 }

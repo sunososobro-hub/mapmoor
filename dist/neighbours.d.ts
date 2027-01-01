@@ -60,8 +60,10 @@ export interface NeighbourRule {
     name: string;
     /** The lines it is about: their kind, and the class the map gives them (`waterwayType`, `pathClass` or `roadClass`) */
     kind: 'waterway' | 'path' | 'roadway';
-    /** Only on tiles with one of these on them, and only there are others asked for it. Left out: on all */
+    /** It is about what lies near one of these: nothing else is looked at. Left out: everything is */
     needs?: readonly NeighbourKind[];
+    /** A tile with none of `needs` on it asks those around only beside one of these, where there can be one just over the edge */
+    hints?: readonly NeighbourKind[];
     judged: readonly string[];
     /** The map says it already: 1 is the first type, 0 the second. They keep their tag and have a say in what is joined to them */
     tagged?: Readonly<Record<string, 0 | 1>>;
@@ -83,6 +85,7 @@ export interface GroundRule {
     kind: 'ground';
     /** As in `NeighbourRule` */
     needs: readonly NeighbourKind[];
+    hints?: readonly NeighbourKind[];
     /** Only so near to one of these. Meters */
     beside: {
         kind: NeighbourKind;
@@ -114,7 +117,7 @@ export interface Surroundings {
 export declare const waterwayRule: NeighbourRule;
 /** `highway=path` without a surface: paved between houses, bare earth out in the land */
 export declare const pathRule: NeighbourRule;
-/** What `typeLines` goes by when it is not told: as it has always been. The others are in `surroundingRules` */
+/** What `typeLines` goes by when it is not told: as it has always been. The others are in `getSurroundingRules` */
 export declare const neighbourRules: readonly NeighbourRule[];
 /** A `service` road without a surface on a mole, a quay or a port is no road of asphalt: it is part of the concrete */
 export declare const wharfRoadRule: NeighbourRule;
@@ -127,7 +130,7 @@ export declare const yardRule: GroundRule;
 /** Along a wood, away from houses and roads, its floor goes on a little */
 export declare const woodsideRule: GroundRule;
 /** All the rules there are, for lines and for ground. More can come: a game names those it wants. Of two about the same thing the first counts */
-export declare const surroundingRules: readonly Rule[];
+export declare function getSurroundingRules(): readonly Rule[];
 /** Other numbers for a rule, by its name; for a piece of evidence by the name that has, or what it is about (`building` for `{near: 'building'}`) */
 export type RuleChanges = Readonly<Record<string, Partial<Record<'threshold' | 'window' | 'maxWidth' | 'squares' | 'minSize' | 'within' | 'width' | 'waterDepth', number>> & {
     evidence?: Readonly<Record<string, Partial<Record<'weight' | 'full' | 'none' | 'within', number>>>>;

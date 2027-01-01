@@ -119,24 +119,42 @@ export class TileIndex {
 	/** Areas by the cells their box covers */
 	private readonly insides: Map<NeighbourKind, Map<number, Thing[]>> = new Map();
 
-	public constructor({lines, areas}: Shapes) {
-		lines.forEach(({kind, name, width, points}, i) => {
-			const thing: Thing = {id: `line/${i}`, half: width / 2, isArea: false, rows: new Map()};
+	private readonly shapes: Shapes;
 
-			this.add(kind, thing, [points]);
+	public constructor(shapes: Shapes) {
+		this.shapes = shapes;
+	}
 
-			if (kind === 'roadway' && isStreet(name)) {
-				this.add('street', thing, [points]);
+	/** A kind is sorted into the cells when it is asked about first: most rules want a few only */
+	private sort(kind: NeighbourKind): Map<number, Stretch[]> {
+		const known = this.stretches.get(kind);
+
+		if (known) {
+			return known;
+		}
+
+		const stretches = new Map<number, Stretch[]>();
+		const isOne = kind === 'street' ? (line: Line): boolean => line.kind === 'roadway' && isStreet(line.name) : (line: Line): boolean => line.kind === kind;
+
+		this.stretches.set(kind, stretches);
+		this.shapes.lines.forEach((line, i) => {
+			if (isOne(line)) {
+				this.add(kind, {id: `line/${i}`, half: line.width / 2, isArea: false, rows: new Map()}, [line.points]);
 			}
 		});
-		areas.forEach(({kind, id, rings}) => this.add(kind, {id, half: 0, isArea: true, rows: new Map()}, rings));
+
+		for (const {kind: own, id, rings} of this.shapes.areas) {
+			if (own === kind) {
+				this.add(kind, {id, half: 0, isArea: true, rows: new Map()}, rings);
+			}
+		}
+
+		return stretches;
 	}
 
 	private add(kind: NeighbourKind, thing: Thing, rings: Int32Array[]): void {
-		const stretches = this.stretches.get(kind) ?? new Map<number, Stretch[]>();
+		const stretches = this.stretches.get(kind)!;
 		const [low, high] = [[Infinity, Infinity], [-Infinity, -Infinity]];
-
-		this.stretches.set(kind, stretches);
 
 		for (const ring of rings) {
 			for (let i = 2; i < ring.length; i += 2) {
@@ -172,15 +190,11 @@ export class TileIndex {
 		}
 	}
 
-	public has(kind: NeighbourKind): boolean {
-		return this.stretches.has(kind);
-	}
-
 	/** Every stretch of a kind that may be within `reach` units; a long one can come more than once */
 	public visit(kind: NeighbourKind, x: number, z: number, reach: number, call: (stretch: Stretch) => void): void {
-		const cells = this.stretches.get(kind);
+		const cells = this.sort(kind);
 
-		if (!cells) {
+		if (cells.size === 0) {
 			return;
 		}
 
@@ -193,6 +207,8 @@ export class TileIndex {
 
 	/** The areas of a kind with the place in them */
 	public getAround(kind: NeighbourKind, x: number, z: number): Thing[] {
+		this.sort(kind);
+
 		return this.insides.get(kind)?.get(toKey(toCell(x), toCell(z)))?.filter(thing => isInside(x, z, thing)) ?? [];
 	}
 }

@@ -53,8 +53,10 @@ export interface NeighbourRule {
 	name: string;
 	/** The lines it is about: their kind, and the class the map gives them (`waterwayType`, `pathClass` or `roadClass`) */
 	kind: 'waterway' | 'path' | 'roadway';
-	/** Only on tiles with one of these on them, and only there are others asked for it. Left out: on all */
+	/** It is about what lies near one of these: nothing else is looked at. Left out: everything is */
 	needs?: readonly NeighbourKind[];
+	/** A tile with none of `needs` on it asks those around only beside one of these, where there can be one just over the edge */
+	hints?: readonly NeighbourKind[];
 	judged: readonly string[];
 	/** The map says it already: 1 is the first type, 0 the second. They keep their tag and have a say in what is joined to them */
 	tagged?: Readonly<Record<string, 0 | 1>>;
@@ -77,6 +79,7 @@ export interface GroundRule {
 	kind: 'ground';
 	/** As in `NeighbourRule` */
 	needs: readonly NeighbourKind[];
+	hints?: readonly NeighbourKind[];
 	/** Only so near to one of these. Meters */
 	beside: {kind: NeighbourKind; within: number};
 	/** Not across one of these from there */
@@ -137,22 +140,21 @@ export const pathRule: NeighbourRule = {
 	second: {type: 'trail', material: 'soil'}
 };
 
-/** What `typeLines` goes by when it is not told: as it has always been. The others are in `surroundingRules` */
+/** What `typeLines` goes by when it is not told: as it has always been. The others are in `getSurroundingRules` */
 export const neighbourRules: readonly NeighbourRule[] = Object.freeze([waterwayRule, pathRule]);
 
 /** Land between the basin of a harbour and the sea or a breakwater: a mole */
 const Mole = {between: 'basin', and: ['water', 'breakwater'], full: 35, none: 55} as const;
-const Shore = ['basin', 'port', 'breakwater', 'water'] as const;
 
 /** A `service` road without a surface on a mole, a quay or a port is no road of asphalt: it is part of the concrete */
 export const wharfRoadRule: NeighbourRule = {
-	name: 'wharfRoad', kind: 'roadway', judged: ['service', 'track'], needs: Shore, isSurfaceTrusted: true,
+	name: 'wharfRoad', kind: 'roadway', judged: ['service', 'track'], needs: ['basin', 'port', 'breakwater'], hints: ['water'], isSurfaceTrusted: true,
 	evidence: [
 		{name: 'mole', ...Mole, weight: 0.6},
 		{name: 'basin', near: 'basin', full: 8, none: 25, weight: 0.5},
 		{name: 'port', inside: 'port', weight: 0.6},
 		{name: 'onBreakwater', inside: 'breakwater', weight: 0.5},
-		{name: 'breakwater', near: 'breakwater', full: 3, none: 12, weight: 0.3},
+		{name: 'breakwater', near: 'breakwater', full: 4, none: 12, weight: 0.4},
 		// The lanes of a car park are its asphalt
 		{name: 'paved', inside: 'paved', weight: -0.6},
 		{name: 'forest', inside: 'forest', weight: -0.4}
@@ -164,14 +166,14 @@ export const wharfRoadRule: NeighbourRule = {
 
 /** The ground of a mole from edge to edge. Along any basin `layQuays` has the first 10 m anyway */
 export const wharfRule: GroundRule = {
-	name: 'wharf', kind: 'ground', needs: ['basin', 'breakwater', 'water'], beside: {kind: 'basin', within: 55}, stoppedBy: ['street', 'path'],
+	name: 'wharf', kind: 'ground', needs: ['basin'], hints: ['water', 'breakwater'], beside: {kind: 'basin', within: 55}, stoppedBy: ['street', 'path'],
 	evidence: [
 		{name: 'mole', ...Mole, weight: 0.6},
 		{name: 'basin', near: 'basin', full: 5, none: 30, weight: 0.4},
 		{name: 'park', inside: 'park', weight: -0.4},
 		{name: 'forest', inside: 'forest', weight: -0.5}
 	],
-	threshold: 0.5, first: {type: 'wharf', material: 'concrete', partOf: 'quay'}
+	threshold: 0.5, squares: 64, first: {type: 'wharf', material: 'concrete', partOf: 'quay'}
 };
 
 /** Shingle between a road and the sea (tin-apocalypse#780). The tiles do not tell the sea from a pond, or a beach from a cliff: `isAllowed` has to */
@@ -211,13 +213,19 @@ export const woodsideRule: GroundRule = {
 	threshold: 0.5, first: {type: 'woodside', material: 'forest_floor'}
 };
 
+const allRules: readonly Rule[] = Object.freeze([waterwayRule, pathRule, wharfRoadRule, wharfRule, shoreRule, yardRule, woodsideRule]);
+
 /** All the rules there are, for lines and for ground. More can come: a game names those it wants. Of two about the same thing the first counts */
-export const surroundingRules: readonly Rule[] = Object.freeze([waterwayRule, pathRule, wharfRoadRule, wharfRule, shoreRule, yardRule, woodsideRule]);
+export function getSurroundingRules(): readonly Rule[] {
+	return allRules;
+}
 
 /** Other numbers for a rule, by its name; for a piece of evidence by the name that has, or what it is about (`building` for `{near: 'building'}`) */
 export type RuleChanges = Readonly<Record<string, Partial<Record<'threshold' | 'window' | 'maxWidth' | 'squares' | 'minSize' | 'within' | 'width' | 'waterDepth', number>> & {
 	evidence?: Readonly<Record<string, Partial<Record<'weight' | 'full' | 'none' | 'within', number>>>>;
 }>>;
+
+const RuleNumbers = ['threshold', 'window', 'maxWidth', 'squares', 'minSize', 'within', 'width', 'waterDepth', 'evidence'];
 
 const getEvidenceName = (one: Evidence): string =>
 	one.name ?? ('near' in one ? one.near : 'count' in one ? `${one.count}Count` : 'inside' in one ? one.inside : 'pipeUnder' in one ? 'pipe' : one.between);
@@ -239,6 +247,9 @@ export function adjustRules<T extends Rule>(rules: readonly T[], changes: RuleCh
 
 		Object.entries({...rest, ...(within !== undefined && {within}), ...(width !== undefined && {width}), ...(waterDepth !== undefined && {waterDepth})})
 			.forEach(([key, value]) => check(`${rule.name}.${key}`, value));
+		Object.keys(rest).filter(key => !RuleNumbers.includes(key)).forEach(key => {
+			throw new Error(`Rule ${rule.name} has no ${key}`);
+		});
 		Object.entries(others).forEach(([name, values]) => {
 			const one = (rule.evidence as readonly Evidence[]).find(one => getEvidenceName(one) === name);
 

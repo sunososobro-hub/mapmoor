@@ -19,6 +19,9 @@ import {chooseGround, GroundMaterial, GroundSettings, isPartOfGround, PavementSi
 /** By rank: a driveway lies under a street, a street under a big road */
 const AsphaltLevels = [ZIndexMap.AsphaltRoadway, ZIndexMap.AsphaltDriveway, ZIndexMap.AsphaltLane, ZIndexMap.AsphaltRoadway];
 
+/** A way that is a part of the quay around it lies below the streets it leads into, and over all that is no road */
+const WharfLevel = 19.2;
+
 export default class VectorPolylineHandler implements Handler {
 	private readonly osmReference: OSMReference;
 	private readonly descriptor: VectorPolylineDescriptor;
@@ -96,7 +99,7 @@ export default class VectorPolylineHandler implements Handler {
 	private handleWharf(): Tile3DFeature[] {
 		const builder = new Tile3DProjectedGeometryBuilder(this.ground.materialNumbers);
 
-		builder.setZIndex(ZIndexMap.Wharf);
+		builder.setZIndex(WharfLevel);
 		builder.addRing(Tile3DRingType.Outer, this.vertices);
 		builder.addPath({
 			width: this.descriptor.width * this.mercatorScale, material: 'concrete', uvFollowRoad: false, uvScale: SlabSize * this.mercatorScale

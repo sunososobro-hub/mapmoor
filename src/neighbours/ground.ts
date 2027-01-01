@@ -1,7 +1,7 @@
 import type {VectorArea, VectorFeatureCollection, VectorNode} from '../vector.js';
 import type {GroundRule, Judgement, NeighbourKind, Rule} from '../neighbours.ts';
 import {getPieces, getStrip, subtract, toArea, unite, type Area} from '../tile3d/taiwan/polygons.ts';
-import {getReachOf, isWanted} from './judge.ts';
+import {type Box, getBoxGap, getNeeded, getReachOf, getReasons} from './judge.ts';
 import {getCorner, getTiles, type NearTile, type Place, Places} from './places.ts';
 import {isStreet, type Shapes, TileSize, Units} from './surroundings.ts';
 
@@ -150,28 +150,14 @@ function judge(rule: GroundRule, places: Places, isAllowed?: (x: number, y: numb
 
 /** Which tiles around have a say: those within reach of where there can be such ground on this one */
 export function getAskedForGround(rule: GroundRule, own: Shapes, unitsPerMeter: number): [number, number][] {
-	if (!isWanted(rule, own)) {
-		return [];
-	}
-
-	const [low, high] = [[Infinity, Infinity], [-Infinity, -Infinity]];
-
-	for (const points of [
-		...own.areas.filter(({kind}) => rule.needs.includes(kind)).flatMap(({rings}) => rings),
-		...own.lines.filter(({kind}) => rule.needs.includes(kind)).map(({points}) => points)
-	]) {
-		points.forEach((v, i) => [low[i % 2], high[i % 2]] = [Math.min(low[i % 2], v), Math.max(high[i % 2], v)]);
-	}
-
 	const reach = getReachOf(rule) * unitsPerMeter * 1.01;
-	// Ground lies within reach of what the rule needs, and looks as far again
-	const isNear = (from: number, axis: number): boolean =>
-		from <= Math.min(Units, high[axis] + reach) + reach && from + Units >= Math.max(0, low[axis] - reach) - reach;
+	const reasons = getReasons(rule, own) ?? [];
 
 	return [-1, 0, 1].flatMap(dy => [-1, 0, 1].map((dx): [number, number] => [dx, dy])).filter(([dx, dy]) => {
 		const {x, z} = getCorner(dx, dy);
 
-		return (dx || dy) && isNear(x, 0) && isNear(z, 1);
+		// Ground lies within reach of what the rule needs, and looks as far again
+		return (dx || dy) && reasons.some(box => getBoxGap(box, [x, x + Units, z, z + Units]) <= reach * 2);
 	});
 }
 
@@ -179,13 +165,10 @@ export function layGround(
 	{areas, polylines}: Pick<VectorFeatureCollection, 'areas' | 'polylines'>, own: Shapes, tileY: number, around: readonly NearTile[], rules: readonly Rule[],
 	isAllowed?: (rule: string, x: number, y: number) => boolean
 ): VectorArea[] {
-	const wanted = rules.filter((rule): rule is GroundRule => rule.kind === 'ground' && isWanted(rule, own));
-
-	if (wanted.length === 0) {
-		return [];
-	}
-
 	const places = new Places(getTiles(own, tileY, around));
+	const square: Box = [0, Units, 0, Units];
+	const wanted = rules.filter((rule): rule is GroundRule => rule.kind === 'ground' &&
+		getNeeded(rule, places.tiles)!.some(box => getBoxGap(box, square) <= rule.beside.within * places.tiles[0].unitsPerMeter));
 	/** Tile units in a meter */
 	const scale = places.tiles[0].unitsPerMeter / Units * TileSize;
 	const toMeters = (nodes: {x: number; y: number}[]): Point[] => nodes.map((n): Point => [n.x / scale, n.y / scale]);
