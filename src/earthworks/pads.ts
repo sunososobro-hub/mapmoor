@@ -113,6 +113,13 @@ const toSegment = (px: number, pz: number, a: Point, b: Point): number => {
 	return Math.sqrt(x * x + z * z);
 };
 
+const nearestOn = (px: number, pz: number, [ax, az]: Point, [bx, bz]: Point): Point => {
+	const [dx, dz] = [bx - ax, bz - az];
+	const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
+
+	return [ax + dx * t, az + dz * t];
+};
+
 const toRing = (x: number, z: number, ring: Point[]): number => {
 	let nearest = Infinity;
 
@@ -334,6 +341,9 @@ interface RoadAt {
 	isTouched: boolean;
 	walk: number;
 	isWalkTouched: boolean;
+	/** The nearest place on the middle of the road that `walk` is about, and how high that lies once it was asked for */
+	nearest: Point | null;
+	top?: number;
 }
 
 /** One of the grids the ground is drawn on */
@@ -357,7 +367,7 @@ class PadGrid {
 			const [x, z] = [cornerX * this.size, cornerZ * this.size];
 			const star = getStar(cornerX, cornerZ, this.size);
 
-			road = {edge: FarOff, isTouched: false, walk: FarOff, isWalkTouched: false};
+			road = {edge: FarOff, isTouched: false, walk: FarOff, isWalkTouched: false, nearest: null};
 
 			for (const line of this.lines.at(x, z)) {
 				// From there on it makes no difference
@@ -370,7 +380,11 @@ class PadGrid {
 				const [edge, walk] = [Math.max(0, away), Math.max(0, away - beside)];
 
 				road.edge = Math.min(road.edge, edge);
-				road.walk = Math.min(road.walk, walk);
+
+				if (walk < road.walk) {
+					road.walk = walk;
+					road.nearest = nearestOn(x, z, a, b);
+				}
 
 				if (walk <= this.size * Math.SQRT2 && !(road.isTouched && road.isWalkTouched)) {
 					const nearest = starTo(star, a, b);
@@ -391,6 +405,23 @@ class PadGrid {
 		const {edge, isTouched} = this.getRoad(cornerX, cornerZ);
 
 		return isTouched && (this.level === 0 || edge === 0 || edge < toHouse);
+	}
+
+	/**
+	 * Beside a road that is higher than the floor the ground stays level with it as far as a square reaches from its sidewalk, and then goes down
+	 * in an even face: along a line, not from one corner that is kept to the next one that is not. 1: nothing in the way of the cut
+	 */
+	private getFall(house: House, road: RoadAt, height: number): number {
+		const length = Math.max(this.size, Math.min(FaceLength[0], house.rise / FaceSlope));
+		const left = 1 - (road.walk - this.size * Math.SQRT2) / length;
+
+		if (left <= 0 || !road.nearest || height <= house.floor) {
+			return 1;
+		}
+
+		road.top ??= interpolate(road.nearest, this.size, (cornerX, cornerZ) => this.source.getGround(cornerX, cornerZ, 0));
+
+		return 1 - Math.max(0, Math.min(height, road.top) - house.floor) / (height - house.floor) * Math.min(1, left);
 	}
 
 	/** Is there any sidewalk between the walls and the other ends of the triangles around a corner under the house */
@@ -462,9 +493,7 @@ class PadGrid {
 			return 0;
 		}
 
-		// Next to a sidewalk the ground is level as far as a square reaches, and then goes down in an even face: along a line, not from corner to corner
-		const fall = Math.max(size, Math.min(FaceLength[0], house.rise / FaceSlope));
-		const most = this.level === 0 && !isIn ? Math.max(0, Math.min(1, (road.walk - size * Math.SQRT2) / fall)) : 1;
+		const most = this.level === 0 && !isIn ? this.getFall(house, road, height) : 1;
 
 		// Of those higher up the door stays level with its street, and the hill under them stays too
 		let free = Math.max(0, road.edge - Shoulder);

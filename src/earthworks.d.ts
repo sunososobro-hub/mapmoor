@@ -123,6 +123,8 @@ export interface Earthworks {
 	getChange(x: number, z: number): number;
 	/** Of made ground, 0..1 */
 	getShareAt(x: number, z: number): number;
+	/** Is this on a steep face that was cut for a house (`houses`): too steep for anything to stand on, and steeper than the hill was there */
+	isFace(x: number, z: number): boolean;
 }
 export interface EarthworksOptions {
 	strips: Strip[];

@@ -20,6 +20,8 @@ const MaxCorner = 16;
 /** Town: beside this share of the road, this far before and after a place, stand houses */
 const TownShare = 0.35;
 const TownWindow = 50;
+/** Between two places asked for a face that was cut for a house */
+const FaceStep = 0.6;
 /** Under the wall, so that no earth shows at its foot */
 const UnderWall = 0.3;
 /** A guessed stretch of concrete up to this long follows the paving stones beside it (#506) */
@@ -112,6 +114,8 @@ interface Sample {
 	/** On the asphalt of another road, or outside the tile */
 	isBlocked: boolean;
 	isMedian: boolean;
+	/** The ground falls away before the wall: what is paved ends here */
+	limit?: number;
 }
 
 function getDistance(x: number, z: number, [ax, az]: Point, [bx, bz]: Point): number {
@@ -336,7 +340,7 @@ function followNeighbours(ground: Ground[], buildings: number[]): boolean[] {
 /**
  * `roads` has every road and path, `buildings` and `land` (parks, fields, water) closed outlines.
  * `isUrban` says where a main road gets a sidewalk even without houses right beside it,
- * `getGround` where paving stones take the place of concrete
+ * `getGround` where paving stones take the place of concrete, `isFace` where the ground was cut too steep for either (#120)
  */
 export default function getPaving(
 	roads: TownRoad[],
@@ -344,7 +348,8 @@ export default function getPaving(
 	land: Point[][],
 	size: number,
 	isUrban: (x: number, z: number) => boolean,
-	getGround: (place: Forecourt) => Ground = (): Ground => false
+	getGround: (place: Forecourt) => Ground = (): Ground => false,
+	isFace: (x: number, z: number) => boolean = null
 ): Paving {
 	const segments = new Grid<Segment>();
 	const walls = new Grid<Wall>();
@@ -393,7 +398,20 @@ export default function getPaving(
 			const getWalkEnd = (i: number): number => Math.min(walkWidth, samples[i].wall + UnderWall);
 
 			// Where there is no house, up to the end of the shoulder
-			const getYardEnd = ({wall, shoulder}: Sample): number => wall < Infinity ? wall + UnderWall : shoulder;
+			const getYardEnd = ({wall, shoulder, limit = Infinity}: Sample): number => Math.min(limit, wall < Infinity ? wall + UnderWall : shoulder);
+
+			if (isFace) {
+				// A house below the road: behind the sidewalk begins the face down to it, and no forecourt hangs over its edge
+				for (const sample of samples) {
+					const {x, z, nx, nz} = sample;
+
+					for (let d = walkWidth; sample.limit === undefined && d < getYardEnd(sample); d += FaceStep) {
+						if (isFace(x + nx * d, z + nz * d)) {
+							sample.limit = walkWidth || LaneShoulder;
+						}
+					}
+				}
+			}
 
 			for (const run of getRuns(samples, sample => !sample.isBlocked && !sample.isMedian && getYardEnd(sample) > 0)) {
 				const tiled = followNeighbours(run.map(i => {
