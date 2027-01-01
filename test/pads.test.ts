@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import type { Earthworks, EarthworksBuffers, GetHeight, GroundPoint, Pad, RoadLine } from '../src/earthworks.d.ts';
+import type { Earthworks, EarthworksBuffers, GetHeight, GroundPoint, KeptLine, Pad, RoadLine } from '../src/earthworks.d.ts';
 import type { BuildingPiece } from '../src/buildings.d.ts';
 import { inside, load } from './built.ts';
 // @ts-ignore no types
@@ -10,11 +10,12 @@ import { materialNumbers } from './roadTile.mjs';
 
 // The ground under houses on a slope is cut level with their front (#120). The built code, as a game runs it
 const api: any = load();
-const { createCoast, createEarthworks, createEarthworksMap, cutInCell, getBuildingPads, getFirstCell, getGroundGrid, getRoadStrips, useEarthworks } = api;
+const { createCoast, createEarthworks, createEarthworksMap, cutInCell, getBuildingPads, getFirstCell, getGroundGrid, getKeptGround, getRoadStrips, useEarthworks } = api;
 const { cellSize: CellSize, tileCells: TileCells, levelSquares, levelOffsets, blockCorners, indexSide } = getGroundGrid();
 const TileSize = CellSize * TileCells, Square = CellSize / levelSquares[0];
 const { values } = inside(`export * as values from '../test/buildings/tin/values.ts';`);
 
+type GetFace = (x: number, z: number) => boolean;
 /** Rises 0.8 m for each meter to the north: too much for any house to hide in its walls */
 const steep: GetHeight = (x, z) => 50 + x * 0.8 + z * 0.03;
 const box = (x: number, z: number, deep: number, wide: number): GroundPoint[] => [[x, z], [x + deep, z], [x + deep, z + wide], [x, z + wide]];
@@ -186,6 +187,89 @@ describe('what stays', () => {
 	});
 });
 
+describe('a house below the road behind it', () => {
+	// The front looks down the hill at a lane; behind the house runs a street with a sidewalk, askew to the grid. 2.5 m is the sidewalk
+	const Beside = 2.5, dir: GroundPoint = [Math.sin(0.35), Math.cos(0.35)], out: GroundPoint = [dir[1], -dir[0]];
+	const at = (along: number, away: number): GroundPoint => [330 + dir[0] * along + out[0] * away, 305 + dir[1] * along + out[1] * away];
+	const upper: KeptLine = { points: [at(-120, 0), at(0, 0), at(120, 0)], halfWidth: 3, beside: Beside }, lane: KeptLine = { points: [at(-120, -28), at(120, -28)], halfWidth: 2, beside: 1.4 };
+	/** With its back wall so far from the edge of the sidewalk */
+	const below = (gap: number, walls?: number): Pad => {
+		const back = -3 - Beside - gap, corners = [at(-9, back - 11), at(9, back - 11), at(9, back), at(-9, back)];
+		return { outline: corners, front: [[corners[0]!, corners[1]!]], ...(walls && { walls }) };
+	};
+	const roads = [upper, lane], before = build(steep, roads, null), old = groundOf(before, steep);
+
+	for (const gap of [0.1, 1, 2.5, 5]) test(`keeps the whole sidewalk, ${gap} m from its back wall, and has no pit beside it`, () => {
+		const pad = below(gap), works = build(steep, roads, [pad]), ground = groundOf(works, steep), floor = highest(ground, along(pad.front[0]!));
+		let least = Infinity, pits = 0;
+
+		for (let t = -40; t <= 40; t += 0.4) {
+			for (let away = -3 - Beside; away <= 3 + Beside; away += 0.25) {
+				const [x, z] = at(t, away);
+				assert.equal(works.getChange(x, z), before.getChange(x, z), `${t} along, ${away} from the middle`);
+			}
+
+			// Over the first meter behind it: level with the sidewalk, all along
+			for (let d = 0.1; d < Math.min(1, gap); d += 0.2) {
+				const down = old(...at(t, -3 - Beside - d)) - ground(...at(t, -3 - Beside - d));
+				least = Math.min(least, -down);
+				pits += Number(down > 0.35);
+			}
+		}
+
+		assert.equal(pits, 0, `${least}`);
+		assert.ok(old(...at(0, -3)) - floor > 4, 'the street is a storey higher');
+		assert.ok(highest(ground, [at(0, -3 - Beside - gap - 5), at(-5, -3 - Beside - gap - 6), at(5, -3 - Beside - gap - 7)]) - floor < 0.05, 'and the house has its ground');
+	});
+
+	test('the sidewalk is what does it: a road that says nothing of one is kept as wide as it is', () => {
+		const works = build(steep, [{ ...upper, beside: undefined }, lane], [below(1)]);
+		let changed = 0;
+
+		for (let t = -9; t <= 9; t += 0.4) for (let away = -3 - Beside; away < -3; away += 0.25) changed += Number(works.getChange(...at(t, away)) !== before.getChange(...at(t, away)));
+		assert.ok(changed > 20, `${changed}`);
+	});
+
+	test('the face behind the sidewalk runs along it: as high at one place as at the next', () => {
+		const ground = groundOf(build(steep, roads, [below(9)]), steep);
+
+		for (const [d, most] of [[1, 0.5], [2, 1], [5, 2.2]] as const) {
+			const heights = Array.from({ length: 15 }, (_, i) => ground(...at(i - 7, -3 - Beside - d)) - old(...at(i - 7, 0)));
+			assert.ok(Math.max(...heights) - Math.min(...heights) < most, `${d}: ${Math.min(...heights)} to ${Math.max(...heights)}`);
+		}
+	});
+
+	test('where the street is higher than the roof the ground does not stand out of it, beyond the squares the sidewalk needs', () => {
+		const pad = below(4.5, 3), [low, free] = [pad, below(4.5)].map(one => groundOf(build(steep, roads, [one]), steep)), wall = along([pad.outline[2]!, pad.outline[3]!]);
+		const over = (ground: GetHeight): number => wall.filter(([x, z]) => ground(x, z) - highest(ground, along(pad.front[0]!)) > 3).length;
+
+		assert.ok(over(low!) < over(free!) / 2, `${over(low!)} of ${over(free!)}`);
+	});
+
+	test('isFace: where nothing can stand, and only there', () => {
+		const works = build(steep, roads, [below(9)]), [cx, cz] = at(0, -3 - Beside - 15);
+		let faces = 0;
+
+		for (const [x, z] of across([at(-25, -30), at(0, 0), [at(25, 10)[0], at(25, 10)[1]]], 1)) {
+			if (!works.isFace(x, z)) continue;
+			faces++;
+			assert.ok(works.getChange(x, z) < before.getChange(x, z), 'cut');
+		}
+
+		assert.ok(faces > 30, `${faces}`);
+		assert.ok(works.isFace(...at(0, -3 - Beside - 6)) && !works.isFace(cx, cz), 'the face, not the floor');
+		for (let t = -30; t <= 30; t++) for (const away of [-3 - Beside, 0, 3]) assert.ok(!works.isFace(...at(t, away)), 'not the street');
+		for (const none of [before, build(steep, [], null), build(steep, roads, [])]) assert.ok(!none.isFace(...at(0, -3 - Beside - 6)), 'a hill is no face, however steep');
+	});
+});
+
+test('getKeptGround: every road and path, with the sidewalk or the shoulder its class has', () => {
+	const line = (pathType: string, width: number, roadClass?: string): any => ({ descriptor: { type: 'path', pathType, width, roadClass }, nodes: [{ x: 1, y: 2 }, { x: 3, y: 4 }] });
+	const kept = getKeptGround({ scale: 2, polylines: [line('roadway', 8, 'secondary'), line('roadway', 4, 'residential'), line('footway', 2), { descriptor: { type: 'waterway', width: 3 }, nodes: [] }] });
+
+	assert.deepEqual(kept.map(({ points, halfWidth, beside }: KeptLine) => [points, halfWidth, beside]), [[[[1, 2], [3, 4]], 8, 5.2], [[[1, 2], [3, 4]], 4, 2.8], [[[1, 2], [3, 4]], 2, undefined]]);
+});
+
 test('with no road on the map near it the face is the same', () => {
 	// The game may say where the front is for reasons of its own
 	const ground = groundOf(build(steep, [], [house(300, 300)]), steep), floor = highest(ground, along(house(300, 300).front[0]!));
@@ -262,6 +346,47 @@ describe('a real town on a made-up hill', () => {
 		assert.ok(pads.length > 200);
 		assert.ok(over(old) > 60, `${over(old)}`);
 		assert.ok(over(ground) < over(old) / 4, `${over(old)} -> ${over(ground)}`);
+	});
+
+	test('no sidewalk and no shoulder is touched, and nothing of the street stands on a face', async () => {
+		const { map, town, roads, pads } = await plan(), kept: KeptLine[] = getKeptGround({ polylines: town.polylines, scale });
+		const before = build(hill, roads, null), after = createEarthworks({ strips: getRoadStrips(roads, TileSize, hill), getNatural: hill, houses: { pads, kept } }), part1 = build(hill, roads, pads);
+		// What `createStreet` paves, as triangles: the middle of each that is no house
+		const street = (isFace: GetFace | null): any[] => {
+			const part = api.createStreet({ map: { nodes: [], ...map }, x, y, scale, ground: { materialNumbers: materialNumbers(api) }, scooterColors: 8, houseWidth: 4.5, lots: town.lots, isFace });
+			part.getRequestedHeightPositions()?.callback(new Float64Array(1e5));
+			return part.getFeatures();
+		};
+		const isFace: GetFace = (px, pz) => after.isFace(px, pz), all = street(null), free = street(isFace);
+		const standing = (features: any[]): any[] => features.filter(f => f.type === 'instance' && f.instanceType !== 'wire' && isFace(f.x, f.z));
+
+		assert.ok(standing(all).length > 5, `${standing(all).length}`);
+		assert.equal(standing(free).length, 0);
+		assert.deepEqual(street(() => false).length, all.length);
+
+		const isBuilt = ([px, pz]: GroundPoint): boolean => pads.some(({ outline }) => outline.reduce((is, b, i) => {
+			const a = outline[(i + outline.length - 1) % outline.length]!;
+			return a[1] > pz !== b[1] > pz && px < a[0] + (pz - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) ? !is : is;
+		}, false));
+		const count = (works: Earthworks): [cut: number, all: number] => {
+			let [cut, all] = [0, 0];
+
+			for (const { points, halfWidth, beside = 0 } of kept) for (let i = 1; beside > 0 && i < points.length; i++) {
+				const [[ax, az], [bx, bz]] = [points[i - 1]!, points[i]!], length = Math.hypot(bx - ax, bz - az) || 1;
+				for (let t = 0; t <= length; t += 2) for (const side of [-1, 1]) for (const d of [0.3, 0.6, 0.9]) {
+					const off = side * (halfWidth + beside * d), [px, pz] = [ax + (bx - ax) * t / length - (bz - az) / length * off, az + (bz - az) * t / length + (bx - ax) / length * off];
+					if (Math.min(px, pz) < 0 || Math.max(px, pz) > TileSize || isBuilt([px, pz])) continue;
+					all++;
+					cut += Number(works.getChange(px, pz) !== before.getChange(px, pz));
+				}
+			}
+
+			return [cut, all];
+		};
+
+		assert.ok(count(part1)[0] > 50, 'without `beside` they are cut');
+		assert.equal(count(after)[0], 0);
+		assert.ok(count(after)[1] > 2000);
 	});
 
 	test('with isGroundCut the floors are those of the front, whatever is left behind the house', async () => {

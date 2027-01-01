@@ -33,6 +33,17 @@ test('a lane has concrete but no sidewalk, open country has neither', () => {
 	expect(covers(getPaving([main], [], [], 600, always).walks, 40, 104)).toBe(true);
 });
 
+test('before a face cut for a house below the road the concrete ends with the sidewalk', () => {
+	const pave = (isFace: (x: number, z: number) => boolean) => getPaving([main], row, [], 600, never, undefined, isFace);
+	const {walks, yards} = pave((x, z) => x > 40 && z > 107);
+
+	expect(walks).toEqual(pave(never).walks);
+	expect(pave(never)).toEqual(getPaving([main], row, [], 600, never));
+	expect(covers(yards, 30, 106.5)).toBe(true);
+	expect(covers(yards, 50, 106.5)).toBe(false);
+	expect(covers(walks, 50, 104)).toBe(true);
+});
+
 test('stops at a side road and a field', () => {
 	const side = road('residential', [[80, 60], [80, 140]]);
 	const {walks} = getPaving([main, side], row, [], 600, never);
