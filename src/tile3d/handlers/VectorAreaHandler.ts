@@ -808,6 +808,10 @@ export default class VectorAreaHandler implements Handler {
 
 		const geometry = builder.getGeometry();
 		geometry.isFlagged = this.settings.buildings.flagBuilding?.(this.descriptor.buildingKind);
+		// Only where it is not where the walls start: a game that opens the house puts its floor here (#69)
+		if (this.settings.buildings?.floorToRoad) {
+			geometry.floorHeight = facadeMinHeight * this.mercatorScale;
+		}
 
 		const features: Tile3DFeature[] = [
 			geometry,

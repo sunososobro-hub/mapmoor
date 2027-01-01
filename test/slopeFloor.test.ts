@@ -62,6 +62,14 @@ describe('a drawn house', () => {
 		assert.equal(floorOf(build(house([West], { buildingFoundation: false }), gentle, true)), 0, 'with heights on the map too');
 	});
 
+	test('tells the game where its ground floor is, with floorToRoad only', () => {
+		const floors = (pieces: BuildingPiece[]): (number | undefined)[] => pieces.map(p => p.floorHeight === undefined ? undefined : Math.round(p.floorHeight / 2 * 1000) / 1000);
+
+		assert.deepEqual(floors(build(house([West]), gentle, true)), [0]);
+		assert.deepEqual(floors(build(house([East]), gentle, true)), [2.4]);
+		assert.deepEqual(floors(build(house([West]), gentle)), [undefined]);
+	});
+
 	test('let into the hill by no more than half its walls', () => {
 		const steep: Land = x => (x - 100) * 0.5;
 

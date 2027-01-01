@@ -12,4 +12,6 @@ export default interface Tile3DExtrudedGeometry extends Tile3DFeature {
 	idBuffer: Uint32Array;
 	/** What `flagBuilding` of the game said (hooks.ts) */
 	isFlagged?: boolean;
+	/** With `floorToRoad`: the height of the ground floor, above the sea (#69) */
+	floorHeight?: number;
 }
