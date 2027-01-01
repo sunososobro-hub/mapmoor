@@ -97,6 +97,17 @@ export default class VectorTileAreaQualifierFactory extends AbstractQualifierFac
 			}];
 		}
 
+		if (tags.type === 'woodFill') {
+			return [{
+				type: QualifierType.Descriptor,
+				data: {
+					type: 'forest',
+					treeType: getTreeType(tags),
+					isFilled: true
+				}
+			}];
+		}
+
 		if (tags.type === 'sand') {
 			return [{
 				type: QualifierType.Descriptor,

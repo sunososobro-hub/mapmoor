@@ -78,9 +78,18 @@ export const PBFTagTypesMap: TagTypesMap = {
 	lampSupport: TagTypes.String
 } as const;
 
+/** Woods that are not in OpenStreetMap (docs/woods.md). Older tiles have no such layer */
+const WoodFill = 'woodFill';
+
 export default class PBFVectorFeatureProvider implements FeatureProvider<VectorFeatureCollection> {
-	/** @param fetchTileData the bytes of a tile, null when there is none */
-	public constructor(private readonly fetchTileData: FetchVectorTile) {
+	/**
+	 * @param fetchTileData the bytes of a tile, null when there is none
+	 * @param options.filledWoods also read the woods OpenStreetMap does not have, as forests with `isFilled`. Left out: as if they were not there
+	 */
+	public constructor(
+		private readonly fetchTileData: FetchVectorTile,
+		private readonly options: {filledWoods?: boolean} = {}
+	) {
 	}
 
 	public async getCollection(
@@ -120,6 +129,12 @@ export default class PBFVectorFeatureProvider implements FeatureProvider<VectorF
 
 		const pbf = new Pbf(data);
 		const obj = proto.read(pbf) as PBFTile;
+
+		if (!this.options.filledWoods) {
+			obj.layers = obj.layers.filter(({name}) => name !== WoodFill);
+		} else if (types?.includes('forest')) {
+			types = [...types, WoodFill];
+		}
 
 		if (types) {
 			for (const layer of obj.layers) {

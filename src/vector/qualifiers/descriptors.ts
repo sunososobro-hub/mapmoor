@@ -84,6 +84,8 @@ export interface VectorAreaDescriptor {
 	surface?: string;
 	pitchType?: 'generic' | 'football' | 'basketball' | 'tennis';
 	treeType?: TreeType;
+	/** A forest that is not in OpenStreetMap but in a map of land cover (`filledWoods` of the reader, docs/woods.md) */
+	isFilled?: boolean;
 	buildingLevels?: number;
 	buildingHeight?: number;
 	buildingMinHeight?: number;
