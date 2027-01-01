@@ -55,6 +55,13 @@ describe('Taiwan building style', () => {
 		expect(untagged).toEqual(copy);
 	});
 
+	it('should draw the levels of untagged houses from the range the game gives', () => {
+		const levels = ids.map(id => getTaiwanBuildingStyle(untagged, {id, ...house}, [2, 3]).descriptor.buildingLevels);
+
+		expect([...new Set(levels)].sort()).toEqual([2, 3]);
+		expect(getTaiwanBuildingStyle(untagged, {id: 7, ...house}, [2, 4])).toEqual(getTaiwanBuildingStyle(untagged, {id: 7, ...house}));
+	});
+
 	it('should respect explicit tags', () => {
 		const tagged: VectorAreaDescriptor = {
 			...untagged, buildingFoundation: false, buildingLevels: 5, buildingHeight: 17,

@@ -52,7 +52,8 @@ function pick(list: readonly number[], random: number): number {
 export default function getTaiwanBuildingStyle(
 	descriptor: VectorAreaDescriptor,
 	{id, area, rectangularity, isCourtyard}: {id: number; area: number; rectangularity: number; isCourtyard?: boolean},
-	colors: BuildingColors
+	colors: BuildingColors,
+	houseLevels: readonly [number, number] = [HouseMinLevels, HouseMaxLevels]
 ): TaiwanBuildingStyle {
 	const result: VectorAreaDescriptor = {...descriptor};
 
@@ -129,7 +130,8 @@ export default function getTaiwanBuildingStyle(
 	const isHeightUntagged = descriptor.buildingFoundation;
 
 	if (isHouseSized && isHeightUntagged && descriptor.buildingRoofHeight === 0) {
-		const levels = HouseMinLevels + Math.floor(levelsRandom * (HouseMaxLevels - HouseMinLevels + 1));
+		const [least, most] = houseLevels;
+		const levels = least + Math.floor(levelsRandom * (most - least + 1));
 
 		result.buildingLevels = levels;
 		result.buildingHeight = levels * HouseLevelHeight;

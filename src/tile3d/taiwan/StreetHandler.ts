@@ -6,7 +6,7 @@ import {ZIndexMap} from '../features/Tile3DProjectedGeometry.ts';
 import Tile3DProjectedGeometryBuilder from '../builders/Tile3DProjectedGeometryBuilder.ts';
 import {Tile3DRingType} from '../builders/Tile3DRing.ts';
 import WireGroupBuilder from '../builders/WireGroupBuilder.ts';
-import {getOwnMaterial, GroundMaterial, GroundSettings, PavementSize, SlabSize} from '../groundMaterials.ts';
+import {getOwnMaterial, GroundMaterial, GroundSettings, isPartOfGround, PavementSize, SlabSize} from '../groundMaterials.ts';
 import {NodeType} from '../../powerline-graph/PowerlineNode.ts';
 import Vec2 from '../../math/Vec2.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
@@ -403,7 +403,7 @@ export default class StreetHandler implements Handler {
 			roads: this.collection.polylines
 				.filter(({descriptor}) => descriptor.type === 'path' && descriptor.pathType === 'roadway')
 				.map(({descriptor, nodes}) => (
-					{points: toPoints(nodes), halfWidth: (descriptor.width || 6) / 2, roadClass: descriptor.roadClass}
+					{points: toPoints(nodes), halfWidth: (descriptor.width || 6) / 2, roadClass: isPartOfGround(descriptor) ? null : descriptor.roadClass}
 				)),
 			harbours: toOutlines([...this.shore.basins, ...this.shore.ports]),
 			water: toOutlines(this.shore.water),
@@ -719,7 +719,8 @@ export default class StreetHandler implements Handler {
 			}
 
 			const isRailway = descriptor.pathType === 'railway';
-			const isRoad = descriptor.pathType === 'roadway' && TownClasses.includes(descriptor.roadClass);
+			// Nothing stands or is painted along a way over a quay; it is still kept clear
+			const isRoad = descriptor.pathType === 'roadway' && TownClasses.includes(descriptor.roadClass) && !isPartOfGround(descriptor);
 
 			paths.push({
 				points: nodes.map(node => [node.x / this.mercatorScale, node.y / this.mercatorScale]),
@@ -729,7 +730,7 @@ export default class StreetHandler implements Handler {
 				id: osmReference?.id || 0,
 				isFootway: descriptor.pathType === 'footway' || descriptor.pathType === 'cycleway',
 				isRoadway: descriptor.pathType === 'roadway',
-				pathClass: descriptor.roadClass,
+				pathClass: isPartOfGround(descriptor) ? undefined : descriptor.roadClass,
 				oneway: descriptor.pathType !== 'roadway' ? 0 : descriptor.lanesBackward === 0 ? 1 : descriptor.lanesForward === 0 ? -1 : 0
 			});
 		}

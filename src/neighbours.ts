@@ -1,17 +1,25 @@
-// What a mapped line really is, judged by what lies around it and not only by its own tag (#43): a "stream" between houses is a ditch,
-// a "path" far from any house is a trail. Only a type, how sure it is and the sizes that follow come out: how it looks is up to the game.
+// What a mapped line or a piece of bare ground really is, judged by what lies around it and not only by its own tag (#43, #78): a "stream"
+// between houses is a ditch, a "path" far from any house is a trail, a "service" road on a mole is its concrete. Only a type, how sure it is
+// and the sizes that follow come out: how it looks is up to the game.
 //
 // Two tiles that share a line have to agree about it. So everything is worked out in whole numbers from the pieces a tile has within its
 // own square, every judgement looks no further than `getReach`, and the tiles within that reach are asked for (`getTilesToAsk`).
-import type {VectorFeatureCollection, VectorPolyline} from './vector.js';
+import type {GroundChoices} from './materials.ts';
+import type {VectorArea, VectorFeatureCollection, VectorPolyline} from './vector.js';
 import {getSurroundings as read, type Shapes} from './neighbours/surroundings.ts';
-import {getAsked, getReachOf, judge} from './neighbours/judge.ts';
+import {getAskedForLines, getReachOf, judge} from './neighbours/judge.ts';
+import {getAskedForGround, layGround} from './neighbours/ground.ts';
+import {getUnitsPerMeter} from './neighbours/places.ts';
 
-/** What can be a neighbour. 'building' has its parts with it, 'roadway' is for cars, 'path' is every other way */
-export type NeighbourKind = 'building' | 'roadway' | 'path' | 'waterway' | 'water' | 'forest' | 'farmland' | 'park' | 'paved';
+/**
+ * What can be a neighbour. 'building' has its parts with it, 'roadway' is for cars, 'path' is every other way. 'street': the roadways that are not
+ * `service` or `track`. 'basin': the water of a harbour, which is 'water' as well; 'port': its land, 'breakwater' apart
+ */
+export type NeighbourKind = 'building' | 'roadway' | 'path' | 'waterway' | 'water' | 'forest' | 'farmland' | 'park' | 'paved' |
+	'street' | 'basin' | 'port' | 'breakwater';
 
-/** One reason for (or, with a negative weight, against) the first type. Each gives 0 to 1, times `weight`. Meters */
-export type Evidence = {weight: number} & (
+/** One reason for (or, with a negative weight, against) the first type. Each gives 0 to 1, times `weight`. `name`: for `adjustRules`. Meters */
+export type Evidence = {weight: number; name?: string} & (
 	/** From nothing at `none` meters from the edge of the nearest one up to 1 at `full` */
 	{near: NeighbourKind; full: number; none: number} |
 	/** How many of them lie within `within` meters: 1 from `full` on. A single farm is not a village */
@@ -19,7 +27,9 @@ export type Evidence = {weight: number} & (
 	/** On such ground */
 	{inside: NeighbourKind} |
 	/** Near a loose end of such a line that stops beside a road: it goes on in a pipe. The tiles leave out what is under the ground */
-	{pipeUnder: NeighbourKind; within: number; none: number}
+	{pipeUnder: NeighbourKind; within: number; none: number} |
+	/** On a strip with one of the first on this side and one of `and` right across: up to `full` meters wide 1, from `none` on nothing */
+	{between: NeighbourKind; and: readonly NeighbourKind[]; full: number; none: number}
 );
 
 /** What a line gets with its type. `width` only where the map gives none */
@@ -30,12 +40,23 @@ export interface JudgedType {
 	waterDepth?: number;
 	/** What it is made of, a name of `MaterialNames` */
 	material?: string;
+	/** No way of its own but a part of that ground: no lanes, no paint, nothing that stands along a road. `layQuays` lays it with the rest */
+	partOf?: 'quay';
+	/** Left as the map has it, without `judged` */
+	isAsMapped?: boolean;
 }
+
+/** What can be said of a place that is on no line */
+export type PlaceEvidence = Exclude<Evidence, {pipeUnder: NeighbourKind}>;
 
 export interface NeighbourRule {
 	name: string;
-	/** The lines it is about: their kind, and the class the map gives them (`waterwayType` or `pathClass`) */
-	kind: 'waterway' | 'path';
+	/** The lines it is about: their kind, and the class the map gives them (`waterwayType`, `pathClass` or `roadClass`) */
+	kind: 'waterway' | 'path' | 'roadway';
+	/** It is about what lies near one of these: nothing else is looked at. Left out: everything is */
+	needs?: readonly NeighbourKind[];
+	/** A tile with none of `needs` on it asks those around only beside one of these, where there can be one just over the edge */
+	hints?: readonly NeighbourKind[];
 	judged: readonly string[];
 	/** The map says it already: 1 is the first type, 0 the second. They keep their tag and have a say in what is joined to them */
 	tagged?: Readonly<Record<string, 0 | 1>>;
@@ -52,7 +73,30 @@ export interface NeighbourRule {
 	second: JudgedType;
 }
 
-/** What `typeLines` adds to the descriptor of a line */
+/** What bare ground is: land the map says nothing about */
+export interface GroundRule {
+	name: string;
+	kind: 'ground';
+	/** As in `NeighbourRule` */
+	needs: readonly NeighbourKind[];
+	hints?: readonly NeighbourKind[];
+	/** Only so near to one of these. Meters */
+	beside: {kind: NeighbourKind; within: number};
+	/** Not across one of these from there: the middle of a line, or the edge of an area, also where the way ends at it */
+	stoppedBy?: readonly NeighbourKind[];
+	evidence: readonly PlaceEvidence[];
+	/** Such ground from this sum on */
+	threshold: number;
+	first: JudgedType;
+	/** It is asked for at the corners of so many squares a side of the tile, a power of two: 128 when left out, 4.4 m in Taiwan */
+	squares?: number;
+	/** Smaller pieces are left out. Square meters, 6 when left out */
+	minSize?: number;
+}
+
+export type Rule = NeighbourRule | GroundRule;
+
+/** What `typeLines` adds to the descriptor of a line, and `typeGround` to that of an area */
 export interface Judgement extends JudgedType {
 	rule: string;
 	/** 0 to 1: how far from the other answer */
@@ -96,14 +140,146 @@ export const pathRule: NeighbourRule = {
 	second: {type: 'trail', material: 'soil'}
 };
 
-/** All the rules there are. More can come: a game that wants certain ones names them */
+/** What `typeLines` goes by when it is not told: as it has always been. The others are in `getSurroundingRules` */
 export const neighbourRules: readonly NeighbourRule[] = Object.freeze([waterwayRule, pathRule]);
+
+/** Land between the basin of a harbour and the sea or a breakwater: a mole */
+const Mole = {between: 'basin', and: ['water', 'breakwater'], full: 35, none: 55} as const;
+
+/** A `service` road without a surface on a mole, a quay or a port is no road of asphalt: it is part of the concrete */
+export const wharfRoadRule: NeighbourRule = {
+	name: 'wharfRoad', kind: 'roadway', judged: ['service', 'track'], needs: ['basin', 'port', 'breakwater'], hints: ['water'], isSurfaceTrusted: true,
+	evidence: [
+		{name: 'mole', ...Mole, weight: 0.6},
+		{name: 'basin', near: 'basin', full: 8, none: 25, weight: 0.5},
+		{name: 'port', inside: 'port', weight: 0.6},
+		{name: 'onBreakwater', inside: 'breakwater', weight: 0.5},
+		{name: 'breakwater', near: 'breakwater', full: 4, none: 12, weight: 0.4},
+		// The lanes of a car park are its asphalt
+		{name: 'paved', inside: 'paved', weight: -0.6},
+		{name: 'forest', inside: 'forest', weight: -0.4}
+	],
+	window: 30, threshold: 0.4,
+	first: {type: 'wharf', material: 'concrete', partOf: 'quay'},
+	second: {type: 'road', isAsMapped: true}
+};
+
+/** The ground of a mole from edge to edge. Along any basin `layQuays` has the first 10 m anyway */
+export const wharfRule: GroundRule = {
+	name: 'wharf', kind: 'ground', needs: ['basin'], hints: ['water', 'breakwater'], beside: {kind: 'basin', within: 55}, stoppedBy: ['street', 'path'],
+	evidence: [
+		{name: 'mole', ...Mole, weight: 0.6},
+		{name: 'basin', near: 'basin', full: 5, none: 30, weight: 0.4},
+		{name: 'park', inside: 'park', weight: -0.4},
+		{name: 'forest', inside: 'forest', weight: -0.5}
+	],
+	threshold: 0.5, squares: 64, first: {type: 'wharf', material: 'concrete', partOf: 'quay'}
+};
+
+/** Shingle between a road and the sea (tin-apocalypse#780). The tiles do not tell the sea from a pond, or a beach from a cliff: `isAllowed` has to */
+export const shoreRule: GroundRule = {
+	name: 'shore', kind: 'ground', needs: ['water'], beside: {kind: 'water', within: 26},
+	// Where the nearest water is a basin there is a quay, and no shore behind it
+	stoppedBy: ['roadway', 'basin'],
+	evidence: [
+		{name: 'water', near: 'water', full: 14, none: 26, weight: 0.5},
+		{name: 'road', near: 'roadway', full: 50, none: 65, weight: 0.4},
+		{name: 'port', inside: 'port', weight: -1}
+	],
+	threshold: 0.65, first: {type: 'shore', material: 'gravel'}
+};
+
+/** Between houses that stand close together. One house in the fields has none */
+export const yardRule: GroundRule = {
+	name: 'yard', kind: 'ground', needs: ['building'], beside: {kind: 'building', within: 8}, stoppedBy: ['roadway'],
+	evidence: [
+		{name: 'gap', count: 'building', within: 8, full: 2, weight: 0.6},
+		{name: 'house', near: 'building', full: 2, none: 8, weight: 0.3},
+		{name: 'village', count: 'building', within: 50, full: 6, weight: 0.3},
+		{name: 'park', inside: 'park', weight: -0.6},
+		{name: 'farmland', inside: 'farmland', weight: -0.6},
+		{name: 'forest', inside: 'forest', weight: -0.6}
+	],
+	threshold: 0.9, squares: 256, first: {type: 'yard', material: 'concrete'}
+};
+
+/** Along a wood, away from houses and roads, its floor goes on a little */
+export const woodsideRule: GroundRule = {
+	name: 'woodside', kind: 'ground', needs: ['forest'], beside: {kind: 'forest', within: 10}, stoppedBy: ['roadway'],
+	evidence: [
+		{name: 'forest', near: 'forest', full: 2, none: 10, weight: 1},
+		{name: 'house', near: 'building', full: 5, none: 15, weight: -0.6},
+		{name: 'road', near: 'roadway', full: 2, none: 8, weight: -0.4}
+	],
+	threshold: 0.5, first: {type: 'woodside', material: 'forest_floor'}
+};
+
+const allRules: readonly Rule[] = Object.freeze([waterwayRule, pathRule, wharfRoadRule, wharfRule, shoreRule, yardRule, woodsideRule]);
+
+/** All the rules there are, for lines and for ground. More can come: a game names those it wants. Of two about the same thing the first counts */
+export function getSurroundingRules(): readonly Rule[] {
+	return allRules;
+}
+
+/** Other numbers for a rule, by its name; for a piece of evidence by the name that has, or what it is about (`building` for `{near: 'building'}`) */
+export type RuleChanges = Readonly<Record<string, Partial<Record<'threshold' | 'window' | 'maxWidth' | 'squares' | 'minSize' | 'within' | 'width' | 'waterDepth', number>> & {
+	evidence?: Readonly<Record<string, Partial<Record<'weight' | 'full' | 'none' | 'within', number>>>>;
+}>>;
+
+const RuleNumbers = ['threshold', 'window', 'maxWidth', 'squares', 'minSize', 'within', 'width', 'waterDepth', 'evidence'];
+
+const getEvidenceName = (one: Evidence): string =>
+	one.name ?? ('near' in one ? one.near : 'count' in one ? `${one.count}Count` : 'inside' in one ? one.inside : 'pipeUnder' in one ? 'pipe' : one.between);
+
+/** The rules with some of their numbers changed: what a game has in its settings. Throws at a name or a number there is not, so a slip does not go unseen */
+export function adjustRules<T extends Rule>(rules: readonly T[], changes: RuleChanges): T[] {
+	const check = (name: string, value: unknown): void => {
+		if (typeof value !== 'number' || !Number.isFinite(value)) {
+			throw new Error(`Rule ${name} needs a number`);
+		}
+	};
+
+	Object.keys(changes).filter(name => !rules.some(rule => rule.name === name)).forEach(name => {
+		throw new Error(`There is no rule ${name}`);
+	});
+
+	return rules.map(rule => {
+		const {evidence: others = {}, within, width, waterDepth, ...rest} = changes[rule.name] ?? {};
+
+		Object.entries({...rest, ...(within !== undefined && {within}), ...(width !== undefined && {width}), ...(waterDepth !== undefined && {waterDepth})})
+			.forEach(([key, value]) => check(`${rule.name}.${key}`, value));
+		Object.keys(rest).filter(key => !RuleNumbers.includes(key)).forEach(key => {
+			throw new Error(`Rule ${rule.name} has no ${key}`);
+		});
+		Object.entries(others).forEach(([name, values]) => {
+			const one = (rule.evidence as readonly Evidence[]).find(one => getEvidenceName(one) === name);
+
+			if (!one) {
+				throw new Error(`Rule ${rule.name} has no evidence ${name}`);
+			}
+
+			Object.entries(values).forEach(([key, value]) => {
+				if (!(key in one)) {
+					throw new Error(`Evidence ${rule.name}.${name} has no ${key}`);
+				}
+
+				check(`${rule.name}.${name}.${key}`, value);
+			});
+		});
+
+		return {
+			...rule, ...rest, ...(rule.kind === 'ground' && within !== undefined && {beside: {...rule.beside, within}}),
+			first: {...rule.first, ...(width !== undefined && {width}), ...(waterDepth !== undefined && {waterDepth})},
+			evidence: (rule.evidence as readonly Evidence[]).map(one => ({...one, ...others[getEvidenceName(one)]}))
+		} as T;
+	});
+}
 
 /** The `type` tags to read of a tile that is only a neighbour, for `getFeaturesOfTypes`: everything a `NeighbourKind` is made of */
 export function getNeighbourTileTypes(): string[] {
 	return [
 		'building', 'path', 'waterway', 'water', 'forest', 'scrub', 'farmland', 'garden', 'fairway', 'pitch', 'playground', 'dogPark', 'parking', 'bridge',
-		'apron', 'pier'
+		'apron', 'pier', 'harbourBasin', 'harbourLand'
 	];
 }
 
@@ -113,13 +289,26 @@ export function getSurroundings(map: Pick<VectorFeatureCollection, 'polylines' |
 }
 
 /** How far a rule looks, in meters */
-export function getReach(rule: NeighbourRule): number {
+export function getReach(rule: Rule): number {
 	return getReachOf(rule);
 }
 
+const isForLines = (rule: Rule): rule is NeighbourRule => rule.kind !== 'ground';
+
 /** Which of the eight tiles around are needed, as [x, y] steps of the tile numbers; none when there is nothing to judge near that side */
-export function getTilesToAsk(own: Surroundings, tileY: number, rules: readonly NeighbourRule[] = neighbourRules): [number, number][] {
-	return getAsked(own.shapes as Shapes, tileY, rules);
+export function getTilesToAsk(own: Surroundings, tileY: number, rules: readonly Rule[] = neighbourRules): [number, number][] {
+	const shapes = own.shapes as Shapes;
+	const asked = [getAskedForLines(shapes, tileY, rules.filter(isForLines))];
+
+	for (const rule of rules) {
+		if (!isForLines(rule)) {
+			asked.push(getAskedForGround(rule, shapes, getUnitsPerMeter(tileY)));
+		}
+	}
+
+	// In the order of the rows, each once
+	return asked[0].concat(asked.slice(1).flat().filter(([dx, dy], i, all) =>
+		![...asked[0], ...all.slice(0, i)].some(other => other[0] === dx && other[1] === dy)));
 }
 
 export interface NeighbourTile {
@@ -129,14 +318,32 @@ export interface NeighbourTile {
 	surroundings: Surroundings;
 }
 
+const toShapes = (around: readonly NeighbourTile[]): {dx: number; dy: number; shapes: Shapes}[] =>
+	around.map(({dx, dy, surroundings}) => ({dx, dy, shapes: surroundings.shapes as Shapes}));
+
 /**
  * The lines of a tile, cut where their type changes, with `descriptor.judged` on those a rule is about, and the width and `material`
  * that go with it. Lines no rule is about are the same objects as before, and so is the whole list if there is none.
- * A tile around that is missing is taken for empty land.
+ * A tile around that is missing is taken for empty land. Rules for ground are left out.
+ * `choices`: the game's table; a line that is in it is left alone, as it says what that is made of.
  */
 export function typeLines(
 	map: Pick<VectorFeatureCollection, 'polylines' | 'areas'>, tileY: number, around: readonly NeighbourTile[] = [],
-	{rules = neighbourRules, own = getSurroundings(map)}: {rules?: readonly NeighbourRule[]; own?: Surroundings} = {}
+	{rules = neighbourRules, own = getSurroundings(map), choices = {}}: {rules?: readonly Rule[]; own?: Surroundings; choices?: GroundChoices} = {}
 ): VectorPolyline[] {
-	return judge(map.polylines, own.shapes as Shapes, tileY, around.map(({dx, dy, surroundings}) => ({dx, dy, shapes: surroundings.shapes as Shapes})), rules);
+	return judge(map.polylines, own.shapes as Shapes, tileY, toShapes(around), rules.filter(isForLines), ({osmReference}) =>
+		!!osmReference && Object.prototype.hasOwnProperty.call(choices, `${osmReference.type === 3 ? 'relation' : 'way'}/${osmReference.id}`));
+}
+
+/**
+ * Areas to add for ground the map says nothing about, one or more for each rule that finds some: `type: 'ground'` with a `material`, which
+ * `createAreas` draws under all the map has, or land of a harbour for `layQuays` where the rule says `partOf: 'quay'`. Nothing in them is water
+ * or on what the map draws. `isAllowed`: what only the game knows of a place, in units of the tile (x to the north, y to the east).
+ * Call it with the map as it came, as `typeLines`.
+ */
+export function typeGround(
+	map: Pick<VectorFeatureCollection, 'polylines' | 'areas'>, tileY: number, around: readonly NeighbourTile[] = [],
+	{rules, own = getSurroundings(map), isAllowed}: {rules: readonly Rule[]; own?: Surroundings; isAllowed?: (rule: string, x: number, y: number) => boolean}
+): VectorArea[] {
+	return layGround(map, own.shapes as Shapes, tileY, toShapes(around), rules, isAllowed);
 }
