@@ -13,10 +13,10 @@ const root = path.resolve(import.meta.dirname, '../..'), dir = mkdtempSync(path.
 globalThis.Mapmoor = new Function(`${readFileSync(path.join(root, 'dist/mapmoor.js'), 'utf8')}\nreturn Mapmoor;`)();
 globalThis.self ??= globalThis;
 
-const names = ['Tile3DFromVectorProvider:lib/tile-processing/tile3d/providers/Tile3DFromVectorProvider', 'EarthworksMap:lib/earthworks/EarthworksMap',
+const names = ['Tile3DFromVectorProvider:lib/tile-processing/tile3d/providers/Tile3DFromVectorProvider', 
 	'TerrainHeightProvider:app/terrain/TerrainHeightProvider', 'OwnElevationFetcher:app/terrain/OwnElevationFetcher', 'Config:app/Config'];
 const entry = names.map(n => n.split(':')).map(([name, from]) => `export {default as ${name}} from '~/${from}';`).join('') +
-	"export * from '~/app/terrain/islandLand'; export {toMap, showIsland} from '~/lib/scenery/island'; export {setMapmoor} from '~/lib/mapmoor'; export {getFirstCell} from '~/lib/earthworks/EarthworksMap';";
+	"export * from '~/app/terrain/islandLand'; export {toMap, showIsland} from '~/lib/scenery/island'; export {setMapmoor} from '~/lib/mapmoor';";
 async function bundle(name, tin) {
 	const outfile = path.join(dir, `${name}.mjs`);
 	await build({
@@ -90,7 +90,7 @@ async function buildTile({code, heights, footbridges}, x, y, isIsland) {
 		...(isIsland && {finePromise: ask((a, b) => code.getIslandLand(a, b) ?? NaN)})};
 	const t = performance.now(), tile = await new code.Tile3DFromVectorProvider(params).getCollection({x, y, zoom: 16}), ms = performance.now() - t;
 	// what people, cars and things ask for
-	const cell = code.getFirstCell(x, y);
+	const cell = Mapmoor.getFirstCell(x, y);
 	if (tile.earthworks) heights.earthworks.add(tile.earthworks, ...cell);
 	const ground = Float64Array.from({length: 101 * 101}, (_, i) => heights.getHeightGlobalInterpolated(ox + (i % 101) * Size / 100, oz + Math.floor(i / 101) * Size / 100, i % 2 === 0) ?? -9999);
 	if (tile.earthworks) heights.earthworks.remove(tile.earthworks, ...cell);
