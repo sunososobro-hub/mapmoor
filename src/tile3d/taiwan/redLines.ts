@@ -28,19 +28,37 @@ export {RedLineWidth} from './roadEdge.ts';
 export default function getRedLines(
 	kerbs: Point[][], isPaved: (x: number, z: number) => boolean, inset: number = getRedLineInset()
 ): Point[][] {
-	const lines: Point[][] = [];
+	const pieces: Point[][] = [];
 
 	for (const kerb of kerbs) {
 		// Segment by segment: what lies behind depends on which way the kerb runs there
-		const pieces = getWantedLines([kerb], ([x, z]) => {
+		pieces.push(...getWantedLines([kerb], ([x, z]) => {
 			const [a, b] = getSegment(kerb, x, z);
 			const [nx, nz] = getNormal(a, b);
 
 			return isPaved(x + nx * Behind, z + nz * Behind);
-		});
+		}));
+	}
 
-		for (const piece of pieces) {
-			lines.push(moveIn(straighten(piece, Flatness), inset));
+	return join(pieces).map(piece => moveIn(straighten(piece, Flatness), inset));
+}
+
+/** An outline is cut where its list of points begins, in the middle of a corner perhaps: the line goes on there */
+function join(pieces: Point[][]): Point[][] {
+	const lines = pieces.slice();
+
+	for (let i = 0; i < lines.length; i++) {
+		for (;;) {
+			const [x, z] = lines[i][lines[i].length - 1];
+			const next = lines.findIndex((line, j) => j !== i && line[0][0] === x && line[0][1] === z);
+
+			if (next === -1) {
+				break;
+			}
+
+			lines[i] = [...lines[i], ...lines[next].slice(1)];
+			lines.splice(next, 1);
+			i -= next < i ? 1 : 0;
 		}
 	}
 

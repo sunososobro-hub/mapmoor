@@ -66,6 +66,13 @@ describe('places at the edge of the road', () => {
 		assert.equal(redLines.default(kerbs.slice(0, 1), () => true)[0].length, 2);
 	});
 
+	test('the line goes on where the outline of the road happens to begin', () => {
+		const [line, ...more] = redLines.default([[[20, 0], [20, 30]], [[0, 0], [20, 0]]], () => true), inset = edge.getRedLineInset();
+
+		assert.equal(more.length, 0);
+		assert.ok(line.length === 3 && near(line[1][0], 20 - inset) && near(line[1][1], inset), `${line}`);
+	});
+
 	test('covers lie over all paint, manholes do not', () => {
 		assert.ok(zIndex.DrainCover > zIndex.RoadPaint && zIndex.Drain < zIndex.RoadPaint);
 		// Games have the same table
