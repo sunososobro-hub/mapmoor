@@ -5,6 +5,9 @@ import type {Point} from './roadNetwork.ts';
 
 const Version = 1;
 const Turns: Connector['turn'][] = ['left', 'ahead', 'right', 'back'];
+/** Written beside what was there before motorways: without them the numbers are the same as ever */
+const Kinds: Lane['motorway'][] = [undefined, 'main', 'ramp'];
+const TurnBits = 4;
 /** Two ends of one lane at the border of two tiles are no further apart: less than half the way to the lane beside it */
 const MaxGap = 1;
 
@@ -16,13 +19,14 @@ export function packLaneGraph({lanes, connectors, junctions, turnBoxes}: LaneGra
 		points.forEach(([x, z]) => data.push(x, z));
 	};
 
-	for (const {points, width, rank, road, index, isCutAtStart, isCutAtEnd, hasStopLine, hasSignals, scooterBox} of lanes) {
-		data.push(width, rank, road, index, scooterBox, +isCutAtStart + +isCutAtEnd * 2 + +hasStopLine * 4 + +hasSignals * 8);
+	for (const {points, width, rank, road, index, isCutAtStart, isCutAtEnd, hasStopLine, hasSignals, scooterBox, motorway, givesWay, leaves} of lanes) {
+		data.push(width, rank, road, index, scooterBox, +isCutAtStart + +isCutAtEnd * 2 + +hasStopLine * 4 + +hasSignals * 8 +
+			+!!givesWay * 16 + +!!leaves * 32 + Kinds.indexOf(motorway) * 64);
 		addPoints(points);
 	}
 
-	for (const {from, to, junction, turn, points} of connectors) {
-		data.push(from, to, junction, Turns.indexOf(turn));
+	for (const {from, to, junction, turn, points, givesWay, leaves} of connectors) {
+		data.push(from, to, junction, Turns.indexOf(turn) + +!!givesWay * TurnBits + +!!leaves * TurnBits * 2);
 		addPoints(points);
 	}
 
@@ -49,13 +53,17 @@ export function unpackLaneGraph(data: Float32Array): LaneGraph {
 
 		return {
 			points: readPoints(), width, rank, road, index, next: [], isCutAtStart: (flags & 1) > 0, isCutAtEnd: (flags & 2) > 0,
-			hasStopLine: (flags & 4) > 0, hasSignals: (flags & 8) > 0, scooterBox
+			hasStopLine: (flags & 4) > 0, hasSignals: (flags & 8) > 0, scooterBox,
+			...flags >= 64 && {motorway: Kinds[flags >> 6]}, ...(flags & 16) > 0 && {givesWay: true as const}, ...(flags & 32) > 0 && {leaves: true as const}
 		};
 	});
 	const connectors = readMany(connectorCount, (): Connector => {
 		const [from, to, junction, turn] = readMany(4, read);
 
-		return {from, to, junction, turn: Turns[turn], points: readPoints()};
+		return {
+			from, to, junction, turn: Turns[turn % TurnBits], points: readPoints(),
+			...(turn & TurnBits) > 0 && {givesWay: true as const}, ...(turn & TurnBits * 2) > 0 && {leaves: true as const}
+		};
 	});
 
 	connectors.forEach(({from}, i) => lanes[from].next.push(i));

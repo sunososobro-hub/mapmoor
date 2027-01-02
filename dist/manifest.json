@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "7eb1b3d0cc59e336",
+  "build": "b46740b5686a8511",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -101,6 +101,7 @@
     "getKeptGround",
     "getLandForm",
     "getLanePaint",
+    "getLaneTilesAround",
     "getNeighbourTileTypes",
     "getOccupant",
     "getOccupantRules",
@@ -185,9 +186,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 693937,
-      "gzip": 249452,
-      "sha256": "a273af921950f8fc62c9d4d742f2c9dbc5264150a2c6e01c563e76c5d4f68f51"
+      "bytes": 708666,
+      "gzip": 255448,
+      "sha256": "15ef03dee4c665bc408366684ddaeb40420d3bd02a636f54ee1397ec102932cc"
     },
     "loader.js": {
       "bytes": 8946,
@@ -210,9 +211,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 21991,
-      "gzip": 7498,
-      "sha256": "451e7aeea052fe7099404601784dd727ce01849c6ec4534311bbfe85e3ab5994"
+      "bytes": 23350,
+      "gzip": 7909,
+      "sha256": "22c06aa371eb53d77103bf7bfe343c7ea1f42a1cb9c45eaead040ffea0da0458"
     },
     "buildings.d.ts": {
       "bytes": 20082,
@@ -225,9 +226,9 @@
       "sha256": "5a5b4a94b075ef7b864c928d1c0ce80a1c9a1ddaf47cf11da621e7e5f607454b"
     },
     "bridges.d.ts": {
-      "bytes": 9814,
-      "gzip": 3472,
-      "sha256": "d90f1c2b02aae5547ccd09592b3220c32af1e9a2723cf8e2d0f816d767e5fe38"
+      "bytes": 10168,
+      "gzip": 3540,
+      "sha256": "e69807cfb399aa0aae0e88547295d086beebe135673c322159652688d1f43665"
     },
     "forestRoom.d.ts": {
       "bytes": 1668,
