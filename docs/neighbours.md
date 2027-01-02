@@ -35,6 +35,7 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 | `waterway` | `waterway=stream` | `ditch`（寬 1.2、水深 0.2 公尺）／`stream` | `river`、`canal`、`ditch`、`drain`、寬過 4 公尺 |
 | `roadDrain` | 同 `waterway`，多看主要道路和高架（#171）；兩條擇一 | 同 `waterway` | 同 `waterway` |
 | `mappedDrain` | 圖上標 `ditch`、`drain` 的（#171） | 靠近路或房子：`ditch`（寬 1.2、水深 0.2 公尺，圖上有寬度照圖上的）／田中間、樹林裡：`earthDitch` | 寬過 4 公尺 |
+| `channel` | 圖上標 `canal` 的，和寬過 4 公尺的 `ditch`、`drain`（#171；放在 `mappedDrain` 後面） | `channel`（寬 4、水深 0.5 公尺，圖上有寬度照圖上的） | 水面在圖上畫成面的、寬過 12 公尺的 |
 | `path` | `highway=path` | `paved`／`trail`（材質 `soil`） | 有 `surface` 的、`footway`、`pedestrian`、`steps` |
 | `wharfRoad` | `highway=service`、`track` | 堤上、碼頭、港區、貼著防波堤的：`wharf`（併入碼頭水泥） | 有 `surface` 的、停車場裡的、其他路 |
 | `harbour` | 整塊：碰到港池、或多半是港區的塊，到街道、步道、牆、圖上標示的面為止 | `wharf`（整塊併入碼頭水泥） | 寬過 400 公尺或大過 8 公頃的、四周多半是樹林、農田、沙灘的 |
@@ -56,6 +57,7 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 - `block`（只有線）：在那條整塊規則判成的塊裡；切開塊的路看兩邊。那條規則要一起傳進來。
 - `edge`（只有整塊）：塊的邊有多少是它（港池、樹林、房子……）。`inside: 'port'`：塊裡多少是港區。到 `full` 就算滿分。
 - `pipeUnder`（只有線）：線在路邊斷掉，表示接涵管。**圖磚沒有地下的東西**，涵管只能這樣推；兩個斷頭相距 40 公尺內當成同一條繼續看。
+- `called`（只有線）：圖上標的是不是這幾種。
 - `along`（只有線）：像 `near`，但只算跟它同方向的（差 25 度內），或正好蓋在上面的。橫過去的路不算。
 - `straight`（只有線）：前後各 `within` 公尺平均轉幾度，到分岔為止。`full` 度以內滿分，`none` 度以上 0 分。
 - `flat`（只有線）：方圓 `within` 公尺最高和最低差幾公尺。高度要先用 `measureLand` 問，沒問或不知道就當成不平。

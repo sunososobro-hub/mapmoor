@@ -316,6 +316,10 @@ class Judge {
 			return least;
 		}
 
+		if ('called' in evidence) {
+			return evidence.called.includes(piece.line.name!) ? 1 : 0;
+		}
+
 		if ('along' in evidence) {
 			return this.places.weighAlong(evidence, middle, [b[0] - a[0], b[1] - a[1]], tile.unitsPerMeter);
 		}
