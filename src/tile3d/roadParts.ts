@@ -159,7 +159,7 @@ export interface StreetOptions {
 	scooterColors: number;
 	houseWidth: number;
 	lots?: StreetLot[];
-	roadSurface?: {shape: Pick<RoadShape, 'getDepth'>; getKerbLines(): Point[][]} | null;
+	roadSurface?: {shape: Pick<RoadShape, 'getDepth'>; getKerbLines(): Point[][]} & Partial<Pick<RoadSurfaceHandler, 'clearEdges'>> | null;
 	shore?: HarbourShore | null;
 	isFace?: ((x: number, z: number) => boolean) | null;
 }
@@ -167,7 +167,8 @@ export interface StreetOptions {
 export const createStreet = (
 	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null}: StreetOptions
 ): TilePart => withScale(new StreetHandler(
-	map, x, y, {ground, scooterColors, houseWidth, isFace}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore
+	map, x, y, {ground, scooterColors, houseWidth, isFace}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
+	isTaken => roadSurface?.clearEdges?.(isTaken) ?? []
 ), scale);
 
 export const createRoadSpace = ({roads, surfaces, walls}: {roads: Carriageway[]; surfaces?: Point[][]; walls?: Point[][]}): RoadSpace =>

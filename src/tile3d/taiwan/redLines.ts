@@ -1,19 +1,24 @@
 import {getWantedLines, KerbWidth} from './kerbs.ts';
+import {getRedLineInset} from './roadEdge.ts';
 import {Point} from './roadNetwork.ts';
 
 /**
  * Red lines along the kerb (#508): the map does not say where stopping is forbidden, so it is guessed: where the ground
- * behind the kerb is paved, unlike the asphalt before it. All sizes are in meters
+ * behind the kerb is paved, unlike the asphalt before it. They lie beside the covers of the drains (roadEdge.ts). All sizes are in meters
  */
 
-export const RedLineWidth = 0.12;
-/** From the edge of the road to the middle of the line */
-const Inset = 0.2;
 /** This far behind the kerb the ground is looked at */
 const Behind = KerbWidth + 0.25;
 
-/** @param kerbs lines with the road on their left, as `getKerbMesh` takes them */
-export default function getRedLines(kerbs: Point[][], isPaved: (x: number, z: number) => boolean): Point[][] {
+export {RedLineWidth} from './roadEdge.ts';
+
+/**
+ * @param kerbs lines with the road on their left, as `getKerbMesh` takes them
+ * @param inset from the edge of the road to the middle of the line
+ */
+export default function getRedLines(
+	kerbs: Point[][], isPaved: (x: number, z: number) => boolean, inset: number = getRedLineInset()
+): Point[][] {
 	const getNormal = ([ax, az]: Point, [bx, bz]: Point): Point => {
 		const length = Math.hypot(bx - ax, bz - az) || 1;
 
@@ -39,7 +44,7 @@ export default function getRedLines(kerbs: Point[][], isPaved: (x: number, z: nu
 				const [nx, nz] = [before[0] + after[0], before[1] + after[1]];
 				const scale = 2 / Math.max(1, nx * nx + nz * nz);
 
-				return [x - nx * scale * Inset, z - nz * scale * Inset];
+				return [x - nx * scale * inset, z - nz * scale * inset];
 			}));
 		}
 	}

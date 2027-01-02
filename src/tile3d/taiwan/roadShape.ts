@@ -3,7 +3,7 @@ import {Area, close, getArea, getDisc, getPieces, getRings, getStrip, grow, inte
 import getRoadNetwork, {
 	Arm, getArmPath, getNextNode, getRank, NetworkRoad, Point, RoadNode
 } from './roadNetwork.ts';
-import getJunctionPaint, {ArmPaint, isShortLink, Paint} from './junctionPaint.ts';
+import getJunctionPaint, {ArmPaint, isShortLink, Paint, StopPaint} from './junctionPaint.ts';
 
 /**
  * The paved surface of all roads together (issue #197): strips along their lines, rounded corners where they meet, the
@@ -45,6 +45,8 @@ export interface RoadShape {
 	/** What is paved but has no lines on it, on top of the roads themselves */
 	bare: Piece[];
 	paint: Paint[];
+	/** The stop lines among the paint, which make room for drains and red lines */
+	stops: StopPaint[];
 	/** Closed outlines of what is paved beside the roads: corners and the middle of divided roads */
 	fills: Point[][];
 	/** Closed lines around everything that is paved */
@@ -244,6 +246,7 @@ export default function getRoadShape({roads, walls, signals, middles, size}: Roa
 	return {
 		bare: getPieces(bare),
 		paint: paint.paint,
+		stops: paint.stops,
 		fills: [...getPieces(unite(corners)).map(({outer}) => outer), ...middles].map(outline => [...outline, outline[0]]),
 		outlines: getRings(motorways.length > 0 ? unite(paved, motorways) : paved),
 		network,

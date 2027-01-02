@@ -24,9 +24,12 @@ export async function askRoadTile(api, x, y, scale, isTown) {
 	const {points, lines, junctions} = api.createMapObjects({map, scale, ground, hasRoadSurface: isTown});
 	const parts = {points, lines, wires: api.createPowerlines({map, scale}), banks: api.createBanks({map, scale}), ...isTown && {roadSurface, street: api.createStreet({map, x, y, scale, ground, scooterColors: 8, houseWidth: 4.5, roadSurface})}};
 	const out = {}, things = [];
-	for (const [name, part] of Object.entries(parts)) {
+	// Heights for all of them first, as every game does: the street tells the road surface where its drains are (#153)
+	for (const part of Object.values(parts)) {
 		const asked = part.getRequestedHeightPositions();
 		if (asked) asked.callback(await getHeights(asked.positions));
+	}
+	for (const [name, part] of Object.entries(parts)) {
 		const features = api.useEarthworks(works, () => part.getFeatures());
 		things.push(...features.filter(f => f.type === 'instance'));
 		out[name] = `${features.length} ${digest(features)}`;

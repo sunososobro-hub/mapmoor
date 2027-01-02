@@ -4,9 +4,12 @@ const CellSize = 50;
 export default class Grid<T> {
 	private readonly cells: Map<number, T[]> = new Map();
 
+	public constructor(private readonly cellSize: number = CellSize) {
+	}
+
 	private forEachKey(minX: number, minZ: number, maxX: number, maxZ: number, callback: (key: number) => void): void {
-		for (let i = Math.floor(minX / CellSize); i <= Math.floor(maxX / CellSize); i++) {
-			for (let j = Math.floor(minZ / CellSize); j <= Math.floor(maxZ / CellSize); j++) {
+		for (let i = Math.floor(minX / this.cellSize); i <= Math.floor(maxX / this.cellSize); i++) {
+			for (let j = Math.floor(minZ / this.cellSize); j <= Math.floor(maxZ / this.cellSize); j++) {
 				callback(i * 10000 + j);
 			}
 		}

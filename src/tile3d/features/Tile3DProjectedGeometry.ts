@@ -51,6 +51,8 @@ export const ZIndexMap = {
 	Helipad: 29,
 	Drain: 30,
 	RoadPaint: 31,
+	/** The covers along the edge of a road: nothing is painted on them (#153) */
+	DrainCover: 32,
 } as const satisfies Record<string, number>;
 
 /**

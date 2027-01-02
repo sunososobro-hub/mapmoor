@@ -16,6 +16,7 @@ import getRoadShape, {Piece, RoadShape} from './roadShape.ts';
 import {getNetworkRoads, getSignals, TileSize} from './networkRoads.ts';
 import {getRank, NetworkRoad, Point} from './roadNetwork.ts';
 import {close, getArea, getPieces, getRings, grow, round} from './polygons.ts';
+import {Paint} from './junctionPaint.ts';
 import {getKerbMesh, getWallMesh, getWantedLines, KerbHeight, KerbMesh, KerbWidth} from './kerbs.ts';
 
 // The surface of the roads of a tile as one: corners, junctions, paint, dividers and kerbs (issue #197).
@@ -39,6 +40,7 @@ export default class RoadSurfaceHandler implements Handler {
 	private readonly islands: Point[][];
 	private readonly roads: NetworkRoad[];
 	private readonly size: number;
+	private paint: Paint[];
 
 	public constructor(
 		private readonly collection: VectorFeatureCollection,
@@ -70,6 +72,22 @@ export default class RoadSurfaceHandler implements Handler {
 			middles: fills,
 			size: this.size
 		});
+		this.paint = this.shape.paint;
+	}
+
+	/**
+	 * Draws the stop lines back from the edge of the road where something lies there already: drains, red lines (#153). The street asks for
+	 * it once it knows where those are, so before `getFeatures`. Gives all the paint there is then
+	 * @param isTaken of an outline
+	 */
+	public clearEdges(isTaken: (outline: Point[]) => boolean): Paint[] {
+		this.paint = this.shape.paint.slice();
+
+		for (const {index, count, edges: [left, right], draw} of this.shape.stops) {
+			this.paint.splice(index, count, ...draw(left !== null && isTaken(left), isTaken(right)));
+		}
+
+		return this.paint;
 	}
 
 	/** The map does not tell a viaduct from tracks on the ground, but the metro does not run along the middle of a street */
@@ -118,7 +136,7 @@ export default class RoadSurfaceHandler implements Handler {
 			features.push(builder.getGeometry(), builder.getTerrainMaskGeometry());
 		}
 
-		for (const {points, width} of this.shape.paint) {
+		for (const {points, width} of this.paint) {
 			const builder = this.createBuilder({outer: points, holes: []}, ZIndexMap.RoadPaint, width !== null);
 
 			if (width === null) {
