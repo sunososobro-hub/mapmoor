@@ -25,6 +25,7 @@ import keep, {getClearance} from './taiwan/keepOffRoads.ts';
 import {getHouseTest} from './taiwan/orchard.ts';
 import RoadSpace, {Carriageway, Point} from './taiwan/roadSpace.ts';
 import getLaneGraph, {LaneGraph} from './taiwan/laneGraph.ts';
+import {type CrossingRules, getCrossingInput} from './taiwan/mappedCrossings.ts';
 import {getRoadsAround, type TileAround} from './taiwan/motorwayView.ts';
 import {getNetworkRoads, getSignals, TileSize} from './taiwan/networkRoads.ts';
 import {isMotorway} from './taiwan/roadNetwork.ts';
@@ -32,7 +33,7 @@ import type {RoadShape} from './taiwan/roadShape.ts';
 import getRoadWalls, {DefaultRoadWalls, type RoadWallOptions, type RoadWallRules, type RoadWalls} from './taiwan/roadWalls.ts';
 import RoadSurfaceHandler, {type MappedPaintOptions} from './taiwan/RoadSurfaceHandler.ts';
 import {DefaultVillage, type VillageRules} from './taiwan/streetPlan.ts';
-import StreetHandler, {getPlainPole, HarbourShore, StreetLot} from './taiwan/StreetHandler.ts';
+import StreetHandler, {getPlainPole, HarbourShore, StreetLot, StreetSettings} from './taiwan/StreetHandler.ts';
 import type {SettlementMap} from '../settlement.ts';
 import {join, type TilePart, withScale} from './tilePart.ts';
 
@@ -160,9 +161,10 @@ export function createBanks({map: {polylines, areas}, scale}: {map: Pick<VectorF
 	return handler;
 }
 
-export const createRoadSurface = ({map, scale, materialNumbers, mappedPaint}: {
-	map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers; mappedPaint?: MappedPaintOptions;
-}): RoadSurfaceHandler => new RoadSurfaceHandler(map, scale, materialNumbers, mappedPaint);
+export const createRoadSurface = ({map, scale, materialNumbers, mappedCrossings = false, mappedPaint}: {
+	map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers; mappedCrossings?: boolean | Partial<CrossingRules>;
+	mappedPaint?: MappedPaintOptions;
+}): RoadSurfaceHandler => new RoadSurfaceHandler(map, scale, materialNumbers, mappedCrossings, mappedPaint);
 
 export interface MotorwayLanes {
 	/** The roads of the tiles that `getLaneTilesAround` asks for */
@@ -174,19 +176,21 @@ export interface MotorwayLanes {
 /** With the tiles around in sight, and without: then no more than what both sides of a border see */
 const RampReach = {far: 250, near: 25};
 
-export function createLaneGraph({map, scale, drivesLeft = false, motorways = false}: {
-	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>; scale: number; drivesLeft?: boolean; motorways?: boolean | MotorwayLanes;
+export function createLaneGraph({map, scale, drivesLeft = false, motorways = false, mappedCrossings = false}: {
+	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines' | 'crossings'>; scale: number; drivesLeft?: boolean; motorways?: boolean | MotorwayLanes;
+	mappedCrossings?: boolean | Partial<CrossingRules>;
 }): LaneGraph {
 	const size = TileSize / scale;
 	const roads = getNetworkRoads(map, scale);
+	const crossings = getCrossingInput(map, scale, mappedCrossings);
 
 	if (!motorways || !roads.some(({roadClass}) => isMotorway(roadClass))) {
-		return getLaneGraph({roads, signals: getSignals(map, scale), size, drivesLeft});
+		return getLaneGraph({roads, signals: getSignals(map, scale), size, drivesLeft, crossings});
 	}
 
 	const {around = null, overlap = 0.5, reach = around ? RampReach.far : RampReach.near} = motorways === true ? {} : motorways;
 
-	return getLaneGraph({...getRoadsAround(map, around ?? [], scale), size, drivesLeft, ramps: {reach, overlap}});
+	return getLaneGraph({...getRoadsAround(map, around ?? [], scale), size, drivesLeft, ramps: {reach, overlap}, crossings});
 }
 
 export interface StreetOptions {
@@ -203,12 +207,13 @@ export interface StreetOptions {
 	isFace?: ((x: number, z: number) => boolean) | null;
 	settlement?: SettlementMap | null;
 	village?: Partial<VillageRules>;
+	parks?: StreetSettings['parks'];
 }
 
 export const createStreet = (
-	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null, settlement = null, village}: StreetOptions
+	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null, settlement = null, village, parks = null}: StreetOptions
 ): TilePart => withScale(new StreetHandler(
-	map, x, y, {ground, scooterColors, houseWidth, isFace, settlement, village}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
+	map, x, y, {ground, scooterColors, houseWidth, isFace, settlement, village, parks}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
 	isTaken => roadSurface?.clearEdges?.(isTaken) ?? [], isWanted => roadSurface?.keepKerbs?.(isWanted),
 	() => roadSurface?.getEdgePaint?.() ?? null
 ), scale);

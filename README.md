@@ -38,6 +38,7 @@ flowchart LR
 - 路邊的紅線、黃線：有縣市開放圖資的地方（現在是台北市）照圖資畫，對到遊戲的路緣，[`docs/kerb-paint.md`](docs/kerb-paint.md)
 - 一個地方一年多少雨、港區的地從天上看多亮，給遊戲調舊水泥的色調：[`docs/tones.md`](docs/tones.md)
 - 製圖工具：全台圖磚、富士山圖磚、高度檔都由這裡做，換上線要 owner 核准，[`docs/map-tools.md`](docs/map-tools.md)
+- 廟和公園：只標宗教場所的建物也算廟；公園鋪草地、種樹，路邊的東西不進去：[`docs/temples-and-parks.md`](docs/temples-and-parks.md)
 - 建物和各種地面：牆、屋頂、騎樓、店面、連棟、工地、果園，以及用遊戲自己的零件屋排街：[`docs/d3.md`](docs/d3.md)
 
 [Tin](https://github.com/sunososobro-hub/tin-apocalypse) 的舊地圖程式和相容層已移除；還沒搬的是近海礫石（#66）。

@@ -18,6 +18,7 @@ import {getNetworkRoads, getSignals, TileSize} from './networkRoads.ts';
 import {getRank, NetworkRoad, Point} from './roadNetwork.ts';
 import {close, getArea, getPieces, getRings, grow, round} from './polygons.ts';
 import {Paint} from './junctionPaint.ts';
+import {CrossingRules, getCrossingInput} from './mappedCrossings.ts';
 import getEdgePaint, {
 	cut, DefaultEdgePaintRules, getSums, EdgePaintReport, EdgePaintRules, intersect, PaintedEdge, PaintKind, Span, subtract
 } from './edgePaint.ts';
@@ -69,6 +70,7 @@ export default class RoadSurfaceHandler implements Handler {
 		private readonly collection: VectorFeatureCollection,
 		private readonly scale: number,
 		private readonly materialNumbers: GroundMaterialNumbers,
+		mappedCrossings: boolean | Partial<CrossingRules> = false,
 		private readonly mappedPaint: MappedPaintOptions = {}
 	) {
 		const toMeters = ({x, y}: {x: number; y: number}): Point => [x / scale, y / scale];
@@ -94,7 +96,8 @@ export default class RoadSurfaceHandler implements Handler {
 				.map(({rings}) => rings[0].nodes.map(toMeters)),
 			signals: getSignals(collection, scale),
 			middles: fills,
-			size: this.size
+			size: this.size,
+			crossings: getCrossingInput(collection, scale, mappedCrossings)
 		});
 		this.paint = this.shape.paint;
 	}

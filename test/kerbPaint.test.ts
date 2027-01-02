@@ -210,7 +210,7 @@ describe('a real tile with made-up lines', () => {
 		assert.deepEqual(surface.getEdgePaint()!.onKerb, []);
 		assert.equal(getPaint(kerbs, 'red_paint') + getPaint(kerbs, 'yellow_paint'), 0);
 		assert.ok(lines.some(line => line.textureIdBuffer[0] === numbers.yellow_paint) && lines.some(line => line.textureIdBuffer[0] === numbers.red_paint));
-		const { redSeen, whiteSeen } = measure(await layStreets(api, x, y, undefined, { kerbPaint: true }, tile));
+		const { redSeen, whiteSeen } = measure(await layStreets(api, x, y, undefined, false, { kerbPaint: true }, tile));
 		assert.ok(redSeen < 0.1 && whiteSeen < 0.1, `${redSeen} m, ${whiteSeen} m²`);
 	});
 

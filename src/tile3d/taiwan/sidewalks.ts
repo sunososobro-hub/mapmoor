@@ -35,6 +35,8 @@ const MedianReach = 20;
 /** Sidewalks on the map are drawn as wider paths over the same points: at least this much wider */
 const MinMappedWalk = 1;
 const RoadGap = 0.15;
+/** A park that begins this close to the asphalt begins at the road */
+const IntoPark = 0.5;
 /** Samples in one piece of paving */
 const PieceSamples = 12;
 /** Bends smaller than this do not get a corner of their own */
@@ -352,7 +354,8 @@ function followNeighbours(ground: Ground[], buildings: number[]): boolean[] {
 /**
  * `roads` has every road and path, `buildings` and `land` (parks, fields, water) closed outlines.
  * `isUrban` says where a main road gets a sidewalk even without houses right beside it,
- * `village` what is no town, `getGround` where paving stones take the place of concrete, `isFace` where the ground was cut too steep for either (#120)
+ * `village` what is no town, `getGround` where paving stones take the place of concrete, `isFace` where the ground was cut too steep for either (#120),
+ * `isPark` where the land beside the road is a park: no concrete begins there (#173)
  */
 export default function getPaving(
 	roads: TownRoad[],
@@ -362,7 +365,8 @@ export default function getPaving(
 	isUrban: (x: number, z: number) => boolean,
 	getGround: (place: Forecourt) => Ground = (): Ground => false,
 	isFace: (x: number, z: number) => boolean = null,
-	village: VillagePaving = null
+	village: VillagePaving = null,
+	isPark: (x: number, z: number) => boolean = null
 ): Paving {
 	const segments = new Grid<Segment>();
 	const walls = new Grid<Wall>();
@@ -404,6 +408,10 @@ export default function getPaving(
 				samples.filter(({isTown}) => isTown).forEach(sample => sample.shoulder = LaneShoulder);
 			}
 
+			const beside = isPark ? samples.filter(({x, z, nx, nz}) => isPark(x + nx * IntoPark, z + nz * IntoPark)) : [];
+			const clear = (): void => beside.forEach(sample => Object.assign(sample, {wall: Infinity, building: -1, shoulder: 0, isLand: true}));
+
+			clear();
 			fillIn(samples);
 
 			if (village) {
@@ -420,6 +428,9 @@ export default function getPaving(
 					}
 				}
 			}
+
+			// The houses on both sides of it say nothing about a park, nor does the village it is in
+			clear();
 
 			const isOpen = ({isBlocked, isMedian, isTown}: Sample): boolean => !isBlocked && !isMedian && isTown;
 			// Where a wall stands closer than the sidewalk is wide, it ends there
