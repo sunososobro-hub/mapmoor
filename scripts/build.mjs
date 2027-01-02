@@ -18,7 +18,7 @@ try {
   execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', path.join(root, 'tsconfig.types.json'), '--outDir', types], { stdio: 'inherit' });
   for (const f of ['vector.d.ts', 'earthworks.d.ts', 'terrain.d.ts', 'roads.d.ts', 'buildings.d.ts', 'shore.d.ts', 'bridges.d.ts', 'forestRoom.d.ts']) out[f] = readFileSync(path.join(root, 'src', f), 'utf8');
   // these and materials.d.ts are not in FILES, so releases made before it can still be locked; the manifest keeps it checked
-  for (const f of [...FILES.filter(f => f.endsWith('.d.ts')), 'materials.d.ts', 'neighbours.d.ts', 'placement.d.ts', 'ditches.d.ts', 'footprints.d.ts', 'occupied.d.ts', 'snow.d.ts', 'forestTypes.d.ts', 'tones.d.ts']) out[f] = readFileSync(path.join(types, f), 'utf8').replace(/(from\s+'\.\/[\w/-]+)\.ts'/g, "$1'");   // games may use an older TypeScript
+  for (const f of [...FILES.filter(f => f.endsWith('.d.ts')), 'materials.d.ts', 'neighbours.d.ts', 'placement.d.ts', 'ditches.d.ts', 'footprints.d.ts', 'occupied.d.ts', 'snow.d.ts', 'forestTypes.d.ts', 'tones.d.ts', 'settlement.d.ts']) out[f] = readFileSync(path.join(types, f), 'utf8').replace(/(from\s+'\.\/[\w/-]+)\.ts'/g, "$1'");   // games may use an older TypeScript
 } finally { rmSync(types, { recursive: true, force: true }); }
 const api = vm.runInNewContext(`${out['mapmoor.js']};Mapmoor`);
 out['manifest.json'] = JSON.stringify({ version, build: id, exports: Object.keys(api).sort(), files: Object.fromEntries(Object.keys(out).map(f => [f, { bytes: Buffer.byteLength(out[f]), gzip: gzipSync(out[f], { level: 9 }).length, sha256: sha256(out[f]) }])) }, null, 2) + '\n';

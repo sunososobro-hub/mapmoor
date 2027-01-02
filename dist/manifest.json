@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "fae8fe8b124bc1e5",
+  "build": "40bbbf87b744bcc6",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -115,6 +115,9 @@
     "getRoadBridges",
     "getRoadStrips",
     "getSeaWallTypes",
+    "getSettlement",
+    "getSettlementDefaults",
+    "getSettlementTilesToAsk",
     "getShoreMarks",
     "getShoreOnTile",
     "getSnowAmount",
@@ -176,9 +179,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 674658,
-      "gzip": 241703,
-      "sha256": "6c6e6e5d7ba81673dbb80e36be7a6fc4662b77086a8429a8ddad8c4e723853cd"
+      "bytes": 679911,
+      "gzip": 243681,
+      "sha256": "b4c4cf6c49965bb1cac11246ee5b9c28eeedd67f4924388d86a6f971c3f8c618"
     },
     "loader.js": {
       "bytes": 8946,
@@ -226,9 +229,9 @@
       "sha256": "e1e4918efbb5098f5926268cd8063560faa96662c5be9fbffc85b76013ce70c3"
     },
     "mapmoor.d.ts": {
-      "bytes": 772,
-      "gzip": 306,
-      "sha256": "c6242a67a6039fdd7ef958b04c152b5fb750dc44d56f0ebae544f8fa3fd50fdb"
+      "bytes": 802,
+      "gzip": 310,
+      "sha256": "a967fd76b33dab00e8dfc3dc34917f5d823e70cef4c23bca8b854f475139e152"
     },
     "loader.d.ts": {
       "bytes": 3503,
@@ -279,6 +282,11 @@
       "bytes": 903,
       "gzip": 445,
       "sha256": "d85f31940278eceb7af93842e18dff1b7c451fcbb4d346ccb2865afc05f79a2f"
+    },
+    "settlement.d.ts": {
+      "bytes": 3667,
+      "gzip": 1463,
+      "sha256": "8884c8502882caf1a5afb7f22323c3f017d9714646373e2ce97f27dbfc58df8a"
     }
   }
 }
