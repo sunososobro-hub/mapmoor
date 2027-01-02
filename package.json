@@ -1,6 +1,6 @@
 {
   "name": "mapmoor",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Shared code that turns OpenStreetMap data into game maps",
   "license": "MIT",
   "type": "module",
