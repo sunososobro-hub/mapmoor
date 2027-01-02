@@ -148,9 +148,9 @@ describe('the street', () => {
 	const streets = [road(20, [[200, 0], [200, 400]]), road(21, [[300, 0], [300, 400]]), road(22, [[0, 100], [400, 100]], { roadClass: 'secondary', width: 10 }), road(23, [[0, 200], [400, 200]]), road(24, [[205, 150], [295, 150]], { roadClass: 'residential' })];
 	const houses = [...Array.from({ length: 12 }, (_, i) => ({ id: 30 + i, points: box(184, 10 + i * 30, 10, 20), descriptor: building() })), { id: 50, points: box(240, 156, 12), descriptor: building() }];
 	const map = cut({ lines: streets, areas: houses, parks: [{ id: 800, points: Block }] });
-	const make = (parks?: any): any[] => {
+	const make = (parks?: any, more: object = {}): any[] => {
 		const roadSurface = api.createRoadSurface({ map, scale, materialNumbers: ground.materialNumbers });
-		const part = api.createStreet({ map, x: 54000, y: Row, scale, ground, scooterColors: 6, houseWidth: 4.5, roadSurface, ...parks !== undefined && { parks } });
+		const part = api.createStreet({ map, x: 54000, y: Row, scale, ground, scooterColors: 6, houseWidth: 4.5, roadSurface, ...parks !== undefined && { parks }, ...more });
 		const asked = part.getRequestedHeightPositions();
 		asked.callback(new Float64Array(asked.positions.length / 2));
 		return part.getFeatures();
@@ -173,6 +173,11 @@ describe('the street', () => {
 		assert.equal(paved(after, 'concrete'), 0);
 		const outside = (features: any[]) => features.filter(f => f.type === 'instance' && !isIn(back(f), Block, 12));
 		assert.ok(outside(after).length > outside(before).length * 0.9, 'the rest of the street is as it was');
+	});
+	test('in a village too (#162)', () => {
+		const village = { settlement: { getAt: () => 'village', getScore: () => 0 } }, before = make(null, village), after = make(open(map), village);
+		assert.ok(paved(before, 'concrete') > 30, `${paved(before, 'concrete')}`);
+		assert.deepEqual([paved(after, 'concrete'), count(after).filter(type => !type.startsWith('plainPole'))], [0, []]);
 	});
 	test('without parks it is the same to the last bit', () => {
 		const before = make();
