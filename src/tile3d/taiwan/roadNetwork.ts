@@ -42,6 +42,8 @@ export interface RoadNode {
 	hasSignals: boolean;
 	/** No road just goes on through here: the paint of all of them stops */
 	isFull: boolean;
+	/** Traffic parts or joins here without stopping. Only in a network with motorways (ramps.ts) */
+	isFree: boolean;
 }
 
 const Ranks: Record<string, RoadRank> = {
@@ -50,6 +52,9 @@ const Ranks: Record<string, RoadRank> = {
 	unclassified: 2, residential: 2, living_street: 2, busway: 2,
 	service: 1
 };
+const Motorway = /^motorway(_link)?$/;
+/** Ways on that bend less than about 60 degrees are driven without stopping */
+const FreeTurn = 0.5;
 /** Where two roads part at a small angle they stay together for long: no longer than this counts as the junction */
 const MaxNear = 30;
 /** Signals are drawn on the junction or at the stop lines before it */
@@ -58,6 +63,8 @@ const SignalReach = 28;
 const StraightTurn = -0.8;
 
 export const getRank = (roadClass: string): RoadRank => Ranks[roadClass] ?? 0;
+
+export const isMotorway = (roadClass: string): boolean => Motorway.test(roadClass);
 
 export const canEnter = ({road, sense}: Arm): boolean => (sense === 1 ? road.lanesBackward : road.lanesForward) > 0;
 export const canLeave = ({road, sense}: Arm): boolean => (sense === 1 ? road.lanesForward : road.lanesBackward) > 0;
@@ -74,13 +81,15 @@ function getOverlap(half: number, otherHalf: number, cosine: number): number {
 	return Math.min(MaxNear, Math.max(0, (otherHalf + half * cosine) / Math.max(0.05, sine)));
 }
 
-export default function getRoadNetwork(roads: NetworkRoad[], signals: Point[]): RoadNode[] {
+/** @param hasMotorways with them and their ramps. Nothing is painted from that: only the lanes are made of it */
+export default function getRoadNetwork(roads: NetworkRoad[], signals: Point[], hasMotorways: boolean = false): RoadNode[] {
+	const getRankHere = (roadClass: string): RoadRank => hasMotorways && isMotorway(roadClass) ? 3 : getRank(roadClass);
 	const nodes = new Map<string, RoadNode>();
 	const getNode = ([x, z]: Point): RoadNode => {
 		const key = `${Math.round(x * 10)},${Math.round(z * 10)}`;
 
 		if (!nodes.has(key)) {
-			nodes.set(key, {x, z, arms: [], rank: 0, hasSignals: false, isFull: false});
+			nodes.set(key, {x, z, arms: [], rank: 0, hasSignals: false, isFull: false, isFree: false});
 		}
 
 		return nodes.get(key);
@@ -89,13 +98,13 @@ export default function getRoadNetwork(roads: NetworkRoad[], signals: Point[]): 
 		const length = Math.hypot(to.x - node.x, to.z - node.z);
 
 		node.arms.push({
-			node, to, road, sense, rank: getRank(road.roadClass),
+			node, to, road, sense, rank: getRankHere(road.roadClass),
 			dx: (to.x - node.x) / length, dz: (to.z - node.z) / length, near: 0
 		});
 	};
 
 	for (const road of roads) {
-		if (getRank(road.roadClass) === 0) {
+		if (getRankHere(road.roadClass) === 0) {
 			continue;
 		}
 
@@ -112,8 +121,17 @@ export default function getRoadNetwork(roads: NetworkRoad[], signals: Point[]): 
 
 	const all = Array.from(nodes.values());
 
+	if (hasMotorways) {
+		all.push(...all.flatMap(node => partFromMotorway(node) ?? []));
+	}
+
 	for (const node of all) {
 		node.rank = <RoadRank>Math.max(...node.arms.map(arm => arm.rank));
+
+		if (hasMotorways && isFreeFlow(node, signals)) {
+			node.isFree = true;
+			continue;
+		}
 
 		if (node.arms.length < 3) {
 			continue;
@@ -137,8 +155,53 @@ export default function getRoadNetwork(roads: NetworkRoad[], signals: Point[]): 
 	return all;
 }
 
+/** Nobody turns off a motorway into a track, or stops on it for one: what is drawn across it on the map is a road of its own. That one, or null */
+function partFromMotorway(node: RoadNode): RoadNode | null {
+	const main = node.arms.filter(({road}) => road.roadClass === 'motorway');
+	const isSide = ({road, rank}: Arm): boolean => !isMotorway(road.roadClass) && (rank === 1 || road.lanesForward > 0 && road.lanesBackward > 0);
+	const side = node.arms.filter(isSide);
+
+	if (side.length === 0 || !main.some(canEnter) || !main.some(canLeave)) {
+		return null;
+	}
+
+	const own: RoadNode = {...node, arms: side};
+
+	node.arms = node.arms.filter(arm => !isSide(arm));
+
+	for (const arm of side) {
+		arm.to.arms.find(back => back.to === node && back.road === arm.road).to = own;
+		arm.node = own;
+	}
+
+	return own;
+}
+
+/** Only one-way roads that go on in nearly the same direction, one of them a motorway or a ramp */
+function isFreeFlow({x, z, arms}: RoadNode, signals: Point[]): boolean {
+	const [ins, outs] = [arms.filter(canEnter), arms.filter(canLeave)];
+
+	if (!arms.some(({road}) => isMotorway(road.roadClass)) || ins.length === 0 || outs.length === 0 || ins.length + outs.length > arms.length) {
+		return false;
+	}
+
+	if (arms.length === 2 && ins[0].road.halfWidth === outs[0].road.halfWidth && getLanes(ins[0]) === getLanes(outs[0])) {
+		return false;
+	}
+
+	// The lights beside a motorway are those of the road below it
+	return ins.every(from => outs.every(to => -(from.dx * to.dx + from.dz * to.dz) > FreeTurn)) &&
+		(arms.every(({road}) => isMotorway(road.roadClass)) || !signals.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < SignalReach));
+}
+
+const getLanes = ({road}: Arm): number => road.lanesForward + road.lanesBackward;
+
 /** The way on after an arm: past a bend, and where the road goes on through a junction as if there were none */
 function getOnward({node, to, rank}: Arm, isPastMouths: boolean): Arm {
+	if (to.isFree) {
+		return null;
+	}
+
 	if (to.arms.length === 2 || isPastMouths && !to.isFull && rank === to.rank) {
 		return to.arms.find(other => other.to !== node && (to.arms.length === 2 || other.rank === rank));
 	}
