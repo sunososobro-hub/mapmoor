@@ -14,7 +14,7 @@ import {TileSize} from '../tileGrid.ts';
 import getFlights from './flights.ts';
 import {DefaultStairRules, type StairRules} from './rules.ts';
 import addFlight, {type Corners, createCorners} from './stairGeometry.ts';
-import {getOpen, getStations, type Point, type Station} from './stairLine.ts';
+import {getOpen, getStations, narrow, type Point, type Station} from './stairLine.ts';
 
 // The stairs of a tile (`highway=steps`), step by step (#174). The land keeps its height: its squares are wider than stairs, and houses and
 // roads beside them go by it. So every tread lies over the highest land under it, and the sides go down into the slope
@@ -47,8 +47,8 @@ export interface Stairs {
 
 /** Meters between two places where the land is looked at */
 const LandStep = 0.4;
-/** Of the width */
-const Across = [0, 0.25, 0.5, 0.75, 1];
+/** Of the way from the middle to each side */
+const Across = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1];
 /** A road that goes the same way as the stairs, or nearly: the cosine. They get narrow beside it, and end at any other */
 const Parallel = 0.85;
 /** Meters of one picture */
@@ -210,7 +210,7 @@ export default async function createStairs({map: {polylines, areas}, scale, grou
 	}
 
 	const asked = runs.flatMap(({stations}) => stations.flatMap(({x, z, dx, dz, left, right}) => Across.flatMap(t => {
-		const across = -left + (left + right) * t;
+		const across = t * (t < 0 ? left : right);
 
 		return [(x - dz * across) * scale, (z + dx * across) * scale];
 	})));
@@ -221,7 +221,7 @@ export default async function createStairs({map: {polylines, areas}, scale, grou
 	let at = 0;
 
 	for (const {stations, stops, material, stepCount} of runs) {
-		const height = stations.map((_, i) => Math.max(...land.subarray(at + i * Across.length, at + (i + 1) * Across.length)) + rules.lift);
+		const height = fitToLand(stations, land.subarray(at, at + stations.length * Across.length), rules);
 		const flights = getFlights({along: stations.map(({along}) => along), height}, rules, stops, stepCount);
 
 		at += stations.length * Across.length;
@@ -245,6 +245,50 @@ export default async function createStairs({map: {polylines, areas}, scale, grou
 		steps: await toGeometry([...out].filter(([, {x}]) => x.length > 0), scale, ground, getHeights),
 		stands: new Float32Array(stands).map(value => value * scale), built: count, left: mapped.length - count
 	};
+}
+
+/**
+ * Takes in the sides where a bank rises beside the way: over the land up there the steps would stand as high over that in the middle
+ * @returns the highest land under the stairs at each station
+ */
+function fitToLand(stations: Station[], land: Float64Array, {bank, leastWidth, lift}: StairRules): number[] {
+	const middle = Across.indexOf(0);
+	const own = stations.map(({left, right}, i) => ({left, right, heights: land.subarray(i * Across.length, (i + 1) * Across.length)}));
+	/** The share of the side up to where the land is higher than `limit` */
+	const getShare = (heights: Float64Array, side: number, limit: number): number => {
+		for (let k = 1; k <= middle; k++) {
+			const [before, next] = [heights[middle + side * (k - 1)], heights[middle + side * k]];
+
+			if (next > limit) {
+				return (k - 1 + Math.max(0, limit - before) / (next - before)) / middle;
+			}
+		}
+
+		return 1;
+	};
+
+	own.forEach(({left, right, heights}, i) => {
+		const limit = heights[middle] + bank;
+		const station = stations[i];
+
+		station.left = Math.max(Math.min(left, leastWidth / 2), left * getShare(heights, -1, limit));
+		station.right = Math.max(Math.min(right, leastWidth / 2), right * getShare(heights, 1, limit));
+	});
+	narrow(stations);
+
+	return own.map(({left, right, heights}, i) => {
+		const shares = [stations[i].left / left, stations[i].right / right];
+		const inside = [...heights].filter((_, k) => Math.abs(Across[k]) <= shares[k < middle ? 0 : 1]);
+		const edges = shares.map((share, k) => {
+			const place = share * middle;
+			const low = Math.min(middle - 1, Math.floor(place));
+			const at = (n: number): number => heights[middle + (k === 0 ? -n : n)];
+
+			return at(low) + (at(low + 1) - at(low)) * (place - low);
+		});
+
+		return Math.max(...inside, ...edges) + lift;
+	});
 }
 
 async function toGeometry(

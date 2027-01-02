@@ -28,6 +28,8 @@ export interface StairRules {
 	leastClimb: number;
 	/** The steps are at least so far above the highest land under them */
 	lift: number;
+	/** Where the land beside the middle is higher than that by more than this, the stairs end at it: they are narrower, down to `leastWidth` */
+	bank: number;
 	/** Foot of the sides, below the land */
 	foot: number;
 	/** Kept between the stairs and a wall; where less than `leastWidth` is left there are none */
@@ -41,5 +43,5 @@ export interface StairRules {
 
 export const DefaultStairRules: StairRules = {
 	rise: 0.16, steepRise: 0.2, width: 1.8, curb: 0.18, curbHeight: 0.08, tread: 0.3, steepTread: 0.2, leastOver: 0.45, leastTread: 0.14, longTread: 0.7, group: 3, leastSlope: 0.07, flatLength: 6,
-	dip: 0.5, leastClimb: 0.3, lift: 0.03, foot: 0.3, toHouse: 0.04, leastWidth: 0.9, toRoad: 0.3, townReach: 25
+	dip: 0.5, leastClimb: 0.3, lift: 0.03, bank: 0.6, foot: 0.3, toHouse: 0.04, leastWidth: 0.9, toRoad: 0.3, townReach: 25
 };

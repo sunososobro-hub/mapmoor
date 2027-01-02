@@ -11,6 +11,7 @@
 | `createRoadSurface({map, scale, materialNumbers})` | 台灣的路面：轉角、路口、標線、分隔島、路緣 |
 | `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」） |
 | `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
+| `createStairs`、`createStairFinder`、`getStairDefaults` | 戶外階梯一階一階，和站在上面多高（見下面「戶外階梯」） |
 | `packLaneGraph`、`unpackLaneGraph`、`joinLaneGraphs` | 車道圖變成數字陣列傳給別的執行緒；跟隔壁圖磚的車道對上 |
 | `layoutParkingLot({outline, holes, gates, kind, angle, …})` | 停車場排格：每格的位置和朝向、車道、分隔島（見下面「停車場排格」） |
 | `createPowerlines({map, scale})`、`createBanks({map, scale})` | 地圖上的電塔和電線；溪邊的石頭和姑婆芋 |
@@ -186,6 +187,51 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 
 `test/barrierGaps.test.ts` 擋著：角度、端點、平行、橋、跨圖磚邊界、一條牆多個開口、端面，和本庫所有真圖磚「路的中線不撞牆」。
 
+## 戶外階梯
+
+`highway=steps` 做成一階一階（#174）。不叫 `createStairs` 就跟以前一樣，是一條貼地的步道；叫了也不動別的東西：地形、步道、房子的輸出都不變，只多一塊立體的階梯。
+
+```js
+const {steps, stands} = await map.createStairs({
+  map: {polylines, areas},            // 不含上了橋的線；areas 是有畫的房子
+  scale, ground, getHeights,          // 整地之後的高度（公尺）
+  lots, houseSize,                    // 選填：零件屋在哪、多大
+  rules: {width: 1.8}                 // 選填：要改的數字
+});
+const find = map.createStairFinder(stands);   // find(x, z)：站在第幾階、多高；旁邊是 null
+```
+
+全台同一套規則，不寫地點。數字都是 `rules` 的參數，預設用 `getStairDefaults()` 看：
+
+| 情況 | 怎麼做 | 參數（預設，公尺） |
+|---|---|---|
+| 階數 | 照實際高低差除以階高，平均分；圖磚有 `stepCount` 就用那個數（算出來的階高太誇張時不用） | `rise` 0.16 |
+| 寬度 | 圖上有標用標的，沒有用預設；兩側各加一條收邊 | `width` 1.8、`curb` 0.18、`curbHeight` 0.08 |
+| 坡陡 | 整段都是階，階深跟著坡走 | `tread` 0.3 |
+| 更陡（路切出來的邊坡） | 階深縮短、階高改用 `steepRise`；再陡就不做，留步道 | `steepTread` 0.2、`leastTread` 0.14、`steepRise` 0.2、`leastOver` 0.45 |
+| 坡緩，一階會長過 0.7 公尺 | 幾階一組，中間是平台 | `longTread` 0.7、`group` 3 |
+| 幾乎沒高低差 | 那一段保持步道；整條都平就整條不做 | `leastSlope` 0.07、`flatLength` 6、`leastClimb` 0.3 |
+| 上上下下 | 在最高、最低處分開做；小於 0.5 公尺的起伏直接跨過去 | `dip` 0.5 |
+| 轉彎 | 中線修成圓角，踏面跟著轉，不會疊在一起 | |
+| 接馬路 | 停在路面外，有人行道的停在人行道外；地面高度接得起來 | `toRoad` 0.3 |
+| 別的步道從中間接進來 | 階梯在那一點回到地面高度 | |
+| 靠著房子 | 變窄，留一條縫；剩不到 0.9 公尺就斷開，不進房子 | `toHouse` 0.04、`leastWidth` 0.9 |
+| 一側是高起來的坡 | 那一側收窄，不然整條要墊到坡上那麼高 | `bank` 0.6 |
+| 材質 | `surface` 標籤 → 離房子 25 公尺內用 `concrete`，其他用 `cobblestone`（石板）；`ground.choices` 指定的優先 | `townReach` 25 |
+
+- **為什麼不動地形**：地面最細的格子 2.4 公尺，比階梯寬，整地會牽到兩旁的房子和路。所以每一階放在寬度內最高的地面上（再高 `lift` 0.03），兩側的收邊往下收進坡裡（到地面下 `foot` 0.3）：地不會從階梯冒出來，低的一側是一道矮擋土牆，不懸空。
+- **看到的和踩到的是同一份**：`stands` 就是畫出來的踏面，人、殭屍、車都問它。要平順由遊戲把腳的高度緩一下。
+- **遠處**：`steps.far` 是空的，只剩底下那條步道的面。
+- **跨圖磚**：在邊界切開，兩邊都在那一點回到地面高度，差不到一階。
+- **地下和室內的不做**：`descriptor.isUnderground`。現在的圖磚沒有 `tunnel`、`indoor`、`level`、`step_count`，讀的那一側已經接好，以後圖磚帶了就生效；隧道本來就不在圖磚裡，捷運站裡的階梯在平地上，照「幾乎沒高低差」留成步道。
+- 扶手沒有做。
+- 找過現成的：沒有套件做「沿著地形長出階梯」，自己寫；接線頭用水溝那支的 `joinLines`。
+- 程式：`src/tile3d/stairs/`。`flights.ts` 只管側面（階在哪、多高），`stairLine.ts` 只管平面（圓角、寬度、在哪斷開），`stairGeometry.ts` 做三角形，`stairs.ts` 組起來，`rules.ts` 是數字。
+
+SCAN
+
+`test/stairs.test.ts` 擋著：陡坡、緩坡、平地、上下坡、側坡、太陡、轉彎、接馬路、中間有路接進來、跨圖磚、房子、材質、地下的不畫。
+
 ## 內部
 
 | 位置 | 內容 |
@@ -196,6 +242,7 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 | | `RoadBuilder`（一條路的面）、`SurfaceBuilder`（一塊面）、`FenceBuilder`、`GeometryGroundProjector`（把面切到地面格線上） |
 | | `Tile3DProjectedGeometryBuilder`：路、面、破碎的邊、圍籬、矮牆，切好鋪在地上 |
 | `src/tile3d/barrierGaps.ts` | 牆、圍籬、樹籬在路穿過的地方剪開 |
+| `src/tile3d/stairs/` | 戶外階梯 |
 | `src/tile3d/tilePart.ts` | 「一部分圖磚」：把幾個 handler 的高度問題併成一次問 |
 | `src/tile3d/roadParts.ts` | 對外函式的本體：把下面的組起來，`Vec2` 這類物件不外傳 |
 | `src/tile3d/handlers/` | `VectorPolylineHandler`（路、鐵軌、圍籬、牆）、`VectorNodeHandler`（點）、`PowerlineHandler`（電塔和電線）、`BankHandler`（溪邊的石頭和姑婆芋）。`VectorAreaHandler`（各種面和建物）見 `docs/d3.md` |

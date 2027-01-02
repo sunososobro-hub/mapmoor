@@ -126,8 +126,7 @@ export function getStations(
 		along += length;
 	});
 
-	narrow(stations, 'left');
-	narrow(stations, 'right');
+	narrow(stations);
 
 	return stations;
 }
@@ -135,13 +134,20 @@ export function getStations(
 /** Around a narrow place the sides come in slowly. Meters for each meter along */
 const Narrowing = 0.35;
 
-function narrow(stations: Station[], side: 'left' | 'right'): void {
+export function narrow(stations: Station[]): void {
+	const fit = (station: Station, other: Station): void => {
+		const room = Math.abs(station.along - other.along) * Narrowing;
+
+		station.left = Math.min(station.left, other.left + room);
+		station.right = Math.min(station.right, other.right + room);
+	};
+
 	for (let i = 1; i < stations.length; i++) {
-		stations[i][side] = Math.min(stations[i][side], stations[i - 1][side] + (stations[i].along - stations[i - 1].along) * Narrowing);
+		fit(stations[i], stations[i - 1]);
 	}
 
 	for (let i = stations.length - 2; i >= 0; i--) {
-		stations[i][side] = Math.min(stations[i][side], stations[i + 1][side] + (stations[i + 1].along - stations[i].along) * Narrowing);
+		fit(stations[i], stations[i + 1]);
 	}
 }
 

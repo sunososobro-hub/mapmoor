@@ -1,6 +1,5 @@
 // Outdoor stairs step by step (#174): made up on slopes of every kind, from the public functions
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import type { Stairs, StairRules } from '../src/roads.d.ts';
 import { inside, load } from './built.ts';
