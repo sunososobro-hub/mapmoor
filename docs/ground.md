@@ -133,6 +133,7 @@
 | `createWaterFlow({own, loadAround, getHeights, scale})` | `WaterFlow.create`：水往哪流、多陡 |
 | `createShoreGround({map, flow, scale, materialNumbers, coast})` | `ShoreHandler`：溪、岸、河心的面 |
 | `createDitches({lines, flow, scale, materialNumbers})`、`isDitchGround({ground, materialNumbers})` | `DitchHandler`、`isDitchGround`：水泥水溝（#43 判成 `ditch` 的線） |
+| `createWaterLevels({lines, getHeights, scale, rules})`、`getWaterLevelDefaults()` | 沒有舊名（#214）：大排的水面多高，見下面「大排的水位」 |
 | `createRoadBarriers({drops, map, scale, rules})` | 沒有舊名（#171）：路和旁邊的落差或水之間的矮牆、護欄，見下面「路邊的矮牆」 |
 | `digDitches({lines, flow, scale, materialNumbers, sizes, profiles, covers})` | 沒有舊名（tin-apocalypse#1156）：同一批水溝的立體版，近看用。見下面「水溝的立體版」 |
 | `getQuayWalls`、`getQuayFittings` | 同名：岸壁和路緣、繫船柱和輪胎 |
@@ -158,6 +159,28 @@
   - 淺的遇到深的，停在深的那條的緣，出一個涵管口。`depths` 是 `opening` 每個三角形底下多深，給遊戲算人踩到哪。
 - **路蓋住的地方**（#171）：`covers` 給躺在地上的路、步道、鐵軌，底下就不挖，兩側各收一道端牆和溝緣，像涵洞口；貼著路、有一半在路底下的溝只留露出來的那一半，剩不到 0.5 公尺就不開。沒給時照舊一路挖過去，溝緣會露在路面上。高架不要給。
 - **溝裡的水跟看到的一樣深**：大排從牆邊就是深水。`getWaterMap` 的 `isBelowWall` 加上 `createDitchLines(大排, scale).isNear(x, z, 0.6 * scale)`，走不走得進去、車會不會熄火就跟畫面一致。
+
+### 大排的水位（#214）
+`digDitches` 原本讓水面、溝底跟地面保持固定距離，地面斜，水就跟著斜；地面往下游隆起，水就往上爬。`createWaterLevels`（`src/tile3d/shore/waterLevels.ts`）先算水面多高，再給 `digDitches` 的 `levels` 和 `getGround`，`profiles` 有 `hasLevel: true` 的那種溝就照它做：水面、溝底是平的，牆從岸頂一路接到溝底，兩岸不一樣高就一邊牆高一邊牆低。三樣少一樣都跟以前逐位元相同。地形照舊不動，所以跨過去的路和橋不會下沉。
+
+- **水位**：離較低的那一岸 `drop`（1.3 公尺），而且不高過上游 `level`（300 公尺）內任何一處；再遠的慢慢不算，到 `reach`（540 公尺）為止。地面隆起比 300 公尺長，或要挖到比 `most`（3 公尺）還深時，水才會再升。
+- **接縫**：給的線要含周圍八塊圖磚的。高度只看 `reach` 以內的上游，兩塊圖磚看到的一樣，算出來就一樣。岸高問的是原始地形（不含路和房子挖填），那些只有自己那塊知道。
+- **匯流**：頭尾碰到別條就接著算；流進別條之前降到那條的水面（`ease`，每公尺 0.05），不留一階。
+- **`beds`**：`opening` 每個角底下溝底的高度（公尺，跟 `getGround` 同一把尺），給遊戲算人、車掉到哪。有它就不要用 `depths` 反推。`hasLevel` 沒開的是 NaN。
+- 哪些線算「這種水」由遊戲挑；這裡不看 `river`、`canal`，溪也能用。程式不認得地點。
+- 找過的：沒有現成套件做這件事；上游累積最低值和沿線取樣幾十行，自己寫。
+
+`NODE_USE_ENV_PROXY=1 node docs/d2/waterLevels.mjs` 量真圖磚（2027-01-02，每處 5 × 5 塊，雲端容器，真手機未測）。「兩岸高低差」就是改前水面斜多少，改後是 0：
+
+| 地方 | 大排公里 | 兩岸高低差 中位／95%／最大 | 每 100 公尺沿水往上爬 | 岸到水 中位／95%／最大 | 接縫兩邊差 |
+|---|---|---|---|---|---|
+| 竹南 | 1.6 | 0.09／0.21／0.30 | 0.754 → 0.042 | 1.71／2.49／3.06 | 7 處，0 |
+| 豐原 | 4.0 | 0.14／0.36／0.55 | 0.677 → 0.001 | 1.39／2.58／3.10 | 7 處，0 |
+| 虎尾 | 5.9 | 0.05／0.15／0.22 | 0.474 → 0.003 | 1.58／2.17／2.71 | 14 處，0 |
+| 壯圍 | 16.0 | 0.04／0.17／0.43 | 0.411 → 0.022 | 1.46／2.25／3.06 | 26 處，0 |
+| 烏來 | 0.2 | 2.41／3.19／3.19 | 4.512 → 2.814 | 2.05／3.38／3.73 | 沒有接縫 |
+
+每塊多 3～9 毫秒。烏來那條在陡坡上，地形太粗，照 `most` 停住，水還會往上爬。
 
 ### 路邊的矮牆（#171）
 `createRoadBarriers` 不管旁邊是什麼：給它有寬度的線（`drops`：大排，以後也可以是河堤、擋土牆上緣），車道沿著走、路邊離它的邊 `beside`（5 公尺）以內的那一側就立矮牆，寬過 `railFrom`（3 公尺）再加護欄。
