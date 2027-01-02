@@ -11,6 +11,7 @@ import VectorTilePointHandler from '../handlers/VectorTilePointHandler.ts';
 import {VectorFeature} from '../features/VectorFeature.ts';
 import {getCollectionFromVectorFeatures} from '../utils.ts';
 import type {FetchVectorTile} from './fetchVectorTile.ts';
+import {ExtraLayers, ExtraName} from '../extraLayers.ts';
 import {createForestTypes} from '../../forestTypes.ts';
 
 import {Tile as proto} from './pbf/vector_tile.cjs';
@@ -76,7 +77,22 @@ export const PBFTagTypesMap: TagTypesMap = {
 	country: TagTypes.String,
 	wikidata: TagTypes.String,
 	isPart: TagTypes.Bool,
-	lampSupport: TagTypes.String
+	lampSupport: TagTypes.String,
+	ref: TagTypes.String,
+	sidewalk: TagTypes.String,
+	"sidewalk:both": TagTypes.String,
+	"sidewalk:left": TagTypes.String,
+	"sidewalk:right": TagTypes.String,
+	landuse: TagTypes.String,
+	religion: TagTypes.String,
+	tourism: TagTypes.String,
+	"name:en": TagTypes.String,
+	brand: TagTypes.String,
+	"brand:en": TagTypes.String,
+	operator: TagTypes.String,
+	crossing: TagTypes.String,
+	"crossing:markings": TagTypes.String,
+	barrier: TagTypes.String
 } as const;
 
 /** Woods that are not in OpenStreetMap (docs/woods.md). Older tiles have no such layer */
@@ -89,10 +105,11 @@ export default class PBFVectorFeatureProvider implements FeatureProvider<VectorF
 	 * @param fetchTileData the bytes of a tile, null when there is none
 	 * @param options.filledWoods also read the woods OpenStreetMap does not have, as forests with `isFilled`. Left out: as if they were not there
 	 * @param options.forestTypes also say what kind of wood grows where, in `forestTypes` of the collection. Left out: as if nobody knew
+	 * @param options.extras also read these layers, see `ExtraLayers`. Left out: as if they were not there, and no work
 	 */
 	public constructor(
 		private readonly fetchTileData: FetchVectorTile,
-		private readonly options: {filledWoods?: boolean; forestTypes?: boolean} = {}
+		private readonly options: {filledWoods?: boolean; forestTypes?: boolean; extras?: ExtraName[]} = {}
 	) {
 	}
 
@@ -153,6 +170,12 @@ export default class PBFVectorFeatureProvider implements FeatureProvider<VectorF
 		if (!this.options.forestTypes || types) {
 			obj.layers = obj.layers.filter(({name}) => name !== WoodType);
 		}
+
+		const unasked = (<ExtraName[]>Object.keys(ExtraLayers))
+			.filter(name => types ? !types.includes(ExtraLayers[name].type) : !this.options.extras?.includes(name))
+			.map(name => <string>ExtraLayers[name].layer);
+
+		obj.layers = obj.layers.filter(({name}) => !unasked.includes(name));
 
 		if (!this.options.filledWoods) {
 			obj.layers = obj.layers.filter(({name}) => name !== WoodFill);

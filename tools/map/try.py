@@ -51,6 +51,30 @@ OSM = '''<?xml version="1.0" encoding="UTF-8"?>
  <node id="127" version="1" lat="25.0095" lon="121.0080"/>
  <node id="128" version="1" lat="25.0090" lon="121.0050"/>
  <node id="129" version="1" lat="25.0090" lon="121.0060"/>
+ <node id="130" version="1" lat="25.0065" lon="121.0030"/>
+ <node id="131" version="1" lat="25.0065" lon="121.0038"/>
+ <node id="132" version="1" lat="25.0072" lon="121.0038"/>
+ <node id="133" version="1" lat="25.0072" lon="121.0030"/>
+ <node id="134" version="1" lat="25.0075" lon="121.0030"/>
+ <node id="135" version="1" lat="25.0075" lon="121.0034"/>
+ <node id="136" version="1" lat="25.0078" lon="121.0034"/>
+ <node id="137" version="1" lat="25.0082" lon="121.0030"/>
+ <node id="138" version="1" lat="25.0082" lon="121.0034"/>
+ <node id="139" version="1" lat="25.0085" lon="121.0034"/>
+ <node id="140" version="1" lat="25.0044" lon="121.0010"/>
+ <node id="141" version="1" lat="25.0044" lon="121.0014"/>
+ <node id="142" version="1" lat="25.0047" lon="121.0014"/>
+ <node id="143" version="1" lat="25.0050" lon="121.0010"/>
+ <node id="144" version="1" lat="25.0050" lon="121.0020"/>
+ <node id="145" version="1" lat="25.0053" lon="121.0010"/>
+ <node id="146" version="1" lat="25.0053" lon="121.0020"/>
+ <node id="150" version="1" lat="25.0020" lon="121.0045"><tag k="highway" v="crossing"/><tag k="crossing" v="marked"/><tag k="crossing:markings" v="zebra"/></node>
+ <node id="151" version="1" lat="25.0022" lon="121.0045"><tag k="highway" v="crossing"/></node>
+ <node id="152" version="1" lat="25.0024" lon="121.0045"><tag k="barrier" v="lift_gate"/></node>
+ <node id="153" version="1" lat="25.0026" lon="121.0045"><tag k="barrier" v="bollard"/></node>
+ <node id="154" version="1" lat="25.0028" lon="121.0045"><tag k="tourism" v="guest_house"/><tag k="name" v="try-inn"/></node>
+ <node id="155" version="1" lat="25.0030" lon="121.0045"><tag k="amenity" v="place_of_worship"/><tag k="religion" v="taoist"/></node>
+ <node id="156" version="1" lat="25.0032" lon="121.0045"><tag k="tourism" v="viewpoint"/></node>
  <way id="15" version="1"><nd ref="9"/><nd ref="10"/><nd ref="11"/><nd ref="9"/><tag k="leisure" v="marina"/><tag k="natural" v="water"/><tag k="seamark:type" v="harbour"/></way>
  <way id="16" version="1"><nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="12"/><tag k="man_made" v="breakwater"/></way>
  <way id="20" version="1"><nd ref="17"/><nd ref="18"/><nd ref="19"/><nd ref="17"/><tag k="man_made" v="quay"/><tag k="surface" v="paving_stones"/></way>
@@ -68,7 +92,13 @@ OSM = '''<?xml version="1.0" encoding="UTF-8"?>
  <way id="211" version="1"><nd ref="122"/><nd ref="123"/><tag k="railway" v="rail"/><tag k="bridge" v="viaduct"/></way>
  <way id="214" version="1"><nd ref="128"/><nd ref="129"/><tag k="highway" v="footway"/><tag k="bridge" v="yes"/><tag k="bridge:structure" v="suspension"/><tag k="layer" v="1"/></way>
  <way id="212" version="1"><nd ref="124"/><nd ref="125"/><tag k="highway" v="primary"/><tag k="bridge" v="no"/></way>
- <way id="213" version="1"><nd ref="126"/><nd ref="127"/><tag k="highway" v="primary"/></way>
+ <way id="213" version="1"><nd ref="126"/><nd ref="127"/><tag k="highway" v="primary"/><tag k="ref" v="台7乙"/><tag k="name" v="三民路"/><tag k="sidewalk" v="no"/></way>
+ <way id="220" version="1"><nd ref="130"/><nd ref="131"/><nd ref="132"/><nd ref="133"/><nd ref="130"/><tag k="landuse" v="retail"/></way>
+ <way id="221" version="1"><nd ref="134"/><nd ref="135"/><nd ref="136"/><nd ref="134"/><tag k="leisure" v="park"/></way>
+ <way id="222" version="1"><nd ref="137"/><nd ref="138"/><nd ref="139"/><nd ref="137"/><tag k="building" v="temple"/><tag k="amenity" v="place_of_worship"/></way>
+ <way id="223" version="1"><nd ref="140"/><nd ref="141"/><nd ref="142"/><nd ref="140"/><tag k="building" v="yes"/><tag k="tourism" v="hotel"/></way>
+ <way id="224" version="1"><nd ref="143"/><nd ref="144"/><tag k="barrier" v="retaining_wall"/><tag k="height" v="2.5"/></way>
+ <way id="225" version="1"><nd ref="145"/><nd ref="146"/><tag k="highway" v="secondary"/><tag k="sidewalk:left" v="separate"/><tag k="sidewalk:right" v="no"/></way>
 </osm>
 '''
 
@@ -82,6 +112,19 @@ BRIDGES = {210: (1, None), 211: (None, None), 214: (1, 'suspension')}   # osmId:
 
 # layers woodFill and woodType (#121, #141): a wood nobody drew, one half bamboo and the other planted cedars
 WOODS = {('woodFill', 'woodFill', None), ('woodType', 'woodType', 'bamboo'), ('woodType', 'woodType', 'plantedConifer')}
+
+
+# the layers of #155: (layer, MVT geometry: 1 point, 2 line, 3 area) -> osmId: all it says beside type, osmId and osmType. Nothing else: not the
+# retaining wall by the sea (204, in seaBarrier), not a bollard (153) nor a viewpoint (156)
+EXTRAS = {('landUse', 3): {220: {'landuse': 'retail'}}, ('park', 3): {221: {}},
+          ('worship', 1): {155: {'religion': 'taoist'}}, ('worship', 3): {222: {}},
+          ('crossing', 1): {150: {'crossing': 'marked', 'crossing:markings': 'zebra'}, 151: {}}, ('gate', 1): {152: {'barrier': 'lift_gate'}},
+          ('retainingWall', 2): {205: {}, 224: {'height': 2.5}},
+          ('lodging', 1): {154: {'tourism': 'guest_house', 'name': 'try-inn'}, 223: {'tourism': 'hotel'}}}
+EXTRA_TYPES = {'worship': 'placeOfWorship'}      # of the others the type is the name of the layer
+# and what the roads say: nothing (212) is not the same as no (213)
+ROADS = {212: {}, 213: {'ref': '台7乙', 'name': '三民路', 'sidewalk': 'no'}, 225: {'sidewalk:left': 'separate', 'sidewalk:right': 'no'}}
+ROAD_KEYS = ('ref', 'name', 'sidewalk', 'sidewalk:both', 'sidewalk:left', 'sidewalk:right')
 
 
 def write_woods(prj):
@@ -166,6 +209,7 @@ else:
     barriers, tags_of = {}, {}
     bridges = {}
     woods = set()
+    extras, roads = {}, {}
     for zoom, data in sqlite3.connect(sys.argv[2]).execute('select zoom_level, tile_data from tiles'):
         data = gzip.decompress(data)
         for word in (b'trafficSignals', b'supply', b'7-Eleven', b'shops', b'try-drinks', b'try-metro', b'try-fuel', b'harbourBasin', b'harbourLand', b'harbourType', b'breakwater', b'paving_stones'):
@@ -176,6 +220,12 @@ else:
                 if zoom != 16 or kind != 3:
                     sys.exit(f'FAIL {layer} at zoom {zoom}, geometry {kind}')
                 woods.add((layer, tags.get('type'), tags.get('leafType')))
+            if layer in {name for name, _ in EXTRAS}:
+                if zoom != (14 if layer == 'lodging' else 16) or tags['type'] != EXTRA_TYPES.get(layer, layer):
+                    sys.exit(f'FAIL {layer} at zoom {zoom}: {tags}')
+                extras.setdefault((layer, kind), {})[tags['osmId']] = {key: value for key, value in tags.items() if key not in ('type', 'osmId', 'osmType')}
+            if layer == 'highways' and tags['osmId'] in ROADS:
+                roads[tags['osmId']] = {key: tags[key] for key in ROAD_KEYS if key in tags}
             if layer == 'bridge':
                 if zoom != 16 or kind != 2:
                     sys.exit(f'FAIL bridge at zoom {zoom}, geometry {kind}')
@@ -188,6 +238,9 @@ else:
     print(woods)
     if woods != WOODS:
         sys.exit('FAIL the woods are not as expected')
+    print(extras, roads)
+    if extras != EXTRAS or roads != ROADS:
+        sys.exit('FAIL the layers and road tags of #155 are not as expected')
     print(bridges)
     if bridges != BRIDGES:
         sys.exit('FAIL the bridges are not as expected')

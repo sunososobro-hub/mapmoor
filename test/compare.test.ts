@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gunzipSync, gzipSync} from 'node:zlib';
 import {createRequire} from 'node:module';
-import {changesBeyondNumbers, compareArchives, compareTiles, countLayer, differentBeyond, hasKey, readArchive} from '../tools/map/compare.mjs';
+import {changesBeyondNumbers, compareArchives, compareTiles, countLayer, differentBeyond, hasKey, hasLayer, holdingMore, readArchive} from '../tools/map/compare.mjs';
+import {sizeIn} from '../tools/map/sizes.mjs';
 
 type Pbf = {finish(): Uint8Array; writeVarint(value: number): void};
 const require = createRequire(import.meta.url);
@@ -149,4 +150,40 @@ test('buildings and water that are only numbered anew are no change; all the res
 	assert.deepEqual(changes('buildings', [house(123)], [house(124)]), change('buildings', 1, 1), 'of OpenStreetMap');
 	assert.deepEqual(changes('water', [house(123)], [house(124)]), change('water', 1, 1), 'a pond of OpenStreetMap');
 	assert.deepEqual(changes('highways', [road(180, sea)], [road(120, sea)]), change('highways', 1, 1));
+});
+
+test('layers that are new hide nothing but themselves, also beside several new tags', () => {
+	const pair = (roads: Road[], gates: Road[], name = 'gate'): Buffer => gzipSync(Buffer.concat([gunzipSync(tile(roads)), gunzipSync(tile(gates, {name}))]));
+	const named = (id: number, tags: Record<string, object>): Road => road(id, {tags: {...road(id).tags, ...tags}});
+	const ref = {string_value: '9'}, keys = [['highways', 'ref'], ['highways', 'name']] as [string, string][];
+	const old = readArchive(archive([[1, 1, tile([road(1)])]]));
+	const cuts: [string, Buffer, boolean][] = [
+		['the layer', pair([road(1)], [road(7)]), true],
+		['and the tags', pair([named(1, {ref, name: ref})], [road(7)]), true],
+		['and another tag', pair([named(1, {ref, lanes: ref})], [road(7)]), false],
+		['and a road is gone', pair([road(2)], [road(7)]), false],
+		['another layer', pair([road(1)], [road(7)], 'park'), false]
+	];
+
+	for (const [what, bytes, isFine] of cuts) {
+		const fresh = readArchive(archive([[1, 1, bytes]]));
+		assert.deepEqual(differentBeyond(old, fresh, [1], null, keys, ['gate']), isFine ? [] : [1], what);
+	}
+
+	const fresh = readArchive(archive([[1, 1, tile([road(1)], {name: 'gate'})], [2, 1, pair([road(1)], [road(7)])]]));
+	assert.deepEqual(holdingMore(fresh, [1, 2], ['gate']), [2], 'a tile that is there for the new layer alone');
+	const about = (id: string): any => ({header: {}, tiles: new Map(), metadata: {vector_layers: [{id, fields: {}}]}});
+	assert.deepEqual([hasLayer(about('gate'), 'gate'), hasLayer(about('water'), 'gate')], [true, false]);
+});
+
+test('what a tag and a layer weigh in a tile', () => {
+	const long = {string_value: '中華民國一一六年一月二日'};
+	const raw = (roads: Road[], name?: string): Buffer => gunzipSync(tile(roads, {name}));
+	const own = raw([road(1, {tags: {...road(1).tags, name: long}}), road(2)]);
+	const tag = sizeIn(own, [['highways', 'name']]), layer = sizeIn(Buffer.concat([raw([road(1)]), raw([road(3)], 'gate')]), [['gate']]);
+	assert.equal(tag.things, 1);
+	assert.ok(tag.bytes > 20 && tag.bytes < 80, String(tag.bytes));
+	assert.equal(layer.things, 1);
+	assert.ok(layer.bytes > 10, String(layer.bytes));
+	assert.deepEqual(sizeIn(raw([road(1)]), [['highways', 'name'], ['gate']]), {bytes: 0, things: 0});
 });

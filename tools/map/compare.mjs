@@ -1,9 +1,10 @@
 // Compares two cuts tile by tile, all of them (docs/e1-plan.md, step 1). For PMTiles files of the map and of the heights.
-//   node tools/map/compare.mjs old.pmtiles new.pmtiles [--again old-again.pmtiles] [--title text] [--layer name] [--may-differ layer:tiles] [--new-key layer/key] [--added-from number] [--out report.md]
+//   node tools/map/compare.mjs old.pmtiles new.pmtiles [--again old-again.pmtiles] [--title text] [--layer name] [--may-differ layer:tiles] [--new-key layer/key,...] [--new-layer name,...] [--added-from number] [--out report.md]
 //   --again: a second cut of the old tool. Shows which tiles differ from one run to the next without any change
 //   --layer: a layer the new cut must hold. Fails when no tile has anything in it
 //   --may-differ: a layer that may be another in so many of the tiles both have, for cuts that were not made of the same outlines of the coast
 //   --new-key: a tag the things of this layer have from now on. Only while the old file does not know it, and only the tag itself: any other change of the same things fails
+//   --new-layer: a layer there is from now on, the same way: only while the old file does not know it, and everything outside of it has to be the same
 //   --added-from: for cuts of other days. Buildings from this way on (FIRST_WAY in footprints.py) and the water of the coast only have running
 //     numbers: one less, and all after it are numbered anew. Says how many tiles differ in more than that, and in which layers
 // Fails when a tile is missing, added or different. Things in another order inside a tile are counted, not failed.
@@ -195,17 +196,28 @@ function layersOf(a, b, ids) {
 /** Whether the things of this layer have such a tag, by what the file says of itself */
 export const hasKey = ({metadata}, layer, key) => (metadata.vector_layers ?? []).some(({id, fields}) => id === layer && key in (fields ?? {}));
 
-/** Those of the tiles `ids` that are not the same without the layer `name`, and without the tag `added` ([layer, key]) that only `b` has */
-export function differentBeyond(a, b, ids, name, added = null) {
+/** Whether there is such a layer, by what the file says of itself */
+export const hasLayer = ({metadata}, layer) => (metadata.vector_layers ?? []).some(({id}) => id === layer);
+
+/** Those of the tiles `ids` that hold anything but these layers */
+export const holdingMore = ({header, tiles}, ids, layers) =>
+	ids.filter(id => contentOf(unpack(tiles.get(id), header.tileCompression)).some(text => !layers.includes(JSON.parse(text)[0])));
+
+/** Those of the tiles `ids` that are not the same without the layer `name`, and without the tags `added` ([layer, key], or several of them)
+ * and the layers `layers` that only `b` has */
+export function differentBeyond(a, b, ids, name, added = null, layers = []) {
+	const keys = new Map();
+	for (const [layer, key] of !added ? [] : Array.isArray(added[0]) ? added : [added]) keys.set(layer, [...keys.get(layer) ?? [], key]);
 	const plain = text => {
-		const [layer, id, type, named, ...rest] = JSON.parse(text);
-		return layer === added[0] && Array.isArray(named) ? JSON.stringify([layer, id, type, named.filter(([key]) => key !== added[1]), ...rest]) : text;
+		const [layer, id, type, named, ...rest] = JSON.parse(text), own = keys.get(layer);
+		return own && Array.isArray(named) ? JSON.stringify([layer, id, type, named.filter(([key]) => !own.includes(key)), ...rest]) : text;
 	};
 
 	return ids.filter(id => {
 		const [x, y] = [a, b].map(({header, tiles}) => contentOf(unpack(tiles.get(id), header.tileCompression)).filter(text => JSON.parse(text)[0] !== name));
-		if (added) y.splice(0, y.length, ...y.map(plain).sort());
-		return x.length !== y.length || x.some((text, i) => text !== y[i]);
+		const rest = y.filter(text => !layers.includes(JSON.parse(text)[0]));
+		const known = keys.size ? rest.map(plain).sort() : rest;
+		return x.length !== known.length || x.some((text, i) => text !== known[i]);
 	});
 }
 
@@ -268,13 +280,17 @@ function main(args) {
 	const isVector = old.header.tileType === TileType.Mvt;
 	const layer = options.layer ? countLayer(fresh, options.layer) : null;
 	const [allowed, most] = options['may-differ']?.split(':') ?? [];
-	const asked = options['new-key']?.split('/') ?? null;
-	const added = asked && isVector && !hasKey(old, ...asked) ? asked : null;
-	// what is left to explain once the new tag is
-	const rest = added ? differentBeyond(old, fresh, result.different, null, added) : result.different;
-	const beyond = allowed && isVector ? differentBeyond(old, fresh, rest, allowed, added) : rest;
-	const isGood = isSame({...result, different: beyond}) && !(rest.length > most) && (!unstable || isSame(unstable));
-	const expected = [rest.length ? `\`${allowed}\` 層` : '', result.different.length > rest.length ? `\`${added?.[0]}\` 層新增的 \`${added?.[1]}\`` : ''].filter(Boolean);
+	const listOf = name => isVector ? options[name]?.split(',') ?? [] : [];
+	const keys = listOf('new-key').map(text => text.split('/')).filter(pair => !hasKey(old, ...pair));
+	const layers = listOf('new-layer').filter(name => !hasLayer(old, name));
+	const isNew = keys.length + layers.length > 0;
+	// what is left to explain once the new tags and layers are
+	const rest = isNew ? differentBeyond(old, fresh, result.different, null, keys, layers) : result.different;
+	const beyond = allowed && isVector ? differentBeyond(old, fresh, rest, allowed, keys, layers) : rest;
+	const more = layers.length ? holdingMore(fresh, result.added, layers) : result.added;
+	const news = [...keys.map(([layer, key]) => `\`${layer}\` 層新增的 \`${key}\``), ...layers.map(name => `新圖層 \`${name}\``)];
+	const isGood = isSame({...result, different: beyond, added: more}) && !(rest.length > most) && (!unstable || isSame(unstable));
+	const expected = [rest.length ? `\`${allowed}\` 層` : '', result.different.length > rest.length || result.added.length > more.length ? news.join('、') : ''].filter(Boolean);
 	const verdict = !isGood ? '有差異' : expected.length ? `只差 ${expected.join('、')}` : '零差異';
 	const lines = [
 		`### ${options.title ?? paths.join(' → ')}：${verdict}`,
@@ -294,7 +310,10 @@ function main(args) {
 		}
 	}
 
-	if (added) lines.push('', `${result.different.length - rest.length} 格只多了 \`${added[0]}\` 層的 \`${added[1]}\`（線上版還沒有這一欄）；其他內容不同的還有 ${rest.length} 格。`);
+	if (isNew) {
+		lines.push('', `${result.different.length - rest.length} 格只多了${news.join('、')}（舊的還沒有）；其他內容不同的還有 ${rest.length} 格${rest.length ? `（${some(rest)}）` : ''}。`);
+		if (result.added.length) lines.push('', `多出來的 ${result.added.length} 格，有別的東西的 ${more.length} 格。`);
+	}
 
 	if (allowed) lines.push('', `不算 \`${allowed}\` 層，內容不同的格子：${beyond.length}${beyond.length ? `（${some(beyond)}）` : ''}。這一層最多容許 ${most} 格不同。`);
 

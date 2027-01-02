@@ -14,6 +14,8 @@ import getWallParams from './helpers/getWallParams.ts';
 import getFenceParams from './helpers/getFenceParams.ts';
 import getRailwayParams from './helpers/getRailwayParams.ts';
 import getSeaBarrier from './helpers/getSeaBarrier.ts';
+import getRoadNotes from './helpers/getRoadNotes.ts';
+import {getExtra} from '../../../extraLayers.ts';
 import getFeatureHeightAndMinHeight
 	from './helpers/getHeightAndMinHeight.ts';
 
@@ -65,7 +67,8 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 							...(tags.width !== undefined && {hasMappedWidth: true}),
 							isRoadwayMarked: isMarked,
 							// Lanes between houses have none, unless the map says that it was counted
-							hasCenterLine: !NarrowClasses.includes(<string>tags.pathType) || tags.lanes !== undefined || !!tags.laneMarkings
+							hasCenterLine: !NarrowClasses.includes(<string>tags.pathType) || tags.lanes !== undefined || !!tags.laneMarkings,
+							...getRoadNotes(tags)
 						}
 					});
 
@@ -139,7 +142,8 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 							type: 'path',
 							pathType: 'footway',
 							pathClass: <string>tags.pathType,
-							width: <number>tags.width ?? params.defaultWidth ?? 2
+							width: <number>tags.width ?? params.defaultWidth ?? 2,
+							...getRoadNotes(tags)
 						}
 					}];
 				}
@@ -149,7 +153,8 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 						data: {
 							type: 'path',
 							pathType: 'cycleway',
-							width: <number>tags.width ?? params.defaultWidth ?? 3
+							width: <number>tags.width ?? params.defaultWidth ?? 3,
+							...getRoadNotes(tags)
 						}
 					}];
 				}
@@ -267,6 +272,8 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 			}];
 		}
 
-		return null;
+		const extra = getExtra<VectorPolylineDescriptor>(tags);
+
+		return extra && [{type: QualifierType.Descriptor, data: extra}];
 	}
 }
