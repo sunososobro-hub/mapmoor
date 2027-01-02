@@ -4,7 +4,7 @@ import {buildDecks, buildDecksInSteps, DeckIndex, KerbHeight, PieceFlags} from '
 import chooseFootbridges from './tile3d/bridges/footbridges.ts';
 import chooseRoadBridges from './tile3d/bridges/roadBridges.ts';
 
-export {getEdge as getDeckEdge, getParapetSpans, getPlacesBeyond as getBridgePlacesBeyond, getWalk as getDeckWalk} from './tile3d/bridges/decks.ts';
+export {getEdge as getDeckEdge, getOuterEdge as getDeckOuterEdge, getParapetSpans, getPlacesBeyond as getBridgePlacesBeyond, getWalk as getDeckWalk} from './tile3d/bridges/decks.ts';
 export {getRailSpan} from './tile3d/bridges/footbridges.ts';
 export {default as getHungDecks} from './tile3d/bridges/hungDecks.ts';
 export {getLanePaint, isInWater} from './tile3d/bridges/roadBridges.ts';
@@ -17,5 +17,6 @@ export const buildBridgeDecksInSteps = ({tiles, getGround, rules, scale, isLoade
 export const createDeckIndex = ({segments = [], scale = 1} = {}) => new DeckIndex(segments, scale);
 export const getBridgeMarks = () => ({
 	kerbHeight: KerbHeight, foot: PieceFlags.Foot, wood: PieceFlags.Wood, overRoad: PieceFlags.OverRoad, overWater: PieceFlags.OverWater,
-	landStart: PieceFlags.LandStart, landEnd: PieceFlags.LandEnd, beside: PieceFlags.Beside, hung: PieceFlags.Hung
+	landStart: PieceFlags.LandStart, landEnd: PieceFlags.LandEnd, beside: PieceFlags.Beside, hung: PieceFlags.Hung,
+	motorway: PieceFlags.Motorway, motorwayLink: PieceFlags.MotorwayLink
 });

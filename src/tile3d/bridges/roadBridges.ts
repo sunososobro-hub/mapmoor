@@ -1,6 +1,6 @@
 import {getMaterialNumber, type GroundMaterialNumbers} from '../groundMaterials.ts';
 import {getRoadUV} from '../utils.ts';
-import {addPieces, BridgeRules, DeckPaint, Line, PieceFlags, Point} from './decks.ts';
+import {addPieces, BridgeRules, DeckPaint, Line, MotorwayDeckRules, PieceFlags, Point} from './decks.ts';
 import {getLong, getNearest, isBeside, PathLine, PavedArea} from './footbridges.ts';
 
 // Which roads go over a bridge of their own (tin-apocalypse#686), from the layer `bridge` of the map tiles, and what is left of them
@@ -16,7 +16,7 @@ const OutlineStep = 8;
 
 interface RoadLine extends PathLine {
 	descriptor: PathLine['descriptor'] & {
-		side?: string; isRoadwayMarked?: boolean; hasCenterLine?: boolean;
+		side?: string; roadClass?: string; isRoadwayMarked?: boolean; hasCenterLine?: boolean;
 	};
 }
 
@@ -34,6 +34,12 @@ export interface RoadBridges {
 	/** Is this place below a deck */
 	isBelow: (at: Point) => boolean;
 }
+
+/** OSM highway values, where the game does not say others */
+export const MotorwayClasses = ['motorway'];
+export const MotorwayLinkClasses = ['motorway_link'];
+const getMotorwayFlag = (roadClass: string | undefined, rules: MotorwayDeckRules | undefined): number => !rules ? 0 :
+	(rules.main ?? MotorwayClasses).includes(roadClass) ? PieceFlags.Motorway : (rules.links ?? MotorwayLinkClasses).includes(roadClass) ? PieceFlags.MotorwayLink : 0;
 
 const getId = ({osmReference}: Line): number => osmReference?.id;
 const getPaint = ({descriptor, osmReference}: RoadLine, numbers: DeckMaterialNumbers): DeckPaint => {
@@ -155,8 +161,8 @@ export default function getRoadBridges(
 	);
 
 	// Between two bridges that meet on the ground both come down
-	for (const {id, nodes, half} of pieced) {
-		addPieces(out, nodes, layers.get(id), half * 2,
+	for (const {id, nodes, half, line} of pieced) {
+		addPieces(out, nodes, layers.get(id), half * 2, getMotorwayFlag(line.descriptor.roadClass, rules.motorways) |
 			(goesOn(nodes[0]) ? PieceFlags.LandStart : 0) | (goesOn(nodes[nodes.length - 1]) ? PieceFlags.LandEnd : 0), tileSize, paints.get(id));
 	}
 
@@ -215,6 +221,8 @@ export default function getRoadBridges(
 
 			return parts;
 		}),
-		isBelow: at => raised.some(({nodes, half}) => getGap(nodes, at) < half)
+		isBelow: at => raised.some(({nodes, half, line}) =>
+			getGap(nodes, at) < half + (getMotorwayFlag(line.descriptor.roadClass, rules.motorways) ? (rules.motorways.shoulder ?? 3) * scale : 0)
+		)
 	};
 }

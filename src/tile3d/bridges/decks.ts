@@ -1,6 +1,8 @@
 // Bridges (tin-apocalypse#686) from the layer `bridge` of the map tiles: how high the deck is everywhere. Which ways get one:
 // `roadBridges.ts`, `footbridges.ts`. What a deck looks like is up to the game
 
+import smoothDecks, {type SmoothRules} from './smoothDecks.ts';
+
 export interface BridgeRules {
 	/** Meters a deck of OSM layer 1 rises above its two ends, and each layer more adds */
 	clearance: number;
@@ -11,6 +13,16 @@ export interface BridgeRules {
 	minLength: number;
 	/** OSM ids of ways whose decks the game brings itself (`own` of `buildDecks`): up, whatever the map says, and without a piece here */
 	own?: readonly number[];
+	/** The decks of motorways are laid smooth, see `smoothDecks.ts`. Left out: as all others */
+	motorways?: MotorwayDeckRules;
+}
+
+export interface MotorwayDeckRules extends SmoothRules {
+	/** OSM highway values of the carriageways and of their ramps */
+	main?: readonly string[];
+	links?: readonly string[];
+	/** Places this far beside the roadway are below the deck too, 3: its shoulder */
+	shoulder?: number;
 }
 
 /** What lies on the deck of a road, in the direction of its line */
@@ -58,6 +70,9 @@ export interface BridgeSegment {
 	sideB?: [number, number];
 	/** It ends straight across at a and b. Without this its round ends reach half a width farther, a step where a steep ramp bends */
 	square?: boolean;
+	/** Of a motorway, from `getMotorwayEdges`: how much pavement there is beside the roadway at a and at b */
+	shoulderRight?: [number, number];
+	shoulderLeft?: [number, number];
 }
 
 export interface Point {x: number; y: number}
@@ -77,7 +92,10 @@ export enum PieceFlags {
 	/** Of a road bridge: it goes as high as the road beside it */
 	Beside = 256,
 	/** Of a footbridge: it hangs from cables, see `hungDecks.ts` */
-	Hung = 512
+	Hung = 512,
+	/** Of a road, only with `motorways` of the rules: a motorway, a ramp of one */
+	Motorway = 1024,
+	MotorwayLink = 2048
 }
 /** Numbers of a piece before its points */
 const Head = 9;
@@ -313,6 +331,9 @@ export function *buildDecksInSteps(
 	const rise = new Array<number>(nodes.length).fill(0);
 	const grounds = new Array<number>(nodes.length).fill(null);
 	const seen = new Uint8Array(nodes.length);
+	const isSmooth = !foot && !!rules.motorways;
+	const apart = new Array<number>(isSmooth ? nodes.length : 0).fill(Infinity);
+	const longest = new Array<number>(isSmooth ? nodes.length : 0).fill(Infinity);
 
 	for (let start = 0; start < nodes.length; start++) {
 		if (seen[start]) {
@@ -354,6 +375,14 @@ export function *buildDecksInSteps(
 		const distances = getDistances(nodes, ends);
 		yield;
 
+		if (isSmooth && ends.length) {
+			const most = component.reduce((all, n) => Math.max(all, distances.get(n)), 0);
+
+			component.forEach(n => {
+				[apart[n], longest[n]] = [distances.get(n), most];
+			});
+		}
+
 		const low = new Map(ends.map(n => [n, getGround(nodes[n].x, nodes[n].z)]));
 
 		for (const n of ends) {
@@ -392,6 +421,18 @@ export function *buildDecksInSteps(
 		component.forEach((n, i) => {
 			height[n] = Math.max(ground[i], levels?.get(n) ?? ground[i]) + rise[n];
 			grounds[n] = ground[i];
+		});
+	}
+
+	if (isSmooth) {
+		const before = [...height];
+
+		yield* smoothDecks({
+			nodes, edges, height, grounds, apart, longest, getGround, scale, clearance: rules.clearance, perLayer: rules.perLayer, slope: rules.slope,
+			getKind: edge => edges[edge].flags & PieceFlags.Motorway ? 2 : edges[edge].flags & PieceFlags.MotorwayLink ? 1 : 0
+		}, rules.motorways);
+		height.forEach((h, n) => {
+			rise[n] += h === before[n] ? 0 : h - before[n];
 		});
 	}
 
@@ -662,15 +703,22 @@ const Cell = 32;
 /** How wide the sidewalk of a deck is: `right` is over 0 on the right of its direction */
 export const getWalk = ({paint}: BridgeSegment, right: number): number => paint ? right > 0 ? paint.walkRight : paint.walkLeft : 0;
 
-/** Where a place is by a deck: the share of the way along it, how far it is from it, how far aside, and how wide the sidewalk is there */
-function locate(s: BridgeSegment, x: number, z: number): {t: number; away: number; across: number; walk: number} {
+/** The same of its shoulder, at this share of the way from a to b. It is as high as the roadway */
+export const getShoulder = ({shoulderRight, shoulderLeft}: BridgeSegment, right: number, t: number): number => {
+	const shoulder = right > 0 ? shoulderRight : shoulderLeft;
+
+	return shoulder ? shoulder[0] + (shoulder[1] - shoulder[0]) * t : 0;
+};
+
+/** Where a place is by a deck: the share of the way along it, how far it is from it, how far aside, how wide the sidewalk is there, and how far the pavement goes */
+function locate(s: BridgeSegment, x: number, z: number): {t: number; away: number; across: number; walk: number; half: number} {
 	const [dx, dz] = [s.bx - s.ax, s.bz - s.az];
 	const t = Math.min(1, Math.max(0, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1)));
 	const [ox, oz] = [x - s.ax - dx * t, z - s.az - dz * t];
 
 	const right = oz * dx - ox * dz;
 
-	return {t, away: Math.hypot(ox, oz), across: Math.abs(right) / (Math.hypot(dx, dz) || 1), walk: getWalk(s, right)};
+	return {t, away: Math.hypot(ox, oz), across: Math.abs(right) / (Math.hypot(dx, dz) || 1), walk: getWalk(s, right), half: s.half + getShoulder(s, right, t)};
 }
 
 /** Finds the decks over a place */
@@ -686,7 +734,7 @@ export class DeckIndex {
 		this.slack = 0.5 * scale;
 
 		for (const s of segments) {
-			const reach = s.half + Math.max(s.paint?.walkLeft ?? 0, s.paint?.walkRight ?? 0);
+			const reach = s.half + Math.max(s.paint?.walkLeft ?? 0, s.paint?.walkRight ?? 0, ...s.shoulderLeft ?? [], ...s.shoulderRight ?? []);
 
 			for (let i = Math.floor((Math.min(s.ax, s.bx) - reach) / Cell); i <= Math.floor((Math.max(s.ax, s.bx) + reach) / Cell); i++) {
 				for (let j = Math.floor((Math.min(s.az, s.bz) - reach) / Cell); j <= Math.floor((Math.max(s.az, s.bz) + reach) / Cell); j++) {
@@ -711,7 +759,8 @@ export class DeckIndex {
 			const [dx, dz] = [s.bx - s.ax, s.bz - s.az];
 			const t = Math.min(1, Math.max(0, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1)));
 			const [ox, oz] = [x - s.ax - dx * t, z - s.az - dz * t];
-			const reach = s.half + getWalk(s, oz * dx - ox * dz) - margin;
+			const right = oz * dx - ox * dz;
+			const reach = s.half + getWalk(s, right) + getShoulder(s, right, t) - margin;
 
 			if (s !== but && ox * ox + oz * oz <= reach * reach && Math.abs(s.ay + (s.by - s.ay) * t - height) < near) {
 				return true;
@@ -741,11 +790,11 @@ export class DeckIndex {
 		let [best, height] = [Infinity, null as number];
 
 		for (const s of this.cells.get(getCell(Math.floor(x / Cell), Math.floor(z / Cell))) ?? []) {
-			const {t, away} = locate(s, x, z);
+			const {t, away, half} = locate(s, x, z);
 			const across = Math.abs((s.bx - s.ax) * hz - (s.bz - s.az) * hx) / Math.hypot(s.bx - s.ax, s.bz - s.az);
 			const score = away / s.half + across * 2;
 
-			if (s.paint && away <= s.half && !this.isPastEnd(s, x, z) && across < 0.7 && score < best) {
+			if (s.paint && away <= half && !this.isPastEnd(s, x, z) && across < 0.7 && score < best) {
 				[best, height] = [score, s.ay + (s.by - s.ay) * t];
 			}
 		}
@@ -765,16 +814,16 @@ export class DeckIndex {
 		for (let i = Math.floor((x - reach) / Cell); i <= Math.floor((x + reach) / Cell); i++) {
 			for (let j = Math.floor((z - reach) / Cell); j <= Math.floor((z + reach) / Cell); j++) {
 				for (const s of this.cells.get(getCell(i, j)) ?? []) {
-					const {t, away} = locate(s, x, z);
+					const {t, away, half} = locate(s, x, z);
 					const top = s.ay + (s.by - s.ay) * t;
 					// of two it lies on, the one whose middle is nearer
-					const score = Math.max(0, away - s.half) + away / 100 + (last === null ? 0 : Math.abs(top - last));
+					const score = Math.max(0, away - half) + away / 100 + (last === null ? 0 : Math.abs(top - last));
 
-					if (away - s.half < reach && score < best) {
+					if (away - half < reach && score < best) {
 						const [outX, outZ] = [x - s.ax - (s.bx - s.ax) * t, z - s.az - (s.bz - s.az) * t].map(v => v / (away || 1));
 
 						best = score;
-						nearest = {top, gap: away - s.half, outX, outZ};
+						nearest = {top, gap: away - half, outX, outZ};
 					}
 				}
 			}
@@ -788,10 +837,10 @@ export class DeckIndex {
 		const heights: number[] = [];
 
 		for (const s of this.cells.get(getCell(Math.floor(x / Cell), Math.floor(z / Cell))) ?? []) {
-			const {t, away, across, walk} = locate(s, x, z);
-			const isWalk = across > s.half;
+			const {t, away, across, walk, half} = locate(s, x, z);
+			const isWalk = across > half;
 
-			if (s !== but && away <= s.half + (isWalk ? walk : 0) - margin && !this.isPastEnd(s, x, z)) {
+			if (s !== but && away <= half + (isWalk ? walk : 0) - margin && !this.isPastEnd(s, x, z)) {
 				heights.push(s.ay + (s.by - s.ay) * t + (isWalk ? this.kerb : 0));
 			}
 		}
@@ -808,6 +857,11 @@ export function getEdge({ax, az, bx, bz, half, sideA, sideB}: BridgeSegment, sid
 	return [sideA ?? straight, sideB ?? straight].map(([x, z]) => [x * side * (1 + more / half), z * side * (1 + more / half)]);
 }
 
+/** As `getEdge`, out to the edge of its sidewalk or its shoulder */
+export function getOuterEdge(segment: BridgeSegment, side: number, more: number = 0): [number, number][] {
+	return [0, 1].map(i => getEdge(segment, side, getWalk(segment, side) + getShoulder(segment, side, i) + more)[i]);
+}
+
 /** Meters of the map: a parapet is looked at in pieces no longer than this */
 const ParapetPiece = 1;
 
@@ -818,7 +872,7 @@ const ParapetPiece = 1;
 export function getParapetSpans(index: DeckIndex, segment: BridgeSegment, side: number, scale: number): [number, number][] {
 	const {ax, ay, az, bx, by, bz} = segment;
 	const length = Math.hypot(bx - ax, bz - az);
-	const [[sx, sz], [ex, ez]] = getEdge(segment, side, getWalk(segment, side));
+	const [[sx, sz], [ex, ez]] = getOuterEdge(segment, side);
 	const count = Math.max(1, Math.ceil(length / (ParapetPiece * scale)));
 	const isOpen = (i: number): boolean => {
 		const t = (i + 0.5) / count;
