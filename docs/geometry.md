@@ -9,7 +9,7 @@
 |---|---|
 | `createMapObjects({map, scale, ground, hasRoadSurface})` | 地圖上的點（樹、長椅、站牌，轉向最近的路）、線（路、鐵軌、圍籬、牆），和路口要鋪的面。`openBarriers` 選填：牆在路穿過的地方開口（見下面「牆、圍籬、樹籬的開口」）。`clearBarriers` 選填：牆離路緣留空地（再下一節） |
 | `createRoadSurface({map, scale, materialNumbers})` | 台灣的路面：轉角、路口、標線、分隔島、路緣。`mappedCrossings` 選填：斑馬線照圖上標的位置（見下面「斑馬線照圖上標的位置」） |
-| `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」）。`settlement`、`village` 選填：見下面「市區、村落、沒有聚落」。`parks` 選填：不擺進公園（`docs/temples-and-parks.md`） |
+| `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」）。`settlement`、`village` 選填：見下面「市區、村落、沒有聚落」。`parks` 選填：不擺進公園（`docs/temples-and-parks.md`）。`drainCovers` 選填：見「溝蓋：水泥蓋板和格柵」 |
 | `createRoadWalls({map, settlement, scale, getHeights, materialNumbers, material, rules, things})` | 村落靠山側的擋土牆（#162），非同步；沒有就是 null |
 | `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
 | `createStairs`、`createStairFinder`、`getStairDefaults` | 戶外階梯一階一階，和站在上面多高（見下面「戶外階梯」） |
@@ -186,6 +186,44 @@ WebGL2 一樣：[對照圖](shots/153/webgl2.jpg)。
 
 紅線少的 3% 都在斑馬線旁，斷開了；經過停止線和停等區時不斷。
 
+## 溝蓋：水泥蓋板和格柵（#196）
+
+`createStreet` 的 `drainCovers: true`（或一份要改的數字）：溝蓋不再整條都是鐵格柵。不給就跟以前逐位元相同。位置、寬度、哪裡沒有溝蓋都不變，紅線、白線、停止線不動。圖上沒有標溝蓋的樣式，以下是規則，數字是工程常識的起始值，不是量測值。程式在 `src/tile3d/taiwan/drainCovers.ts`。
+
+| 哪裡 | 鋪什麼 | 材質代號 |
+|---|---|---|
+| 平常 | 水泥蓋板，三種舊化輪流（`shares`），起始的那一片也換，看不出重複 | `drain_cover` |
+| 每 6 公尺左右（`spacing`，差兩成 `jitter`） | 單片格柵 | `drain_inlet` |
+| 路口前一片的位置、斑馬線前、路的低點 | 一定有一片。斑馬線白條旁邊不放；離路口 12 公尺內的斑馬線只放離路口遠的那一側，路段中間的兩側都放 | `drain_inlet` |
+| 低窪處（兩邊 40 公尺內都高 0.5 公尺以上，`hollow`）6 公尺；停車場的車道口兩側各 3 公尺 | 整條格柵 | `drain_grate` |
+
+- **停車場車道口**：`service` 道路從街上接進圖上的停車場，60 公尺內。圖磚沒有地下道、地下停車場入口的資料，判不出來就走平常的。
+- **低點**用問高度那一輪的答案（沿溝每 5 公尺一點），所以開了選項會多問一些高度。比兩邊低 0.2 公尺（`dip`）就算。
+- **彎道和被圖切成兩段的同一條路**：間距接著算，格柵不跨在轉折上。短於 2 公尺的不放格柵。
+- **圖磚接縫**：溝蓋鋪到邊界為止（以前最多短 2 公尺），蓋板從邊界開始數，邊界兩邊各留半個間距，所以接起來還是 6 公尺左右。隔壁圖磚不用問。
+- **貼圖**：U、V 照 meshmoor `base/textures/road/drain_covers_*` 排：一張橫排四條（三條水泥、一條格柵），沿路 2 公尺四片。換成別張圖就改 `sheet`。遊戲沒給 `drain_cover`、`drain_inlet` 編號時用 `drain_grate` 的，三種共用一張圖就好。
+- 三種都算占位表的 `drainGrate`，不長草。
+- 參數：`getDrainCoverDefaults()`。共用的：`getGutterPieces`（溝蓋每一段屬於哪條路哪一側、從幾公尺到幾公尺）。
+
+![左改前、右改後；由上到下：大路、窄巷、路口、低窪處的整條格柵（WebGPU）](shots/196/before-after.jpg)
+
+WebGL2 一樣：[圖](shots/196/webgl2.jpg)。
+
+量真地圖：`NODE_USE_ENV_PROXY=1 node docs/196/covers.mjs`（線上圖磚和真高度，每處 9 塊，2027-01-02）。「路邊」是 `createStreet` 一塊圖磚的時間，雲端容器，非手機。
+
+| 地方 | 溝蓋全長 m | 水泥 | 單片格柵 | 整條格柵 | 平均幾公尺一片 | 貼地三角形 前→後 | 路邊 ms 前→後 |
+|---|---|---|---|---|---|---|---|
+| 台北 101 | 48592 | 91.1% | 8.7% | 0.2% | 5.7 | 84122 → 119649 | 685 → 638 |
+| 蘆洲 | 36507 | 91.1% | 8.8% | 0.1% | 5.7 | 93147 → 120069 | 387 → 423 |
+| 中壢 | 31445 | 91.1% | 8.7% | 0.2% | 5.8 | 85668 → 108491 | 414 → 456 |
+| 台中西區 | 77814 | 91.0% | 8.8% | 0.1% | 5.6 | 127264 → 185025 | 719 → 834 |
+| 斗六 | 65737 | 91.1% | 8.8% | 0.1% | 5.7 | 93083 → 141550 | 360 → 450 |
+| 台南中西區 | 61785 | 91.2% | 8.7% | 0.1% | 5.8 | 151999 → 196857 | 799 → 870 |
+| 高雄新興 | 99679 | 91.1% | 8.8% | 0.1% | 5.7 | 135606 → 208563 | 558 → 723 |
+| 基隆 | 36009 | 91.0% | 8.7% | 0.3% | 5.7 | 67651 → 93802 | 369 → 449 |
+| 九份（村落） | 0 | － | － | － | － | 6346 → 6346 | 107 → 106 |
+
+整條格柵佔全部：0.1%
 ## 斑馬線照圖上標的位置
 
 #172。不開就全部用規則猜：有紅綠燈的路口每個進口都畫，三條以上大路交會也畫，巷子接大路畫巷口。
@@ -249,6 +287,7 @@ map.createRoadSurface({map: tile, scale, materialNumbers, mappedCrossings: {leas
 重跑：`node docs/crossings/scan.mjs <放 x_y.pbf 的資料夾>`；畫圖：`node docs/crossings/draw.mjs`（用法在檔頭）；水溝蓋：`node test/paintOnDrains.mjs 圖磚 --tiles=資料夾 --crossings`。
 
 `test/crossings.test.ts` 擋著：路口、路段中間、明講沒有、分隔島、只標一部分、跨圖磚、方向、沒開時不變，和高雄一塊真的地方 69 處。
+
 
 ## 市區、村落、沒有聚落（#162）
 

@@ -102,7 +102,7 @@ export const OccupantRules: Readonly<Record<Occupant, OccupantRule>> = {
 
 /** The materials of the ground (`GroundMaterial`) that are an occupant and no ground */
 const OccupantMaterials: Readonly<Record<string, Occupant>> = {
-	drain_grate: 'drainGrate', manhole: 'manhole', road_paint: 'paint', red_paint: 'paint'
+	drain_grate: 'drainGrate', drain_cover: 'drainGrate', drain_inlet: 'drainGrate', manhole: 'manhole', road_paint: 'paint', red_paint: 'paint'
 };
 
 /** `OccupantRules`, for a game that got this code at run time */

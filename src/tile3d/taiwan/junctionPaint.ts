@@ -104,13 +104,13 @@ export function getArrow({left, ahead, right}: Exits): Point[][] {
 	return outlines;
 }
 
-/** The ground a piece of paint takes, as strips. The bars of a crossing take the gaps between them too */
-export function getTakenGround({points, width}: Paint): {line: Point[]; width: number} {
-	const isBar = width === BarWidth && points.length === 2 &&
-		Math.abs(Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]) - BarLength) < 1e-6;
+/** One of the white bars of a crossing */
+export const isCrossingBar = ({points, width}: Paint): boolean => width === BarWidth && points.length === 2 &&
+	Math.abs(Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]) - BarLength) < 1e-6;
 
-	return {line: points, width: isBar ? BarStep : width};
-}
+/** The ground a piece of paint takes, as strips. The bars of a crossing take the gaps between them too */
+export const getTakenGround = (paint: Paint): {line: Point[]; width: number} =>
+	({line: paint.points, width: isCrossingBar(paint) ? BarStep : paint.width});
 
 const getBox = ([ax, az]: Point, [bx, bz]: Point, width: number): Box => {
 	const length = Math.hypot(bx - ax, bz - az);

@@ -35,6 +35,7 @@ import {isMotorway} from './taiwan/roadNetwork.ts';
 import type {RoadShape} from './taiwan/roadShape.ts';
 import getRoadWalls, {DefaultRoadWalls, type RoadWallOptions, type RoadWallRules, type RoadWalls} from './taiwan/roadWalls.ts';
 import RoadSurfaceHandler, {type MappedPaintOptions} from './taiwan/RoadSurfaceHandler.ts';
+import {type DrainCoverRules, getDrainCoverRules} from './taiwan/drainCovers.ts';
 import {DefaultVillage, type VillageRules} from './taiwan/streetPlan.ts';
 import StreetHandler, {getPlainPole, HarbourShore, StreetLot, StreetSettings} from './taiwan/StreetHandler.ts';
 import type {SettlementMap} from '../settlement.ts';
@@ -242,18 +243,27 @@ export interface StreetOptions {
 	settlement?: SettlementMap | null;
 	village?: Partial<VillageRules>;
 	parks?: StreetSettings['parks'];
+	drainCovers?: Parameters<typeof getDrainCoverRules>[0] | boolean | null;
 }
 
 export const createStreet = (
-	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null, settlement = null, village, parks = null}: StreetOptions
+	{
+		map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null, settlement = null, village, parks = null,
+		drainCovers = null
+	}: StreetOptions
 ): TilePart => withScale(new StreetHandler(
-	map, x, y, {ground, scooterColors, houseWidth, isFace, settlement, village, parks}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
+	map, x, y, {
+		ground, scooterColors, houseWidth, isFace, settlement, village, parks,
+		drainCovers: drainCovers ? getDrainCoverRules(drainCovers === true ? {} : drainCovers) : null
+	}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
 	isTaken => roadSurface?.clearEdges?.(isTaken) ?? [], isWanted => roadSurface?.keepKerbs?.(isWanted),
 	() => roadSurface?.getEdgePaint?.() ?? null
 ), scale);
 
 export const createRoadWalls = ({steady = DefaultVillage.steady, ...options}: Omit<RoadWallOptions, 'steady'> & {steady?: number}): Promise<RoadWalls | null> =>
 	getRoadWalls({...options, steady});
+
+export const getDrainCoverDefaults = (): DrainCoverRules => getDrainCoverRules();
 
 export const getRoadWallDefaults = (): RoadWallRules => ({...DefaultRoadWalls});
 

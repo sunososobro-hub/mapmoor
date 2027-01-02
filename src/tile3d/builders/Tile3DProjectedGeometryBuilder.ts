@@ -137,6 +137,7 @@ export default class Tile3DProjectedGeometryBuilder {
 			side = RoadSide.Both,
 			uvMinX = 0,
 			uvMaxX = 1,
+			uvStartY = 0,
 			height = 0,
 			material
 		}: {
@@ -149,6 +150,8 @@ export default class Tile3DProjectedGeometryBuilder {
 			side?: RoadSide;
 			uvMinX?: number;
 			uvMaxX?: number;
+			/** V where the path begins */
+			uvStartY?: number;
 			height?: number;
 			material: GroundMaterial | FinerMaterial;
 		}
@@ -165,6 +168,12 @@ export default class Tile3DProjectedGeometryBuilder {
 			uvMinX,
 			uvMaxX
 		});
+
+		if (uvStartY !== 0) {
+			for (let i = 1; i < road.uv.length; i += 2) {
+				road.uv[i] += uvStartY;
+			}
+		}
 
 		this.projectAndAddGeometry({
 			position: road.position,

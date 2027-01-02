@@ -34,7 +34,10 @@ export const FinerMaterials = {
 	/** A wall against the sea, see `createSeaWalls` */
 	sea_wall: 'concrete_wall',
 	/** Lines along the edge of a road where stopping for a moment is allowed. Only from `kerbPaint` of the map */
-	yellow_paint: 'red_paint'
+	yellow_paint: 'red_paint',
+	/** On the drains along a street (#196): concrete plates, and a grate between them. A row of grates stays `drain_grate` */
+	drain_cover: 'drain_grate',
+	drain_inlet: 'drain_grate'
 } as const satisfies Record<string, GroundMaterial>;
 export type FinerMaterial = keyof typeof FinerMaterials;
 
