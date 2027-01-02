@@ -112,6 +112,10 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 
 ![左改前、右改後：直線、斑馬線、兩個路口圓角（WebGPU）](shots/153/before-after.jpg)
 
+![左改前、右改後：水溝蓋到彎就停，紅線照原來的位置順著過去](shots/153/no-covers.jpg)
+
+WebGL2 一樣：[對照圖](shots/153/webgl2.jpg)。
+
 規則：
 
 - **漆不蓋格柵。** 水溝蓋用 `ZIndexMap.DrainCover`（32），在 `RoadPaint`（31）上面；斑馬線的最外一條碰到水溝蓋時，由水溝蓋蓋住。路中間的圓形人孔蓋照舊在 `Drain`（30）。
