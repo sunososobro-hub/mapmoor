@@ -203,6 +203,10 @@ WebGL2 一樣：[對照圖](shots/153/webgl2.jpg)。
 - 三種都算占位表的 `drainGrate`，不長草。
 - 參數：`getDrainCoverDefaults()`。共用的：`getGutterPieces`（溝蓋每一段屬於哪條路哪一側、從幾公尺到幾公尺）。
 
+![左改前、右改後；由上到下：大路、窄巷、路口、低窪處的整條格柵（WebGPU）](shots/196/before-after.jpg)
+
+WebGL2 一樣：[圖](shots/196/webgl2.jpg)。
+
 量真地圖：`NODE_USE_ENV_PROXY=1 node docs/196/covers.mjs`（線上圖磚和真高度，每處 9 塊，2027-01-02）。「路邊」是 `createStreet` 一塊圖磚的時間，雲端容器，非手機。
 
 | 地方 | 溝蓋全長 m | 水泥 | 單片格柵 | 整條格柵 | 平均幾公尺一片 | 貼地三角形 前→後 | 路邊 ms 前→後 |
