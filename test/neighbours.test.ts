@@ -251,3 +251,134 @@ test('a tile asked for as a neighbour has all that counts of the whole tile', as
 		assert.equal(strip(api.getSurroundings(await reader.getFeaturesOfTypes(x, y, 16, api.getNeighbourTileTypes()))), strip(api.getSurroundings(await reader.getCollection({ x, y, zoom: 16 }))), name);
 	}
 });
+
+// Drains that no house tells (#171): `roadDrain` and `mappedDrain`, which a game has to ask for
+const drains: NeighbourRule[] = api.getSurroundingRules().filter(({ name }: NeighbourRule) => ['roadDrain', 'mappedDrain'].includes(name));
+/** The height of a place, in units from the corner of tile 0/0 */
+type Land = (x: number, y: number) => number;
+async function judgeOn(world: World, land: Land | null, tx = 0, ty = 0, { all = false, rules = drains }: { all?: boolean, rules?: NeighbourRule[] } = {}): Promise<VectorPolyline[]> {
+	const map = cutTile(world, tx, ty), own: Surroundings = api.getSurroundings(map);
+	const around: NeighbourTile[] = (all ? Around : api.getTilesToAsk(own, Row + ty, rules)).map(([dx, dy]: number[]) => ({ dx, dy, surroundings: api.getSurroundings(cutTile(world, tx + dx, ty + dy)) }));
+	const measured = land && await api.measureLand(own, Row + ty, rules, async (at: Float64Array) =>
+		Float64Array.from({ length: at.length / 2 }, (_, i) => land((at[i * 2 + 1] / Size + tx) * Units, (1 - at[i * 2] / Size + ty) * Units)));
+	return api.typeLines(map, Row + ty, around, { own, rules, land: measured });
+}
+const mainRoad = (points: Point[], more: object = {}, id = 50) => ({ id, descriptor: { type: 'path', pathType: 'roadway', roadClass: 'primary', width: 10, ...more }, points: m(points) });
+const flat: Land = () => 7, hill: Land = x => 40 + x / M * 0.2;
+const typesOn = async (lines: World['lines'], land: Land | null = flat, areas: World['areas'] = []) => types((await judgeOn({ lines, areas }, land)).filter(l => l.descriptor.type === 'waterway'));
+
+test('a stream along a main road, straight and on flat land, is a ditch though no house is near', async () => {
+	const water = stream([[0, 0], [180, 0]]), primary = mainRoad([[-60, 14], [240, 14]]);
+	assert.deepEqual(await typesOn([water, primary]), ['ditch']);
+	const [line] = await judgeOn({ lines: [water, primary], areas: [] }, flat);
+	assert.equal(line.descriptor.width, 1.2);
+	assert.equal(line.descriptor.judged!.rule, 'roadDrain');
+	assert.deepEqual(types(judge({ lines: [water, primary], areas: [] }, 0, 0)).slice(0, 1), ['stream'], 'the rule there was says so still');
+	assert.deepEqual(await typesOn([water, primary], hill), ['stream'], 'in the hills roads run along streams');
+	assert.deepEqual(await typesOn([water, primary], null), ['stream'], 'nobody says that the land is flat');
+	assert.deepEqual(await typesOn([water, primary], () => NaN), ['stream']);
+	assert.deepEqual(await typesOn([water, mainRoad([[-60, 14], [240, 14]], { roadClass: 'track' })]), ['stream'], 'a track through the fields');
+	assert.deepEqual(await typesOn([water, mainRoad([[-60, 80], [240, 80]])]), ['stream'], 'too far');
+	assert.deepEqual(await typesOn([water, mainRoad([[90, -100], [90, 100]])]), ['stream'], 'one that only crosses');
+	const winding = Array.from({ length: 19 }, (_, i): Point => [i * 10, Math.sin(i * 1.3) * 16]);
+	assert.deepEqual(await typesOn([stream(winding), primary]), ['stream']);
+});
+
+test('under a viaduct as well, and what is joined to a drain', async () => {
+	const water = stream([[0, 0], [180, 0]]);
+	const viaduct = { id: 51, descriptor: { type: 'bridge', width: 12 }, points: m([[-60, 5], [240, 5]]) };
+	assert.deepEqual(await typesOn([water, viaduct]), ['ditch']);
+	assert.deepEqual(await typesOn([water, { ...viaduct, points: m([[90, -60], [90, 60]]) }]), ['stream'], 'a bridge over it');
+	const joined = await typesOn([stream([[0, 0], [300, 0]]), stream([[300, 0], [600, 0]], { waterwayType: 'drain', width: 1 }, 2), mainRoad([[310, 8], [600, 8]], { roadClass: 'residential' })]);
+	assert.deepEqual(joined, ['stream', 'ditch', 'ditch'], 'the last of it goes with the drain');
+});
+
+test('each of the tags: a ditch and a drain are of concrete near roads and houses, of earth in the fields; a canal is left alone', async () => {
+	for (const waterwayType of ['ditch', 'drain']) {
+		const line = stream([[0, 0], [200, 0]], { waterwayType, width: 1 });
+		assert.deepEqual(await typesOn([line]), ['earthDitch'], waterwayType);
+		assert.deepEqual(await typesOn([line, mainRoad([[-60, 9], [260, 9]], { roadClass: 'track', width: 4 })]), ['ditch'], waterwayType);
+		assert.deepEqual(await typesOn([line, mainRoad([[-60, 9], [260, 9]])], hill), ['ditch'], 'the map says it is no stream');
+		assert.deepEqual(await typesOn([{ ...line, descriptor: { ...line.descriptor, width: 6, hasMappedWidth: true } }]), [null], 'too wide');
+		const [mapped] = await judgeOn({ lines: [{ ...line, descriptor: { ...line.descriptor, width: 3, hasMappedWidth: true } }, mainRoad([[-60, 9], [260, 9]])], areas: [] }, flat);
+		assert.equal(mapped.descriptor.width, 3, 'the width of the map stays');
+	}
+	assert.deepEqual(await typesOn([stream([[0, 0], [200, 0]], { waterwayType: 'canal', width: 8 }), mainRoad([[-60, 9], [260, 9]])]), [null]);
+});
+
+test('a short rest beside a ditch goes with it, a long one does not', async () => {
+	const ask = async (to: number, stub: number) => types(await judgeOn({
+		lines: [stream([[0, 0], [to, 0]], { waterwayType: 'drain', width: 1 }), mainRoad([[-60, 8], [140, 8]], { roadClass: 'residential' })], areas: []
+	}, flat, 0, 0, { rules: api.adjustRules(drains, { mappedDrain: { stub } }) })).slice(0, -1);
+	assert.deepEqual([await ask(200, 0), await ask(200, 60), await ask(300, 60)], [['ditch', 'earthDitch'], ['ditch'], ['ditch', 'earthDitch']]);
+});
+
+test('the clues of several that come together have numbers of their own', () => {
+	const [rule] = api.adjustRules(drains, { roadDrain: { stub: 10, evidence: { 'viaduct.flat': { full: 1 }, viaduct: { weight: 0.5 } } } });
+	const [viaduct] = rule.evidence.filter(({ name }: any) => name === 'viaduct'), [main] = rule.evidence.filter(({ name }: any) => name === 'mainRoad');
+	assert.deepEqual([rule.stub, viaduct.weight, viaduct.all.find((one: any) => one.flat).full, main.all.find((one: any) => one.flat).full], [10, 0.5, 1, 4]);
+	assert.throws(() => api.adjustRules(drains, { roadDrain: { evidence: { 'viaduct.near': { full: 1 } } } }), /no evidence viaduct.near/);
+});
+
+test('the new rules: the tiles asked for are enough, and two tiles agree about a line over their edge', async () => {
+	let same = 0, other = 0, ditches = 0;
+	for (let seed = 1; seed <= 12; seed++) {
+		const world = throwWorld(seed), half = Units / 2;
+		const classes = ['primary', 'tertiary', 'service'], names = ['stream', 'ditch', 'drain'];
+		world.lines.forEach((l, i) => {
+			if (l.id >= 300 && l.id < 500) l.descriptor = { ...l.descriptor, waterwayType: names[i % 3] };
+			else if (l.id < 300) l.descriptor = { ...l.descriptor, roadClass: classes[i % 3] };
+		});
+		// Plains with hills in them
+		const land: Land = (x, y) => Math.max(0, Math.sin(x / 1900 + seed) * Math.cos(y / 2300)) * 30;
+		assert.deepEqual(await judgeOn(world, land, 1, 1), await judgeOn(world, land, 1, 1, { all: true }), `seed ${seed}`);
+		const move = (points: Point[]): Point[] => points.map(([x, y]) => [x + half, y]), moved: Land = (x, y) => land(x - half, y);
+		const shifted: World = { lines: world.lines.map(l => ({ ...l, points: move(l.points) })), areas: world.areas.map(a => ({ ...a, points: move(a.points) })) };
+		const here = await judgeOn(world, land, 1, 1), [left, right] = [await judgeOn(shifted, moved, 1, 1), await judgeOn(shifted, moved, 2, 1)];
+		for (const { nodes, osmReference: { id }, descriptor } of here) {
+			if (!descriptor.judged) continue;
+			ditches += descriptor.judged.type === 'ditch' ? 1 : 0;
+			for (let i = 1; i < nodes.length; i++) {
+				const [x, y] = [(nodes[i - 1].x + nodes[i].x) / 2, (nodes[i - 1].y + nodes[i].y) / 2];
+				if (x < 0 || x > Size || y < 0 || y > Size) continue;
+				(y < Size / 2 ? typeAt(left, id, x, y + Size / 2) : typeAt(right, id, x, y - Size / 2)) === descriptor.judged.type ? same++ : other++;
+			}
+		}
+	}
+	assert.ok(same > 400 && ditches > 25, `${same} places, ${ditches} ditches`);
+	assert.ok(other <= same * 0.01, `${other} of ${same + other} differ`);
+});
+
+// The heights are from the 20 m DTM of the Ministry of the Interior, at the corners of a grid (docs/n1/fixtures.mjs)
+const Heights: Record<string, number[]> = JSON.parse(readFileSync(new URL('fixtures/neighbours/heights.json', import.meta.url), 'utf8'));
+async function judgeDrains(x: number, y: number): Promise<VectorPolyline[]> {
+	const map = (await read(x, y))!, own = api.getSurroundings(map), around: NeighbourTile[] = [];
+	for (const [dx, dy] of api.getTilesToAsk(own, y, drains)) {
+		const next = await read(x + dx, y + dy, api.getNeighbourTileTypes());
+		if (next) around.push({ dx, dy, surroundings: api.getSurroundings(next) });
+	}
+	const list = Heights[`${x}_${y}`], row = Math.sqrt(list.length), out = (row - 17) / 2;
+	const land = await api.measureLand(own, y, drains, async (at: Float64Array) => Array.from({ length: at.length / 2 }, (_, i) => {
+		const [m, n] = [at[i * 2], at[i * 2 + 1]].map(v => Math.round(v / Size * 16) + out);
+		return m < 0 || n < 0 || m >= row || n >= row ? NaN : list[m * row + n] / 10;
+	}));
+	return api.typeLines(map, y, around, { own, rules: drains, land });
+}
+
+test('Zhunan: the stream along the main road is a ditch, 75 m from the nearest house', async () => {
+	const plain = await judgeDrains(54771, 28131), before = await judgeReal(54771, 28131);
+	assert.deepEqual([of(before, 978662004), of(plain, 978662004)], [['stream'], ['ditch']]);
+	assert.deepEqual(of(before, 978662000), ['ditch'], 'the tag, nothing judged');
+	assert.equal(plain.find(l => l.osmReference.id === 978662000)!.descriptor.judged!.type, 'earthDitch', 'in the fields');
+	const ditches = [...plain, ...await judgeDrains(54771, 28130)].filter(l => l.osmReference.id === 978661996);
+	assert.ok(ditches.length > 0 && ditches.every(l => l.descriptor.judged!.type === 'ditch'), 'beside the road');
+});
+
+test('the new rules leave the streams in the hills of Wulai and Wuling, and what Green Island had', async () => {
+	for (const [x, y] of [[54894, 28100], [54849, 28189]]) {
+		const hills = (await judgeDrains(x, y)).filter(l => l.descriptor.waterwayType === 'stream');
+		assert.ok(hills.length > 0 && hills.every(l => l.descriptor.judged!.type === 'stream'), `${x}/${y}`);
+	}
+	const [hill, town] = [await judgeDrains(54882, 28531), await judgeDrains(54881, 28531)];
+	assert.deepEqual([of(town, 494700756), of(town, 1271736895), of(hill, 494700756)], [['ditch'], ['ditch', 'stream'], ['stream', 'ditch']]);
+});

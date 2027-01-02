@@ -1,5 +1,7 @@
 import {Approach, Exits, getApproach, getCrossing, getExits, getLaneExits, getPlainEnd, getTurn, isShortLink, Turn} from './approach.ts';
-import getRoadNetwork, {Arm, canEnter, canLeave, getNextNode, NetworkRoad, Point, RoadNode} from './roadNetwork.ts';
+import {clean, getDistance, getLanesIn, getLanesOut, getReverse, getSame, getSide, matchLanes} from './laneArms.ts';
+import {FreeGroup, getFreeGroups, getFreeLine, getFreeWays, getMotorwayKind, type RampSettings} from './ramps.ts';
+import getRoadNetwork, {Arm, canEnter, canLeave, getNextNode, isMotorway, NetworkRoad, Point, RoadNode} from './roadNetwork.ts';
 
 /**
  * The lanes of a tile as traffic sees them (mapmoor#112): the middle line of every lane, and the ways through each junction from one lane
@@ -31,6 +33,12 @@ export interface Lane {
 	hasSignals: boolean;
 	/** Cars wait this far before its end, behind the scooters; 0 without a box for them */
 	scooterBox: number;
+	/** Only where motorways are asked for, as all that follows: a lane of one, or of a ramp */
+	motorway?: 'main' | 'ramp';
+	/** Every way on from its end comes onto a lane that others drive on, who go first */
+	givesWay?: true;
+	/** At its end one may leave the road that it goes on with */
+	leaves?: true;
 }
 
 export interface Connector {
@@ -42,6 +50,10 @@ export interface Connector {
 	turn: Turn | 'back';
 	/** From the last point of the one lane to the first of the other */
 	points: Point[];
+	/** Where motorways and ramps join: it comes onto a lane that others drive on, who go first */
+	givesWay?: true;
+	/** Where they part: it leaves the main road */
+	leaves?: true;
 }
 
 export interface Junction {
@@ -78,6 +90,8 @@ export interface LaneGraphInput {
 	/** Side of the tile. The roads have to reach out of it on all sides, as they do in the map tiles, so that neighbors agree */
 	size: number;
 	drivesLeft?: boolean;
+	/** With motorways and their ramps */
+	ramps?: RampSettings | null;
 }
 
 /** Junctions with no room between them are one, with what joins in between */
@@ -91,6 +105,8 @@ interface Group {
 	z: number;
 	isOwn: boolean;
 	id: number;
+	/** Nobody stops here (ramps.ts) */
+	free: FreeGroup | null;
 }
 
 /** A road between two groups */
@@ -135,42 +151,22 @@ const CurveStep = 12;
 /** A way through a junction that strays further than this from the roads in it keeps to them */
 const MaxStray = 3;
 
-const getDistance = ([ax, az]: Point, [bx, bz]: Point): number => Math.hypot(bx - ax, bz - az);
-const getLanesIn = ({road, sense}: Arm): number => sense === 1 ? road.lanesBackward : road.lanesForward;
-const getLanesOut = ({road, sense}: Arm): number => sense === 1 ? road.lanesForward : road.lanesBackward;
-const getReverse = (arm: Arm): Arm => arm.to.arms.find(other => other.to === arm.node);
-
-/** How far to the right of the middle of the road lane `i` of `own` is, for who drives on it */
-const getSide = (halfWidth: number, own: number, other: number, i: number): number => halfWidth * (2 * (other + i + 0.5) / (own + other) - 1);
-
-/** The other arm of a node where the road just goes on, the same as before */
-function getSame(back: Arm): Arm | null {
-	const {node, road} = back;
-
-	if (node.arms.length !== 2) {
-		return null;
-	}
-
-	const on = node.arms[0] === back ? node.arms[1] : node.arms[0];
-
-	return on.rank === back.rank && Math.abs(on.road.halfWidth - road.halfWidth) < 0.01 &&
-		getLanesOut(on) === getLanesIn(back) && getLanesIn(on) === getLanesOut(back) ? on : null;
-}
-
-function getGroups(network: RoadNode[], isInTile: (x: number, z: number) => boolean): Map<RoadNode, Group> {
+function getGroups(network: RoadNode[], isInTile: (x: number, z: number) => boolean, frees: FreeGroup[]): Map<RoadNode, Group> {
 	const groups = new Map<RoadNode, Group>();
 	const crossings = new Map<RoadNode, Set<RoadNode>>();
-	const add = (members: Iterable<RoadNode>, inner: Set<Arm>): void => {
+	const add = (members: Iterable<RoadNode>, inner: Set<Arm>, free: FreeGroup | null = null): void => {
 		const nodes = new Set(members);
 		const all = Array.from(nodes);
 		const [x, z] = [all.reduce((sum, node) => sum + node.x, 0) / all.length, all.reduce((sum, node) => sum + node.z, 0) / all.length];
 		const group: Group = {
-			nodes, inner, x, z, isOwn: isInTile(x, z), id: -1,
+			nodes, inner, x, z, isOwn: isInTile(x, z), id: -1, free,
 			arms: all.flatMap(({arms}) => arms.filter(arm => !inner.has(arm)))
 		};
 
 		all.forEach(node => groups.set(node, group));
 	};
+
+	frees.forEach(free => add(free.nodes, free.inner, free));
 
 	for (const node of network) {
 		if (!node.isFull || groups.has(node)) {
@@ -241,7 +237,7 @@ function getGroups(network: RoadNode[], isInTile: (x: number, z: number) => bool
 	}
 }
 
-function getLinks(groups: Iterable<Group>, groupOf: Map<RoadNode, Group>): Map<Arm, Link> {
+function getLinks(groups: Iterable<Group>, groupOf: Map<RoadNode, Group>, getTrim: (arm: Arm) => number): Map<Arm, Link> {
 	const links = new Map<Arm, Link>();
 
 	for (const arm of Array.from(groups).flatMap(({arms}) => arms)) {
@@ -280,7 +276,7 @@ function getLinks(groups: Iterable<Group>, groupOf: Map<RoadNode, Group>): Map<A
 }
 
 /** What a junction takes of an arm: to the stop line, or to where the kerb begins to turn */
-function getTrim(arm: Arm): number {
+function getJunctionTrim(arm: Arm, approach: Approach | null): number {
 	const {node} = arm;
 
 	if (node.arms.length === 2) {
@@ -291,8 +287,6 @@ function getTrim(arm: Arm): number {
 
 		return Math.min(MaxTaper, Math.max(MinTaper, ...moves.map(move => Math.abs(move) * TaperRate)));
 	}
-
-	const approach = getApproach(arm);
 
 	if (approach) {
 		return approach.start + (approach.stop ?? approach.length);
@@ -411,21 +405,6 @@ function getCurve([ax, az]: Point, [ux, uz]: Point, [bx, bz]: Point, [vx, vz]: P
 	return curve;
 }
 
-/** Without points that lie on each other */
-function clean(line: Point[]): Point[] {
-	const [first, ...rest] = line;
-	const last = rest.pop();
-	const kept = [first];
-
-	for (const point of rest) {
-		if (getDistance(point, kept[kept.length - 1]) > 0.1 && getDistance(point, last) > 0.1) {
-			kept.push(point);
-		}
-	}
-
-	return [...kept, last];
-}
-
 /** The shortest legal way within a group, node by node, or null */
 function getRoutes(start: RoadNode, {inner}: Group): Map<RoadNode, Arm[]> {
 	const routes = new Map<RoadNode, Arm[]>([[start, []]]);
@@ -449,16 +428,6 @@ function getRoutes(start: RoadNode, {inner}: Group): Map<RoadNode, Arm[]> {
 	}
 
 	return routes;
-}
-
-/** Which lanes go on into which, when a road goes on: side by side, with as few meters to the side as can be. Pairs of indices, one to one */
-function matchLanes(from: number[], to: number[]): [number, number][] {
-	const few = Math.min(from.length, to.length);
-	const shifts = Array.from({length: Math.max(from.length, to.length) - few + 1}, (_, shift) => shift);
-	const getPairs = (shift: number): [number, number][] => Array.from({length: few}, (_, i) => from.length > to.length ? [i + shift, i] : [i, i + shift]);
-	const getCost = (shift: number): number => getPairs(shift).reduce((sum, [i, j]) => sum + Math.abs(from[i] - to[j]), 0);
-
-	return getPairs(shifts.reduce((best, shift) => getCost(shift) < getCost(best) - 1e-6 ? shift : best));
 }
 
 /** Of one line from another, at the most */
@@ -493,12 +462,38 @@ export default function getLaneGraph({drivesLeft = false, ...input}: LaneGraphIn
 	};
 }
 
-function getRightGraph({roads, signals, size}: LaneGraphInput): LaneGraph {
+/** As it is painted, also where a ramp comes in beside it: the paint knows nothing of ramps */
+function getApproaches(roads: NetworkRoad[], signals: Point[], hasRamps: boolean): (arm: Arm) => Approach | null {
+	if (!hasRamps) {
+		return getApproach;
+	}
+
+	const getKey = ({node, to}: Arm): string => [node.x, node.z, to.x, to.z].join();
+	const ends = new Set(roads.filter(({roadClass}) => isMotorway(roadClass)).flatMap(({points}) => points.map(point => point.join())));
+	const painted = new Map<string, Arm>();
+
+	for (const {x, z, arms} of getRoadNetwork(roads, signals)) {
+		if (ends.has([x, z].join())) {
+			arms.forEach(arm => painted.set(getKey(arm), arm));
+		}
+	}
+
+	return arm => {
+		const old = arm.node.isFree ? null : painted.get(getKey(arm));
+
+		return old && getApproach(old) || getApproach(arm);
+	};
+}
+
+function getRightGraph({roads, signals, size, ramps = null}: LaneGraphInput): LaneGraph {
 	const graph: LaneGraph = {lanes: [], connectors: [], junctions: [], turnBoxes: []};
 	const isInTile = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < size && z < size;
-	const groupOf = getGroups(getRoadNetwork(roads, signals), isInTile);
+	const network = getRoadNetwork(roads, signals, !!ramps);
+	const {groups: frees, trims} = ramps ? getFreeGroups(network, ramps) : {groups: <FreeGroup[]>[], trims: new Map<Arm, number>()};
+	const getApproach = getApproaches(roads, signals, !!ramps);
+	const groupOf = getGroups(network, isInTile, frees);
 	const groups = new Set(groupOf.values());
-	const links = getLinks(groups, groupOf);
+	const links = getLinks(groups, groupOf, arm => trims.get(arm) ?? getJunctionTrim(arm, arm.node.arms.length === 2 ? null : getApproach(arm)));
 	const mouths = new Map<Arm, Mouth>();
 	let roadCount = 0;
 
@@ -575,6 +570,7 @@ function getRightGraph({roads, signals, size}: LaneGraphInput): LaneGraph {
 				const isCutAtEnd = b !== (last === back ? to : from);
 				const approach = isCutAtEnd ? null : mouths.get(last).approach;
 				const road = count > 0 ? roadCount++ : 0;
+				const motorway = getMotorwayKind(arm.road.roadClass);
 
 				for (let index = 0; index < count; index++) {
 					if (!isCutAtStart) {
@@ -591,7 +587,8 @@ function getRightGraph({roads, signals, size}: LaneGraphInput): LaneGraph {
 						rank: arm.rank, road, index, next: [], isCutAtStart, isCutAtEnd,
 						hasStopLine: !!approach && approach.stop !== null,
 						hasSignals: !isCutAtEnd && last.node.hasSignals,
-						scooterBox: approach && approach.rear !== null ? approach.rear - approach.stop : 0
+						scooterBox: approach && approach.rear !== null ? approach.rear - approach.stop : 0,
+						...motorway && {motorway}
 					});
 				}
 			}
@@ -603,7 +600,12 @@ function getRightGraph({roads, signals, size}: LaneGraphInput): LaneGraph {
 		const ends = group.arms.map(arm => mouths.get(arm));
 		const hasSignals = Array.from(group.nodes).some(node => node.hasSignals);
 
-		graph.junctions.push({x: group.x, z: group.z, roads: group.arms.length, hasSignals});
+		graph.junctions.push({x: group.x, z: group.z, roads: group.arms.length, hasSignals: hasSignals && !group.free});
+
+		if (group.free) {
+			connectFree(group.free, junction);
+			return;
+		}
 
 		for (const mouth of ends) {
 			if (mouth.incoming.length > 0) {
@@ -613,6 +615,43 @@ function getRightGraph({roads, signals, size}: LaneGraphInput): LaneGraph {
 
 		if (hasSignals) {
 			addTurnBoxes(ends, junction);
+		}
+	}
+
+	function connectFree(free: FreeGroup, junction: number): void {
+		/** What the group takes of the road, from its node out */
+		const getTaken = ({link, isStart}: Mouth): Point[] => {
+			const {points, along, length} = link;
+			const trim = isStart ? link.from : length - link.to;
+			const [line, far] = isStart ? [points, along] : [points.slice().reverse(), along.map(at => length - at).reverse()];
+			const i = Math.max(1, far.findIndex(at => at >= trim - 1e-9));
+			const t = (trim - far[i - 1]) / (far[i] - far[i - 1]);
+
+			return [...line.slice(0, i), [line[i - 1][0] + (line[i][0] - line[i - 1][0]) * t, line[i - 1][1] + (line[i][1] - line[i - 1][1]) * t]];
+		};
+
+		for (const way of getFreeWays(free)) {
+			const [start, end] = [mouths.get(way.from), mouths.get(way.to)];
+			const [from, to] = [start.incoming[way.fromLane], end.outgoing[way.toLane]];
+			const points = graph.lanes[from].points;
+			const line = getFreeLine(way, getTaken(start).reverse(), getTaken(end), points[points.length - 1], graph.lanes[to].points[0]);
+
+			graph.lanes[from].next.push(graph.connectors.length);
+			graph.connectors.push({
+				from, to, junction, turn: 'ahead', points: line, ...way.givesWay && {givesWay: true as const}, ...way.leaves && {leaves: true as const}
+			});
+		}
+
+		for (const lane of Array.from(free.nodes).flatMap(({arms}) => arms.flatMap(arm => mouths.get(arm)?.incoming ?? []))) {
+			const ways = graph.lanes[lane].next.map(i => graph.connectors[i]);
+
+			if (ways.length > 0 && ways.every(({givesWay}) => givesWay)) {
+				graph.lanes[lane].givesWay = true;
+			}
+
+			if (ways.some(({leaves}) => leaves)) {
+				graph.lanes[lane].leaves = true;
+			}
 		}
 	}
 
