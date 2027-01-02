@@ -27,7 +27,7 @@ export interface Shoulder {
 	isBridge: boolean;
 	/** Which side of the roadway it is on, in the direction of its points, which is that of the traffic: 1 right, -1 left */
 	side: 1 | -1;
-	/** Point by point across the road: where the road ends that is drawn already, the middle of the white line, and the edge of the pavement */
+	/** Point by point across the road: where the road ends that is drawn already, the middle of the white line, and the edge of the pavement, which on a bridge is below the barrier */
 	road: EdgePoint[];
 	line: EdgePoint[];
 	edge: EdgePoint[];
@@ -571,9 +571,15 @@ export default function *getMotorwayEdges(
 
 		return [px, isBridge ? y : getGround(px, pz) ?? y, pz];
 	};
-	/** From the middle of the road to where its pavement ends: two decks with one barrier go on until they meet below it */
-	const getEdge = ({isBridge, paved, sides}: Place, side: number): number =>
-		isBridge && (sides[side].state === 'shared' || sides[side].state === 'other') ? Math.max(paved[side], sides[side].out) : paved[side];
+	/**
+	 * From the middle of the road to where its pavement ends. On a bridge the barrier stands on it, as there is nothing beside it, and two decks with
+	 * one barrier meet below that
+	 */
+	const getEdge = ({isBridge, paved, sides}: Place, side: number): number => {
+		const {state, out} = sides[side];
+
+		return !isBridge || state === 'open' ? paved[side] : Math.max(paved[side], state === 'own' ? out + barrier : out);
+	};
 	const barriers: Barrier[] = [];
 	const shoulders: Shoulder[] = [];
 

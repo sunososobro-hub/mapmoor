@@ -75,7 +75,7 @@ export interface Shoulder {
 	road: EdgePoint[];
 	/** The middle of the white line */
 	line: EdgePoint[];
-	/** The edge of the pavement */
+	/** The edge of the pavement. On a bridge the barrier stands on it, `barrierOut` further in */
 	edge: EdgePoint[];
 }
 

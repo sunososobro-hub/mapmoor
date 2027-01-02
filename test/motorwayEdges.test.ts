@@ -248,12 +248,12 @@ describe('shoulders', () => {
 
 		const isOn = (deck: typeof index, x: number): boolean => deck.getHeights(x, 504).length > 0;
 
-		assert.deepEqual([isOn(before, 493.5), isOn(index, 493.5), isOn(index, 492), isOn(before, 505), isOn(index, 505), isOn(index, 506)], [false, true, false, false, true, false]);
+		assert.deepEqual([isOn(before, 493.5), isOn(index, 493.5), isOn(index, 491.5), isOn(before, 505), isOn(index, 505), isOn(index, 506.5)], [false, true, false, false, true, false]);
 		assert.ok(Math.abs(index.getHeights(493.5, 504)[0]! - index.getHeights(500, 504)[0]!) < 1e-6, 'as high as the roadway');
 
 		const middle = decks[decks.length >> 1]!;
 
-		assert.ok(Math.abs(api.getDeckOuterEdge(middle, 1)[0]![0] + 7.5) < 1e-3 && Math.abs(api.getDeckOuterEdge(middle, -1)[0]![0] - 5.5) < 1e-3);
+		assert.ok(Math.abs(api.getDeckOuterEdge(middle, 1)[0]![0] + 8.1) < 1e-3 && Math.abs(api.getDeckOuterEdge(middle, -1)[0]![0] - 6.1) < 1e-3, 'the barriers stand on it');
 		assert.deepEqual(api.getDeckOuterEdge(smooth[0]!, 1), api.getDeckEdge(smooth[0]!, 1));
 	});
 });

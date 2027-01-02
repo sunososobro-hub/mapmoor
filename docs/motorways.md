@@ -63,7 +63,7 @@ const index = map.createDeckIndex({segments: edges.decks, scale});      // 加�
 - 圖磚怎麼切、先後順序都不影響結果；隔壁圖磚還沒來的地方先停在邊界，來了再問一次就接上。
 
 ## 路肩
-`shoulders` 是一側一條，三條線的點一一對應：`road`（現在畫的路面邊緣）、`line`（白邊線的中心）、`edge`（加寬後的路面邊緣）。遊戲在 `road` 和 `edge` 之間鋪柏油。
+`shoulders` 是一側一條，三條線的點一一對應：`road`（現在畫的路面邊緣）、`line`（白邊線的中心）、`edge`（加寬後的路面邊緣）。遊戲在 `road` 和 `edge` 之間鋪柏油。橋上的 `edge` 多出護欄的底座（`barrierOut` 的兩倍），護欄站在橋面上，不會懸空。
 
 - 外側 `outerShoulder` 3 公尺、內側 `innerShoulder` 1 公尺。地圖的路比「車道數 × `laneWidth`（3 公尺）」寬的部分先拿來用，白線往內移；不夠才加寬。
 - 旁邊有房子、別的路時縮窄，留 `room`（0.6 公尺）給護欄；每 `taper`（10）公尺最多變 1 公尺，不會突然凸一塊。只有屋頂的建物（收費站那種）不算。
