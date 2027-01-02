@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "d2565233c9db23ac",
+  "build": "844533ffa6f6a040",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -100,6 +100,7 @@
     "getKeptGround",
     "getLandForm",
     "getLanePaint",
+    "getLaneTilesAround",
     "getNeighbourTileTypes",
     "getOccupant",
     "getOccupantRules",
@@ -179,9 +180,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 679040,
-      "gzip": 243452,
-      "sha256": "82b5ac084ba06698daa8e614d9def8b956caf0b29b384f50a4652d9514557300"
+      "bytes": 693646,
+      "gzip": 249384,
+      "sha256": "8e8dad77476f82ef43a0df60a564b3e9de35ba1f60154b1868809a748f1ff7d9"
     },
     "loader.js": {
       "bytes": 8946,
@@ -204,9 +205,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 21725,
-      "gzip": 7406,
-      "sha256": "5b8ec581d1f890ef2af198e6b89db30f21240c90a9845a89b83ff5d017719b3a"
+      "bytes": 23084,
+      "gzip": 7815,
+      "sha256": "d9278c1eb3f6d3318809e5ef7f9ed4970599389304cf715466661add4c8724f4"
     },
     "buildings.d.ts": {
       "bytes": 20082,
