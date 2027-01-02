@@ -68,6 +68,8 @@ test('a wall along a road stands a meter from its edge, straight, and the one on
 	}
 	near(barrierRoom!.moved, 300, 0.1);
 	expect([barrierRoom!.thinned, barrierRoom!.gone, barrierRoom!.over.length]).toEqual([0, 0, 0]);
+	// where they are now is told as well, as lines of the map
+	expect(barrierRoom!.barriers.map(({ nodes }: Line) => Math.round(nodes[0].x / scale * 10) / 10)).toEqual([104.4, 95.6]);
 });
 
 test('one that is far enough keeps its place, to the last digit', () => {

@@ -146,6 +146,8 @@ export interface BarrierRoomReport {
 	gone: number;
 	/** What would have to go farther than `most`: the OSM way, how long it is there, how far it should go, and where it starts */
 	over: {way: number | null; length: number; wanted: number; at: GroundPoint}[];
+	/** All barriers of the map as they stand now, for what else has to keep clear of them: `createRoadWalls` takes them in `map`. Map units */
+	barriers: VectorPolyline[];
 }
 
 export interface MapObjects {

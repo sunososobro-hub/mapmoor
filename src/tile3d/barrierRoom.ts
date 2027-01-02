@@ -44,8 +44,10 @@ export interface BarrierRoomReport {
 	moved: number;
 	thinned: number;
 	gone: number;
-	/** Stretches that would have to go farther aside than `most`: how long, how far, and where the middle is, all in meters */
+	/** Stretches that would have to go farther aside than `most`: the OSM way, how long, how far, and where they begin, all in meters */
 	over: {way: number | null; length: number; wanted: number; at: Point}[];
+	/** All barriers of the map as they stand now, for what else has to keep clear of them. Map units */
+	barriers: VectorPolyline[];
 }
 
 export interface BarrierRoom {
@@ -162,7 +164,7 @@ function straighten(spots: Spot[]): Spot[] {
 class Mover {
 	private readonly reach: number;
 	private readonly ground: Point[][] = [];
-	private readonly report: BarrierRoomReport = {moved: 0, thinned: 0, gone: 0, over: []};
+	private readonly report: BarrierRoomReport = {moved: 0, thinned: 0, gone: 0, over: [], barriers: []};
 
 	public constructor(
 		private readonly lines: VectorPolyline[], private readonly rules: BarrierRoomRules, private readonly around: Surroundings,
@@ -755,7 +757,7 @@ export default function clearBarriers({polylines, areas = [], bridges = [], scal
 	const isMoving = polylines.map(line => isBarrier(line) && all.isMovable(line));
 
 	if (!isMoving.includes(true)) {
-		return {polylines: open(polylines), ground: [], report: {moved: 0, thinned: 0, gone: 0, over: []}};
+		return {polylines: open(polylines), ground: [], report: {moved: 0, thinned: 0, gone: 0, over: [], barriers: polylines.filter(isBarrier)}};
 	}
 
 	const raised = new Set(bridges.map(({osmReference}) => osmReference?.id).filter(id => id !== undefined));
@@ -781,5 +783,7 @@ export default function clearBarriers({polylines, areas = [], bridges = [], scal
 		return pieces;
 	});
 
-	return {polylines: open(moved).flatMap(line => own.has(line.descriptor) ? mover.trim(line, scale) : [line]), ground, report};
+	const stands = open(moved).flatMap(line => own.has(line.descriptor) ? mover.trim(line, scale) : [line]);
+
+	return {polylines: stands, ground, report: {...report, barriers: stands.filter(isBarrier)}};
 }
