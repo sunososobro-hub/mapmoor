@@ -1,6 +1,7 @@
 import VectorNode from './VectorNode.ts';
 import VectorPolyline from './VectorPolyline.ts';
 import VectorArea from './VectorArea.ts';
+import type {MappedPaint} from '../../kerbPaint.ts';
 
 export default interface VectorFeatureCollection {
 	nodes: VectorNode[];
@@ -15,4 +16,6 @@ export default interface VectorFeatureCollection {
 	bridges?: VectorPolyline[];
 	/** What kind of wood grows where, see `readForestType` (src/forestTypes.ts). Only where a game asked for it and the tile says so */
 	forestTypes?: Uint8Array | null;
+	/** Red and yellow lines a city has mapped (src/kerbPaint.ts). Only where a game asked for them and the tile has them */
+	kerbPaint?: MappedPaint | null;
 }

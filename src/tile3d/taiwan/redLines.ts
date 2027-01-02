@@ -40,8 +40,11 @@ export default function getRedLines(
 		}));
 	}
 
-	return join(pieces).map(piece => moveIn(straighten(piece, Flatness), inset));
+	return join(pieces).map(piece => layBeside(piece, inset));
 }
+
+/** A line of paint on the road, along this stretch of its edge. The road is on the left of it */
+export const layBeside = (edge: Point[], inset: number = getRedLineInset()): Point[] => moveIn(straighten(edge, Flatness), inset);
 
 /** An outline is cut where its list of points begins, in the middle of a corner perhaps: the line goes on there */
 function join(pieces: Point[][]): Point[][] {

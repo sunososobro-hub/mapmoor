@@ -18,9 +18,11 @@ import {getGutters, getManholes, GutterWidth, ManholeSize} from './gutters.ts';
 import getHarbourScooters from './harbourScooters.ts';
 import {getFlowerPots} from './pots.ts';
 import {getTakenGround, Paint} from './junctionPaint.ts';
-import getRedLines from './redLines.ts';
+import getRedLines, {layBeside} from './redLines.ts';
 import {getEdgeLine, leaveOut, Outlines, RedLineGap, RedLineWidth} from './roadEdge.ts';
 import {RoadShape} from './roadShape.ts';
+import type {EdgePaint} from './RoadSurfaceHandler.ts';
+import type {PaintKind} from './edgePaint.ts';
 import getRoadside, {RoadsideType} from './roadside.ts';
 import RoadSpace from './roadSpace.ts';
 import getPaving, {Paving} from './sidewalks.ts';
@@ -77,6 +79,8 @@ const PaintGap = 0.02;
 const EdgeLineGap = 0.01;
 /** What may be missing of the asphalt between covers and a red line: outlines are kept in whole millimeters, corners a centimeter wider */
 const EdgeTolerance = 0.015;
+/** So near to a mapped line along the edge of the road none is guessed */
+const BorderReach = 1;
 /** No two this close share a color */
 const ScooterColorReach = 6;
 /** The same for scooters side by side before the shops of a street, where many more stand */
@@ -161,7 +165,9 @@ export default class StreetHandler implements Handler {
 		/** Water and harbours, for the scooters along them (harbourScooters.ts) */
 		private readonly shore: HarbourShore = null,
 		/** Draws the paint across the road back from what lies along its edge, and tells what is painted (RoadSurfaceHandler) */
-		private readonly clearEdges: (isTaken: (outline: [number, number][]) => boolean) => Paint[] = (): Paint[] => []
+		private readonly clearEdges: (isTaken: (outline: [number, number][]) => boolean) => Paint[] = (): Paint[] => [],
+		/** Red and yellow lines the map has itself (#175); null where it has nothing to say about them */
+		private readonly getEdgePaint: () => EdgePaint | null = (): EdgePaint | null => null
 	) {
 		this.colors = Array.from({length: settings.scooterColors}, (_, c) => c);
 	}
@@ -240,7 +246,8 @@ export default class StreetHandler implements Handler {
 		return features;
 	}
 
-	private redLines: [number, number][][] = [];
+	/** Yellow ones among them: painted in the same way */
+	private redLines: {line: [number, number][]; kind: PaintKind}[] = [];
 
 	/**
 	 * Covers, red lines and white paint share the edge of the road (#153): the white stop lines end before the other two, a red line stops at
@@ -252,7 +259,7 @@ export default class StreetHandler implements Handler {
 		const edge = new Outlines();
 
 		this.drains.filter(isCover).forEach(({line, width}) => edge.addStrip(line, width));
-		lines.forEach(line => edge.addStrip(line, RedLineWidth));
+		lines.forEach(({line}) => edge.addStrip(line, RedLineWidth));
 
 		const white = new Outlines();
 		const paint = this.clearEdges(outline => edge.isCrossed(outline));
@@ -271,17 +278,17 @@ export default class StreetHandler implements Handler {
 
 		const edgeLines = this.getEdgeLines();
 
-		this.redLines = lines.flatMap(line => leaveOut(line, (a, b) => {
+		this.redLines = lines.flatMap(({line, kind}) => leaveOut(line, (a, b) => {
 			const tests = [
 				white.getTest(a, b, RedLineWidth / 2 + PaintGap), edgeLines.getTest(a, b, RedLineWidth / 2 + EdgeLineGap)
 			].filter(Boolean);
 
 			return tests.length === 0 ? null : (x, z): boolean => tests.some(isTaken => isTaken(x, z));
-		}, MinEdgePiece));
+		}, MinEdgePiece).map(part => ({line: part, kind})));
 
 		const red = new Outlines();
 
-		this.redLines.forEach(line => red.addStrip(line, RedLineWidth));
+		this.redLines.forEach(({line}) => red.addStrip(line, RedLineWidth));
 		this.drains = this.drains.flatMap(drain => isCover(drain) ?
 			leaveOut(drain.line, (a, b) => red.getTest(a, b, drain.width / 2 + RedLineGap - EdgeTolerance), MinEdgePiece).map(line => ({...drain, line})) :
 			[drain]);
@@ -312,8 +319,11 @@ export default class StreetHandler implements Handler {
 		return lines;
 	}
 
-	/** Where the kerb has paving behind it: generated, or a footway or paved area of the map (redLines.ts) */
-	private findRedLines(): [number, number][][] {
+	/**
+	 * Those the map has (edgePaint.ts), and where it does not know: along kerbs with paving behind them, generated, or a footway or paved
+	 * area of the map (redLines.ts)
+	 */
+	private findRedLines(): StreetHandler['redLines'] {
 		const {mercatorScale: scale} = this;
 		const toPoints = (nodes: {x: number; y: number}[]): [number, number][] => nodes.map(n => [n.x / scale, n.y / scale]);
 		const paved = new Grid<[number, number][]>();
@@ -348,18 +358,35 @@ export default class StreetHandler implements Handler {
 				return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < half;
 			});
 
-		return getRedLines(this.getKerbLines(), isPaved);
+		const mapped = this.getEdgePaint();
+
+		if (!mapped) {
+			return getRedLines(this.getKerbLines(), isPaved).map(line => ({line, kind: 'red'}));
+		}
+
+		// Over the border of a city its lines may go on for a bit: no second one beside them
+		const edges = new Outlines();
+
+		[...mapped.onRoad, ...mapped.onKerb].forEach(({edge}) => edges.addStrip(edge, BorderReach * 2));
+
+		const isGuessed = (x: number, z: number): boolean =>
+			!mapped.isKnown(x, z) && !edges.getTest([x, z], [x, z], 0)?.(x, z) && isPaved(x, z);
+
+		return [
+			...mapped.onRoad.map(({edge, kind}) => ({line: layBeside(edge), kind})),
+			...getRedLines(this.getKerbLines(), isGuessed).map((line): StreetHandler['redLines'][number] => ({line, kind: 'red'}))
+		];
 	}
 
 	private createRedLines(): Tile3DFeature[] {
 		const {mercatorScale: scale} = this;
 
-		return this.redLines.map(line => {
+		return this.redLines.map(({line, kind}) => {
 			const builder = new Tile3DProjectedGeometryBuilder(this.settings.ground.materialNumbers);
 
 			builder.setZIndex(ZIndexMap.RoadPaint);
 			builder.addRing(Tile3DRingType.Outer, line.map(([x, z]) => new Vec2(x * scale, z * scale)));
-			builder.addPath({width: RedLineWidth * scale, uvFollowRoad: true, material: 'red_paint'});
+			builder.addPath({width: RedLineWidth * scale, uvFollowRoad: true, material: kind === 'yellow' ? 'yellow_paint' : 'red_paint'});
 
 			return builder.getGeometry();
 		}).filter(({positionBuffer}) => positionBuffer.length > 0);

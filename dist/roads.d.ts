@@ -140,6 +140,42 @@ export interface RoadSurface extends TilePart<GroundPiece | StandingPiece | Grou
 	 * paint there is then. `createStreet` calls it when it is asked for heights: ask all parts for heights before any for features. Meters
 	 */
 	clearEdges(isTaken: (outline: GroundPoint[]) => boolean): {points: GroundPoint[]; width: number | null}[];
+	/**
+	 * The red and yellow lines a city has mapped, on the edges they belong to (#175); null where the map (`kerbPaint`) says nothing. Those
+	 * on the stone are in the mesh of the kerbs already, `createStreet` lays those on the road
+	 */
+	getEdgePaint(): EdgePaint | null;
+}
+
+/** All in meters. An edge has the road on its left */
+export interface EdgePaint {
+	onRoad: {kind: 'red' | 'yellow'; edge: GroundPoint[]}[];
+	onKerb: {kind: 'red' | 'yellow'; edge: GroundPoint[]}[];
+	/** Whether all lines are known there, so that none is guessed */
+	isKnown(x: number, z: number): boolean;
+	/** Meters of mapped line on this tile: those laid on an edge, and those left out and why */
+	report: {matched: number; noEdge: number; onRoad: number; blocked: number};
+}
+
+/** How the lines of `kerbPaint` find their edge, docs/kerb-paint.md. Meters, and degrees */
+export interface MappedPaintOptions {
+	/** On the front and the top of a kerb, and on the road only where there is none. On by default; off: always on the road */
+	onKerb?: boolean;
+	/** From a line to its edge: off the road (14), and on it (3) */
+	reach?: number;
+	inside?: number;
+	/** Between the two (25) */
+	maxAngle?: number;
+	/** So much of a house may lie between the two (2.5) */
+	throughHouse?: number;
+	/** Round a corner a line goes on along the edge, which may be so much longer there (6) */
+	cornerSlack?: number;
+	/** Two lines at one edge this far from each other are those of a road drawn to the side of the real one ([2.5, 12]), if the inner one is so far on the road (-0.4) */
+	roadWidth?: [number, number];
+	nearEdge?: number;
+	/** Shorter gaps are closed (1), shorter pieces left out (1) */
+	leastGap?: number;
+	leastPiece?: number;
 }
 
 /** A house at a street: the middle of its front and the way that faces, in meters */
@@ -164,8 +200,9 @@ export interface StreetOptions {
 	/** Of the house on a lot */
 	houseWidth: number;
 	lots?: StreetLot[];
-	/** Nothing stands on it. With `clearEdges` its stop lines make room for the drains, and the red lines stop at its paint */
-	roadSurface?: Pick<RoadSurface, 'shape' | 'getKerbLines'> & Partial<Pick<RoadSurface, 'clearEdges'>> | null;
+	/** Nothing stands on it. With `clearEdges` its stop lines make room for the drains, and the red lines stop at its paint. With `getEdgePaint`
+	 * the lines a city has mapped are laid, and none is guessed there */
+	roadSurface?: Pick<RoadSurface, 'shape' | 'getKerbLines'> & Partial<Pick<RoadSurface, 'clearEdges' | 'getEdgePaint'>> | null;
 	/** Water and harbours, for the scooters along them; in the units of the tile */
 	shore?: {water: Outlines; basins: Outlines; ports: Outlines} | null;
 	/** Of the units of the tile: nothing is stood there. `isFace` of the earthworks keeps poles, pots and scooters off the faces cut behind houses (#120) */
@@ -354,8 +391,10 @@ export declare function createMapObjects(options: {
 export declare function createPowerlines(options: {map: VectorFeatureCollection; scale: number}): TilePart<Thing>;
 /** Boulders and giant taro along the waterways, clear of houses */
 export declare function createBanks(options: {map: Pick<VectorFeatureCollection, 'polylines' | 'areas'>; scale: number}): TilePart<Thing>;
-/** Corners, junctions, painted lines, dividers and kerbs of the roads of a town */
-export declare function createRoadSurface(options: {map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers}): RoadSurface;
+/** Corners, junctions, painted lines, dividers and kerbs of the roads of a town. `mappedPaint`: how `kerbPaint` of the map is laid, where it is there */
+export declare function createRoadSurface(options: {
+	map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers; mappedPaint?: MappedPaintOptions;
+}): RoadSurface;
 /** What a town in Taiwan has along its roads: sidewalks, red lines, drains, poles, lights, trees, pots, weeds and parked scooters */
 export declare function createStreet(options: StreetOptions): TilePart<GroundPiece | GroundMask | Thing>;
 

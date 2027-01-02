@@ -27,7 +27,7 @@ import RoadSpace, {Carriageway, Point} from './taiwan/roadSpace.ts';
 import getLaneGraph, {LaneGraph} from './taiwan/laneGraph.ts';
 import {getNetworkRoads, getSignals, TileSize} from './taiwan/networkRoads.ts';
 import type {RoadShape} from './taiwan/roadShape.ts';
-import RoadSurfaceHandler from './taiwan/RoadSurfaceHandler.ts';
+import RoadSurfaceHandler, {type MappedPaintOptions} from './taiwan/RoadSurfaceHandler.ts';
 import StreetHandler, {HarbourShore, StreetLot} from './taiwan/StreetHandler.ts';
 import {join, type TilePart, withScale} from './tilePart.ts';
 
@@ -149,9 +149,9 @@ export function createBanks({map: {polylines, areas}, scale}: {map: Pick<VectorF
 	return handler;
 }
 
-export const createRoadSurface = ({map, scale, materialNumbers}: {
-	map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers;
-}): RoadSurfaceHandler => new RoadSurfaceHandler(map, scale, materialNumbers);
+export const createRoadSurface = ({map, scale, materialNumbers, mappedPaint}: {
+	map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers; mappedPaint?: MappedPaintOptions;
+}): RoadSurfaceHandler => new RoadSurfaceHandler(map, scale, materialNumbers, mappedPaint);
 
 export const createLaneGraph = ({map, scale, drivesLeft = false}: {
 	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>; scale: number; drivesLeft?: boolean;
@@ -166,7 +166,7 @@ export interface StreetOptions {
 	scooterColors: number;
 	houseWidth: number;
 	lots?: StreetLot[];
-	roadSurface?: {shape: Pick<RoadShape, 'getDepth'>; getKerbLines(): Point[][]} & Partial<Pick<RoadSurfaceHandler, 'clearEdges'>> | null;
+	roadSurface?: {shape: Pick<RoadShape, 'getDepth'>; getKerbLines(): Point[][]} & Partial<Pick<RoadSurfaceHandler, 'clearEdges' | 'getEdgePaint'>> | null;
 	shore?: HarbourShore | null;
 	isFace?: ((x: number, z: number) => boolean) | null;
 }
@@ -175,7 +175,7 @@ export const createStreet = (
 	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null}: StreetOptions
 ): TilePart => withScale(new StreetHandler(
 	map, x, y, {ground, scooterColors, houseWidth, isFace}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
-	isTaken => roadSurface?.clearEdges?.(isTaken) ?? []
+	isTaken => roadSurface?.clearEdges?.(isTaken) ?? [], () => roadSurface?.getEdgePaint?.() ?? null
 ), scale);
 
 export const createRoadSpace = ({roads, surfaces, walls}: {roads: Carriageway[]; surfaces?: Point[][]; walls?: Point[][]}): RoadSpace =>
