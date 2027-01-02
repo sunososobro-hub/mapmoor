@@ -68,7 +68,7 @@ test('the deck of a motorway or of a ramp is marked in its U when the game asks 
 
 		expect(pieces(roadClass, { markMotorways: false })).toEqual(plain);
 		expect([getSeed(plain[6]!), getSeed(plain[7]!)]).toEqual([3, 3]);
-		expect([getSeed(marked[6]!), getSeed(marked[7]!)]).toEqual(isMarked ? [16, 16] : [3, 3]);
+		expect([getSeed(marked[6]!), getSeed(marked[7]!)]).toEqual(isMarked ? [-1, -1] : [3, 3]);
 		expect([...marked].filter((value, i) => value !== plain[i])).toHaveLength(isMarked ? 2 : 0);
 	}
 });

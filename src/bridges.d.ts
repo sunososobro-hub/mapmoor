@@ -20,7 +20,12 @@ export interface BridgeRules {
 	 */
 	own?: readonly number[];
 	/**
-	 * Lays the decks of motorways smooth (docs/bridges.md): give the same to `getRoadBridges` and `buildBridgeDecks`, `{}` will do. Left out:
+	 * OSM ids of bridges for people that do not go as high as the road beside them, but from one end to the other by themselves, as one that
+	 * comes down from a deck of the game's own beside a ramp. Give them to the rules of both kinds of bridges
+	 */
+	apart?: readonly number[];
+	/**
+	 * Lays the decks of motorways smooth (docs/motorways.md): give the same to `getRoadBridges` and `buildBridgeDecks`, `{}` will do. Left out:
 	 * they go up and down with the map and the ground, as all others do
 	 */
 	motorways?: MotorwayDeckRules;
@@ -139,8 +144,8 @@ export interface BuildDecksOptions {
 	/** The footbridges instead of the roads, by these rules */
 	foot?: FootbridgeRules | null;
 	/**
-	 * Decks the game brings itself. They come with the others; paths beside them go as high. With `foot` they do not come, and a footbridge that
-	 * ends at one comes straight down from it
+	 * Decks the game brings itself. They come with the others; paths beside them go as high, and a bridge of the map that ends at one goes on
+	 * from there as high. With `foot` they do not come, and a footbridge that ends at one comes straight down from it
 	 */
 	own?: BridgeSegment[];
 }

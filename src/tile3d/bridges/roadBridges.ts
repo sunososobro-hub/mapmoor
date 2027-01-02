@@ -109,6 +109,7 @@ export default function getRoadBridges(
 	const roads = paths.filter(({descriptor}) => descriptor.pathType === 'roadway');
 	const over = new Map(roads.filter(line => layers.has(getId(line))).map(line => [getId(line), line]));
 	const own = new Set(rules.own ?? []);
+	const apart = new Set(rules.apart ?? []);
 	const chosen = getLong(
 		bridges.filter(bridge => over.has(getId(bridge)) && !own.has(getId(bridge)) && bridge.nodes.length > 1), tileSize, rules.minLength * scale
 	);
@@ -142,7 +143,7 @@ export default function getRoadBridges(
 
 	// What people walk on beside the road goes up with it (`footbridges.ts` leaves these alone)
 	const walks = new Map(paths
-		.filter(line => !paints.has(getId(line)) && !own.has(getId(line)) && layers.has(getId(line)) && ['footway', 'cycleway'].includes(line.descriptor.pathType) &&
+		.filter(line => !paints.has(getId(line)) && !own.has(getId(line)) && !apart.has(getId(line)) && layers.has(getId(line)) && ['footway', 'cycleway'].includes(line.descriptor.pathType) &&
 			line.descriptor.pathClass !== 'steps')
 		.map(line => [getId(line), line]));
 
