@@ -19,7 +19,7 @@ import {getRank, NetworkRoad, Point} from './roadNetwork.ts';
 import {close, getArea, getPieces, getRings, grow, round} from './polygons.ts';
 import {Paint} from './junctionPaint.ts';
 import getEdgePaint, {
-	cut, DefaultEdgePaintRules, EdgePaintReport, EdgePaintRules, intersect, PaintedEdge, PaintKind, Span, subtract
+	cut, DefaultEdgePaintRules, getSums, EdgePaintReport, EdgePaintRules, intersect, PaintedEdge, PaintKind, Span, subtract
 } from './edgePaint.ts';
 import {getKerbMesh, getWallMesh, getWantedLines, getWantedSpans, KerbFaces, KerbHeight, KerbMesh, KerbWidth} from './kerbs.ts';
 
@@ -225,7 +225,7 @@ export default class RoadSurfaceHandler implements Handler {
 		return x >= 0 && z >= 0 && x < this.size && z < this.size;
 	}
 
-	private edgePaint: {paint: EdgePaint; kerbs: {edge: number; span: Span}[]; painted: PaintedEdge[]} | null | undefined;
+	private edgePaint: {paint: EdgePaint; kerbs: {edge: number; span: Span}[]; sums: number[][]; painted: PaintedEdge[]} | null | undefined;
 
 	/** Null where the map says nothing about painted lines */
 	public getEdgePaint(): EdgePaint | null {
@@ -264,15 +264,17 @@ export default class RoadSurfaceHandler implements Handler {
 			isKnown: (x, z) => areas.reduce((is, ring) => isInsidePolygon(x, z, ring) ? !is : is, false)
 		};
 
+		const sums = edges.map(getSums);
+		const isHere = edges.map(edge => getWantedSpans(edge, point => this.isInTile(point)));
+
 		for (const {kind, edge, span} of painted) {
-			const isHere = getWantedSpans(edges[edge], point => this.isInTile(point));
 			const stone = onKerb ? intersect([span], kerbs[edge]) : [];
 
-			paint.onKerb.push(...stone.map(part => ({kind, edge: cut(edges[edge], part)})));
-			paint.onRoad.push(...subtract(intersect([span], isHere), onKerb ? kerbs[edge] : []).map(part => ({kind, edge: cut(edges[edge], part)})));
+			paint.onKerb.push(...stone.map(part => ({kind, edge: cut(edges[edge], part, sums[edge])})));
+			paint.onRoad.push(...subtract(intersect([span], isHere[edge]), onKerb ? kerbs[edge] : []).map(part => ({kind, edge: cut(edges[edge], part, sums[edge])})));
 		}
 
-		return this.edgePaint = {paint, kerbs: kerbs.flatMap((spans, edge) => spans.map(span => ({edge, span}))), painted: onKerb ? painted : []};
+		return this.edgePaint = {paint, kerbs: kerbs.flatMap((spans, edge) => spans.map(span => ({edge, span}))), sums, painted: onKerb ? painted : []};
 	}
 
 	/** One mesh for all kerbs, and the lines that are painted on them */
@@ -286,15 +288,21 @@ export default class RoadSurfaceHandler implements Handler {
 		const lines: Point[][] = [];
 		const materials: (GroundMaterial | FinerMaterial)[] = [];
 
+		const painted = new Map<number, PaintedEdge[]>();
+
+		for (const part of found.painted) {
+			painted.set(part.edge, [...painted.get(part.edge) ?? [], part]);
+		}
+
 		for (const {edge, span} of found.kerbs) {
-			const on = found.painted.filter(part => part.edge === edge).flatMap(({kind, span: part}) => intersect([span], [part]).map(([from, to]) => ({kind, from, to})));
+			const on = (painted.get(edge) ?? []).flatMap(({kind, span: part}) => intersect([span], [part]).map(([from, to]) => ({kind, from, to})));
 			const ring = this.shape.outlines[edge];
 			const bare = subtract([span], on.map(({from, to}): Span => [from, to])).map(([from, to]) => ({kind: null, from, to}));
 			const line: Point[] = [];
 
 			// In one line, so that its corners fit
 			for (const {kind, from, to} of [...on, ...bare].sort((a, b) => a.from - b.from)) {
-				const points = cut(ring, [from, to]);
+				const points = cut(ring, [from, to], found.sums[edge]);
 
 				line.push(...(line.length > 0 ? points.slice(1) : points));
 

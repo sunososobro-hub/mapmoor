@@ -106,6 +106,15 @@ describe('which edge a mapped line belongs to', () => {
 		assert.ok(through.every(({ points }) => points.every(p => p[1] < 107)), 'and nothing runs into the side street');
 	});
 
+	test('in one piece over a rough edge, and not into a slit of the outline', () => {
+		// The outline goes back a centimeter at x 70, and at x 100 runs 2 m into the road and out again
+		const edge: GroundPoint[] = [[150, 103], [100.02, 103], [100.01, 101], [100, 103], [70, 103], [70.01, 103.001], [50, 103], [30, 103], [30, 97], [150, 97], [150, 103]];
+		const { painted } = edgePaint.default({ lines: [red([40, 105], [140, 105])], edges: [edge], roads: [], houses: [], rules: edgePaint.DefaultEdgePaintRules, size: Size });
+		const pieces: GroundPoint[][] = painted.map(({ span }: any) => edgePaint.cut(edge, span));
+		assert.deepEqual(pieces.map(along).sort((a, b) => a[0] - b[0]), [[40, 100], [100, 140]]);
+		assert.ok(pieces.every(points => isAt(points, 103)));
+	});
+
 	test('nothing across the end of a road', () => {
 		const end: Street = { points: [[20, 100], [100, 100]], halfWidth: 3 };
 		const lines = lay([red([60, 104], [101, 104], [101, 96], [60, 96])], [end]);

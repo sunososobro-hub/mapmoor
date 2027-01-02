@@ -98,6 +98,8 @@ const EndSlack = 0.3;
 const AcrossEnd = 0.2;
 /** Where two strips of road just fail to meet, the outline runs in and back again: no wider than that it is no edge */
 const SlitWidth = 0.1;
+/** Shorter ones are only a rough edge, over which the paint goes on */
+const LeastSlit = 0.5;
 const CellSize = 8;
 /** Most lines lie this near to their edge: looked for there first */
 const Nearby = 3;
@@ -121,14 +123,11 @@ function getCrossing([ax, az]: Point, [bx, bz]: Point, [cx, cz]: Point, [dx, dz]
 
 /** A point of a line for every two meters or so of it, and the way the line runs there */
 function getSamples(points: Point[]): Sample[] {
-	const sums = [0];
-
-	points.slice(1).forEach(([x, z], i) => sums.push(sums[i] + Math.hypot(x - points[i][0], z - points[i][1])));
-
+	const sums = getSums(points);
 	const total = sums[sums.length - 1];
 	const count = Math.max(1, Math.round(total / Step));
 	const at = (s: number): Point => {
-		const i = Math.max(1, sums.findIndex((sum, k) => k > 0 && sum >= s));
+		const i = findAfter(sums, s);
 		const t = Math.min(1, Math.max(0, (s - sums[i - 1]) / (sums[i] - sums[i - 1] || 1)));
 		const [[ax, az], [bx, bz]] = [points[i - 1], points[i]];
 
@@ -226,7 +225,7 @@ export default function getEdgePaint({lines, edges: rings, roads, houses, rules:
 			if (length > 0 && before > 0 && ux * (b[0] - a[0]) + uz * (b[1] - a[1]) < 0) {
 				const both = Math.min(length, before);
 
-				if (Math.abs(cross(ux, uz, b[0] - a[0], b[1] - a[1])) / (length * before) * both < SlitWidth) {
+				if (both > LeastSlit && Math.abs(cross(ux, uz, b[0] - a[0], b[1] - a[1])) / (length * before) * both < SlitWidth) {
 					caps.set(index, [...caps.get(index) ?? [], [from - both, from + both]]);
 				}
 			}
@@ -422,25 +421,49 @@ export default function getEdgePaint({lines, edges: rings, roads, houses, rules:
 	return {painted, report};
 }
 
-/** The part of a line between two places along it */
-export function cut(line: Point[], [from, to]: Span): Point[] {
-	const points: Point[] = [];
-	let sum = 0;
+/** How far along a line each of its points is */
+export function getSums(line: Point[]): number[] {
+	const sums = [0];
 
 	for (let i = 1; i < line.length; i++) {
-		const [[ax, az], [bx, bz]] = [line[i - 1], line[i]];
-		const length = Math.hypot(bx - ax, bz - az);
-		const at = (s: number): Point => s <= 0 ? line[i - 1] : s >= length ? line[i] : [ax + (bx - ax) * s / length, az + (bz - az) * s / length];
+		sums.push(sums[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+	}
 
-		if (length > 0 && sum + length > from && sum < to) {
-			if (points.length === 0) {
-				points.push(at(from - sum));
-			}
+	return sums;
+}
 
-			points.push(at(to - sum));
+/** The first of them that is further than `at`, and the last one where none is */
+function findAfter(sums: number[], at: number): number {
+	let [low, high] = [1, sums.length - 1];
+
+	while (low < high) {
+		const middle = (low + high) >> 1;
+
+		if (sums[middle] > at) {
+			high = middle;
+		} else {
+			low = middle + 1;
 		}
+	}
 
-		sum += length;
+	return low;
+}
+
+/** The part of a line between two places along it. @param sums those of the line, where many parts of it are cut */
+export function cut(line: Point[], [from, to]: Span, sums: number[] = getSums(line)): Point[] {
+	const at = (i: number, s: number): Point => {
+		const [[ax, az], [bx, bz]] = [line[i - 1], line[i]];
+		const [start, end] = [sums[i - 1], sums[i]];
+
+		return s <= start ? line[i - 1] : s >= end ? line[i] : [ax + (bx - ax) * (s - start) / (end - start), az + (bz - az) * (s - start) / (end - start)];
+	};
+	let i = findAfter(sums, from);
+	const points = [at(i, from)];
+
+	for (; i < line.length && sums[i - 1] < to; i++) {
+		if (sums[i] > sums[i - 1]) {
+			points.push(at(i, to));
+		}
 	}
 
 	return points;
