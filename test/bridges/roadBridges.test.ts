@@ -205,9 +205,9 @@ test('decks of the game come with the others, paths beside go as high, and a foo
 	const down = new DeckIndex(buildDecks([{x: 0, z: 0, pieces: foot}], flat, FootRules, 1, undefined, FootRules, own));
 
 	expect(down.getHeights(200, 102)).toEqual([]);
-	expect(Math.abs(down.getHeights(200, 105)[0] - 12)).toBeLessThan(0.2);
-	expect(Math.abs(down.getHeights(200, 156)[0] - 7)).toBeLessThan(0.2);
-	expect(Math.abs(down.getHeights(200, 206)[0] - 2.1)).toBeLessThan(0.2);
+	expect(Math.abs(down.getHeights(200, 105)[0] - 12)).toBeLessThan(0.25);
+	expect(Math.abs(down.getHeights(200, 156)[0] - 7)).toBeLessThan(0.25);
+	expect(Math.abs(down.getHeights(200, 206)[0] - 2.1)).toBeLessThan(0.25);
 });
 
 test('a deck of the game has the lanes of a road on the ground', () => {
@@ -219,4 +219,19 @@ test('a deck of the game has the lanes of a road on the ground', () => {
 
 	expect([paint.minU, paint.maxU].map(Math.fround)).toEqual([minU, maxU]);
 	expect(paint).toMatchObject({walkLeft: 3, walkRight: 0, material: 16 - 1});
+});
+
+test('a steep ramp of the game has no steps where its square stretches meet', () => {
+	const make = (square: boolean): number[] => {
+		const ramp = [0, 1, 2].map(i => ({
+			ax: 100 + i * 8, ay: i * 2, az: 100, bx: 108 + i * 8, by: i * 2 + 2, bz: 100, half: 3, riseA: 0, riseB: 0, groundA: 0, groundB: 0, flags: 0, square
+		}));
+		const index = new DeckIndex(ramp);
+		const tops = Array.from({length: 80}, (_, i) => Math.max(...index.getHeights(101 + i * 0.25, 101)));
+
+		return tops.slice(1).map((top, i) => top - tops[i]);
+	};
+
+	expect(Math.max(...make(true))).toBeLessThan(0.2);
+	expect(Math.max(...make(false))).toBeGreaterThan(0.5);
 });

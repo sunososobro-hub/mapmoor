@@ -56,6 +56,8 @@ export interface BridgeSegment {
 	/** The way to its edge at a and b, one side, where it does not go straight across: at the bends */
 	sideA?: [number, number];
 	sideB?: [number, number];
+	/** It ends straight across at a and b. Without this its round ends reach half a width farther, a step where a steep ramp bends */
+	square?: boolean;
 }
 
 export interface Point {x: number; y: number}
@@ -675,10 +677,13 @@ function locate(s: BridgeSegment, x: number, z: number): {t: number; away: numbe
 export class DeckIndex {
 	private readonly cells: Map<number, BridgeSegment[]> = new Map();
 	private readonly kerb: number;
+	/** How far over a square end a deck still counts, so that no bend has a gap on its outside */
+	private readonly slack: number;
 
 	/** @param scale meters of the map per real meter */
 	public constructor(public readonly segments: BridgeSegment[] = [], scale: number = 1) {
 		this.kerb = KerbHeight * scale;
+		this.slack = 0.5 * scale;
 
 		for (const s of segments) {
 			const reach = s.half + Math.max(s.paint?.walkLeft ?? 0, s.paint?.walkRight ?? 0);
@@ -716,6 +721,17 @@ export class DeckIndex {
 		return false;
 	}
 
+	private isPastEnd(s: BridgeSegment, x: number, z: number): boolean {
+		if (!s.square) {
+			return false;
+		}
+
+		const length = Math.hypot(s.bx - s.ax, s.bz - s.az);
+		const along = ((x - s.ax) * (s.bx - s.ax) + (z - s.az) * (s.bz - s.az)) / (length || 1);
+
+		return along < -this.slack || along > length + this.slack;
+	}
+
 	/**
 	 * Height of the deck a road has here that goes this way: of one that crosses it above or below nothing is said
 	 * @param heading as `Placed` has it, either way along the road
@@ -729,7 +745,7 @@ export class DeckIndex {
 			const across = Math.abs((s.bx - s.ax) * hz - (s.bz - s.az) * hx) / Math.hypot(s.bx - s.ax, s.bz - s.az);
 			const score = away / s.half + across * 2;
 
-			if (s.paint && away <= s.half && across < 0.7 && score < best) {
+			if (s.paint && away <= s.half && !this.isPastEnd(s, x, z) && across < 0.7 && score < best) {
 				[best, height] = [score, s.ay + (s.by - s.ay) * t];
 			}
 		}
@@ -775,7 +791,7 @@ export class DeckIndex {
 			const {t, away, across, walk} = locate(s, x, z);
 			const isWalk = across > s.half;
 
-			if (s !== but && away <= s.half + (isWalk ? walk : 0) - margin) {
+			if (s !== but && away <= s.half + (isWalk ? walk : 0) - margin && !this.isPastEnd(s, x, z)) {
 				heights.push(s.ay + (s.by - s.ay) * t + (isWalk ? this.kerb : 0));
 			}
 		}
