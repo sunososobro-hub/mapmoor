@@ -7,6 +7,11 @@
   bridges (#686)          layer bridge, zoom 16: every way of a road or railway with bridge=*, its OSM layer, width and bridge:structure (tin-apocalypse#1160)
   missing woods (#121)   layer woodFill, zoom 16: areas of type woodFill from the shapefile of -Dtiecuo.woodfill (woods.py), which are not in OpenStreetMap
   kinds of wood (#141)   layer woodType, zoom 16: areas of type woodType from the shapefile of -Dtiecuo.woodtypes (foresttypes.py); leafType is a name of src/forestTypes.ts
+  more tags (#155)       all with the values of OpenStreetMap, left out where it says nothing:
+                         ref, name and sidewalk, sidewalk:both, :left, :right of the lines of layer highways
+                         layer lodging, one point per hotel, guest house, ..., zoom 14
+                         zoom 16: layers landUse, park (areas), worship (areas and points), crossing, gate (points) and retainingWall
+                         (lines, without those of seaBarrier). Layers of their own: a game that does not know them passes over them
   python3 tools/map/profile.py <path of StreetsProfile.java>"""
 import sys
 
@@ -20,6 +25,15 @@ SIGNALS = '''    if (sourceFeature.hasTag("highway", "traffic_signals")) {
 
     if (sourceFeature.hasTag("highway", "bus_stop")) {'''
 
+# as they are in OpenStreetMap: sidewalkSide only knows a yes, and a road where somebody saw that there is none looked like one nobody looked at
+ROAD_TAGS = '''        .setAttr("ref", sourceFeature.getTag("ref"))
+        .setAttr("name", sourceFeature.getTag("name"))
+        .setAttr("sidewalk", sourceFeature.getTag("sidewalk"))
+        .setAttr("sidewalk:both", sourceFeature.getTag("sidewalk:both"))
+        .setAttr("sidewalk:left", sourceFeature.getTag("sidewalk:left"))
+        .setAttr("sidewalk:right", sourceFeature.getTag("sidewalk:right"))
+        .setAttr("oneway", StreetsUtils.isRoadwayOneway(sourceFeature))'''
+
 CALL = '''    if (WOOD_FILL.equals(sourceFeature.getSource())) {
       processWoodFill(sourceFeature, features);
       return;
@@ -32,11 +46,22 @@ CALL = '''    if (WOOD_FILL.equals(sourceFeature.getSource())) {
 
     processSupply(sourceFeature, features);
     processShops(sourceFeature, features);
+    processLodging(sourceFeature, features);
     processHarbour(sourceFeature, features);
     processSeaBarrier(sourceFeature, features);
     processBridge(sourceFeature, features);
 
-    if (StreetsUtils.isUnderground(sourceFeature)) {'''
+    if (StreetsUtils.isUnderground(sourceFeature)) {
+      return;
+    }
+
+    processLandUse(sourceFeature, features);
+    processPark(sourceFeature, features);
+    processWorship(sourceFeature, features);
+    processCrossing(sourceFeature, features);
+    processGate(sourceFeature, features);
+    processRetainingWall(sourceFeature, features);
+'''
 
 # the same places the game asked Overpass for; the names tell the two big chains apart
 SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, FeatureCollector features) {
@@ -77,6 +102,106 @@ SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, Fea
 
     setCommonFeatureParams(feature, sourceFeature);
     feature.setZoomRange(14, 14).setBufferPixels(0);
+  }
+
+  // Not in shops: what the game counts there would be another number
+  private static void processLodging(SourceFeature sourceFeature, FeatureCollector features) {
+    if (!(sourceFeature instanceof OsmSourceFeature) ||
+      !sourceFeature.hasTag("tourism", "hotel", "guest_house", "hostel", "apartment")) {
+      return;
+    }
+
+    var feature = features.centroid("lodging")
+      .setAttr("type", "lodging");
+
+    for (var key : new String[]{"tourism", "name", "name:en", "brand", "brand:en", "operator"}) {
+      feature.setAttr(key, sourceFeature.getTag(key));
+    }
+
+    setCommonFeatureParams(feature, sourceFeature);
+    feature.setZoomRange(14, 14).setBufferPixels(0);
+  }
+
+  private static void processLandUse(SourceFeature sourceFeature, FeatureCollector features) {
+    if (!(sourceFeature instanceof OsmSourceFeature) || !sourceFeature.canBePolygon() ||
+      !sourceFeature.hasTag("landuse", "residential", "commercial", "retail", "industrial")) {
+      return;
+    }
+
+    var feature = features.polygon("landUse")
+      .setAttr("type", "landUse")
+      .setAttr("landuse", sourceFeature.getTag("landuse"));
+
+    setCommonFeatureParams(feature, sourceFeature);
+    // what kind of place it is, no outline to build along: corners to about 4 m, and no lot under some 20 x 20 m. A pixel is 2.2 m here
+    feature.setPixelToleranceAtAllZooms(2).setMinPixelSizeAtMaxZoom(10);
+  }
+
+  private static void processPark(SourceFeature sourceFeature, FeatureCollector features) {
+    if (!(sourceFeature instanceof OsmSourceFeature) || !sourceFeature.canBePolygon() || !sourceFeature.hasTag("leisure", "park")) {
+      return;
+    }
+
+    var feature = features.polygon("park")
+      .setAttr("type", "park");
+
+    setCommonFeatureParams(feature, sourceFeature);
+    feature.setPixelToleranceAtAllZooms(1);      // about 2 m
+  }
+
+  // Many a temple is only a point, on a building or in front of it
+  private static void processWorship(SourceFeature sourceFeature, FeatureCollector features) {
+    if (!(sourceFeature instanceof OsmSourceFeature) || !sourceFeature.hasTag("amenity", "place_of_worship") ||
+      !(sourceFeature.isPoint() || sourceFeature.canBePolygon())) {
+      return;
+    }
+
+    var feature = (sourceFeature.isPoint() ? features.point("worship") : features.polygon("worship"))
+      .setAttr("type", "placeOfWorship")
+      .setAttr("religion", sourceFeature.getTag("religion"))
+      .setAttr("name", sourceFeature.getTag("name"));      // what it is when nobody gave its religion (#173)
+
+    setCommonFeatureParams(feature, sourceFeature);
+  }
+
+  private static void processCrossing(SourceFeature sourceFeature, FeatureCollector features) {
+    if (!(sourceFeature instanceof OsmSourceFeature) || !sourceFeature.isPoint() || !sourceFeature.hasTag("highway", "crossing")) {
+      return;
+    }
+
+    var feature = features.point("crossing")
+      .setAttr("type", "crossing")
+      .setAttr("crossing", sourceFeature.getTag("crossing"))
+      .setAttr("crossing:markings", sourceFeature.getTag("crossing:markings"));
+
+    setCommonFeatureParams(feature, sourceFeature);
+  }
+
+  private static void processGate(SourceFeature sourceFeature, FeatureCollector features) {
+    if (!(sourceFeature instanceof OsmSourceFeature) || !sourceFeature.isPoint() ||
+      !sourceFeature.hasTag("barrier", "gate", "lift_gate", "swing_gate", "sliding_gate", "entrance")) {
+      return;
+    }
+
+    var feature = features.point("gate")
+      .setAttr("type", "gate")
+      .setAttr("barrier", sourceFeature.getTag("barrier"));
+
+    setCommonFeatureParams(feature, sourceFeature);
+  }
+
+  // Those that are no sea wall. They hold up the land behind them: a type of their own, or they would be built as walls that stand free
+  private static void processRetainingWall(SourceFeature sourceFeature, FeatureCollector features) {
+    if (!(sourceFeature instanceof OsmSourceFeature) || !sourceFeature.canBeLine() || !sourceFeature.hasTag("barrier", "retaining_wall") ||
+      sourceFeature.hasTag("man_made", "breakwater") || BY_THE_SEA.contains(sourceFeature.id())) {
+      return;
+    }
+
+    var feature = features.line("retainingWall")
+      .setAttr("type", "retainingWall")
+      .setAttr("height", StreetsUtils.getHeight(sourceFeature));
+
+    setCommonFeatureParams(feature, sourceFeature);
   }
 
   // The water itself is in layer water as before, but there it is one with ponds and the sea
@@ -233,7 +358,8 @@ path = sys.argv[1]
 with open(path, encoding='utf-8') as f:
     source = f.read()
 for old, new in [('    if (sourceFeature.hasTag("highway", "bus_stop")) {', SIGNALS),
-                 ('    if (StreetsUtils.isUnderground(sourceFeature)) {', CALL),
+                 ('        .setAttr("oneway", StreetsUtils.isRoadwayOneway(sourceFeature))', ROAD_TAGS),
+                 ('    if (StreetsUtils.isUnderground(sourceFeature)) {\n      return;\n    }\n', CALL),
                  ('  @Override\n  public void processFeature(', SUPPLY),
                  (OLD_RUN, RUN)]:
     if source.count(old) != 1:

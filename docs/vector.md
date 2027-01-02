@@ -22,6 +22,25 @@
 - 線狀防波堤、突堤、靠海海堤（`seaBarrier`，照 tin-apocalypse#1081）：另放在 `seaBarriers`，沒有就沒有這個欄位。
 - 新匯出：`decodeVectorTileLayers`、`vectorTileTagTypes`、`convertCommandsToPoints`、`convertCommandsToLineString`。
 
+## 路名、人行道和要說才讀的圖層（#155）
+圖磚裡有什麼，看 [`map-tools.md`](map-tools.md)「2027-01 補的標籤」。舊圖磚沒有時，下面的欄位都不存在。
+
+- **路**：`descriptor` 多 `name`、`ref`（車道、步道、自行車道的線本身；從車道長出來的人行道、自行車道沒有），車道再多 `sidewalkLeft`、`sidewalkRight`：`yes`、`no`（明講沒有）、`separate`（另外畫成一條線），**沒有這一欄就是沒標**。只標一邊有（`sidewalk=left`）時另一邊是 `no`；`sidewalk=yes` 沒說哪一邊，當成沒標。
+- **其他圖層要說才讀**：`createVectorTileReader(fetchTile, {extras: ['gates', 'retainingWalls']})`。結果放在同名的欄位，不會混進 `nodes`、`polylines`、`areas`，所以不會被畫出來。沒說的連解都不解，輸出跟以前相同。
+- 只要其中一種，用 `getFeaturesOfTypes(x, y, zoom, [type])` 最省，不必開 `extras`。旅宿在第 14 級，這樣讀：`getFeaturesOfTypes(x, y, 14, ['lodging'])`。
+
+| `extras` | 圖磚的 `type` | 是什麼 | `descriptor` |
+|---|---|---|---|
+| `landUses` | `landUse` | 面 | `landUse` |
+| `parks` | `park` | 面 | — |
+| `worship` | `placeOfWorship` | 面或點 | `religion`、`name` |
+| `lodgings` | `lodging` | 點 | `tourism`、`name`、`nameEn`、`brand`、`brandEn`、`operator` |
+| `crossings` | `crossing` | 點 | `crossing`、`crossingMarkings` |
+| `gates` | `gate` | 點 | `barrier` |
+| `retainingWalls` | `retainingWall` | 線 | `height`，沒標就沒有，不補預設高度 |
+
+要再加一種：`profile.py` 加圖層，`src/vector/extraLayers.ts` 加一行，型別寫在 `src/vector.d.ts` 和 `features/extras.ts`。
+
 ## 比對
 `node docs/c1/compare.mjs ../tin-apocalypse`（要連得到圖磚；走代理時前面加 `NODE_USE_ENV_PROXY=1`）。
 2026-12-31，Tin `e055b13a`，build `ffc091e7bcea24eb`，台灣 6 塊、富士山一帶 3 塊：解析結果全部相同；
