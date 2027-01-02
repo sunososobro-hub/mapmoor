@@ -9,7 +9,7 @@
 |---|---|
 | `createMapObjects({map, scale, ground, hasRoadSurface})` | 地圖上的點（樹、長椅、站牌，轉向最近的路）、線（路、鐵軌、圍籬、牆），和路口要鋪的面。`openBarriers` 選填：牆在路穿過的地方開口（見下面「牆、圍籬、樹籬的開口」） |
 | `createRoadSurface({map, scale, materialNumbers})` | 台灣的路面：轉角、路口、標線、分隔島、路緣 |
-| `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」） |
+| `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」）。`parks` 選填：不擺進公園（`docs/temples-and-parks.md`） |
 | `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
 | `packLaneGraph`、`unpackLaneGraph`、`joinLaneGraphs` | 車道圖變成數字陣列傳給別的執行緒；跟隔壁圖磚的車道對上 |
 | `layoutParkingLot({outline, holes, gates, kind, angle, …})` | 停車場排格：每格的位置和朝向、車道、分隔島（見下面「停車場排格」） |

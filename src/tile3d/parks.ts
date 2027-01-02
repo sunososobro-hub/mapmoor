@@ -324,7 +324,7 @@ export function createParks({map, x: tileX, y: tileY, scale, rules: own = {}}: P
 
 				if (at.every(v => v >= 0 && v < side) && lacks(at, 'needsBenches') && space.isFree(at, {...closest.way, room: rules.benchOffset - 0.01})) {
 					// It looks at the path
-					things.push({x: at[0], z: at[1], rotation: Math.PI / 2 - Math.atan2(-nz, -nx), height: 0});
+					things.push({x: at[0], z: at[1], rotation: Math.atan2(-nx, -nz), height: 0});
 					space.addThing(at, room.thing + BenchRoom);
 
 					return;
