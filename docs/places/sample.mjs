@@ -117,7 +117,7 @@ if (process.argv[1] === import.meta.filename) {
 			return outer.length ? [...outer.map(r => toRing(r, true)), ...of('inner').map(r => toRing(r, false))] : null;
 		};
 		const wanted = [
-			...all.filter(o => o.tags.amenity === 'place_of_worship').map(o => ({layer: 'worship', type: 'placeOfWorship', extra: o.tags.religion === undefined ? {} : {religion: o.tags.religion}, o, tolerance: 0})),
+			...all.filter(o => o.tags.amenity === 'place_of_worship').map(o => ({layer: 'worship', type: 'placeOfWorship', extra: Object.fromEntries(['religion', 'name'].filter(key => o.tags[key] !== undefined).map(key => [key, o.tags[key]])), o, tolerance: 0})),
 			...all.filter(o => o.kind !== 'node' && o.tags.leisure === 'park').map(o => ({layer: 'park', type: 'park', extra: {}, o, tolerance: 16}))
 		].map(f => ({...f, rings: getRings(f.o)})).filter(f => f.rings);
 		writeFileSync(`${folder}/${name}.names.json`, JSON.stringify(Object.fromEntries(wanted.map(({o}) => [`${o.kind}/${o.id}`, o.tags]))));

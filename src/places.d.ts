@@ -4,7 +4,7 @@ import type {GroundPoint} from './earthworks.js';
 import type {GroundMaterial, Thing, TilePart} from './roads.js';
 import type {VectorArea, VectorAreaRing, VectorFeatureCollection, VectorNode} from './vector.js';
 
-/** What the map says of the place. Tiles have no `name` of one yet: until they do, that of the building is asked */
+/** What the map says of the place. Where it has no name, that of the building is asked */
 interface Said {
 	religion?: string;
 	name?: string;

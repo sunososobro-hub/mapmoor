@@ -32,7 +32,7 @@ for (const [x, y] of tiles) {
 		// Only where all tiles this one wants to ask are there, the answer has to be the same on both
 		const isWhole = asked.every(([dx, dy]) => has(x + dx, y + dy)) || (south > 20 && west > 20 && north < Size - 20 && east < Size - 20);
 		drawn.set(at, [...drawn.get(at) ?? [], {isMarked, isWhole, tile: `${x}_${y}`}]);
-		if (isMarked) found.set(name, {name, label: area.descriptor.label, was: map.areas[i].descriptor.buildingKind, size: Math.round(getSize(area.rings[0].nodes) / getScale(y) ** 2), levels: area.descriptor.buildingFoundation ? null : area.descriptor.buildingLevels, marks: getMarks(map, [south, north, west, east], getScale(y))});
+		if (isMarked && !found.get(name)?.marks) found.set(name, {name, label: area.descriptor.label, was: map.areas[i].descriptor.buildingKind, size: Math.round(getSize(area.rings[0].nodes) / getScale(y) ** 2), levels: area.descriptor.buildingFoundation ? null : area.descriptor.buildingLevels, marks: getMarks(map, [south, north, west, east], getScale(y))});
 	});
 }
 console.log(`${sum.tiles} tiles, ${sum.marks} marks, ${found.size} new temples, ${(sum.asked / sum.tiles).toFixed(1)} neighbours asked and ${(sum.ms / sum.tiles).toFixed(1)} ms for each`);

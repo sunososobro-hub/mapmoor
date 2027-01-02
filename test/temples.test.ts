@@ -170,7 +170,7 @@ test('a real tile: Luzhou, with the two layers of #155', async () => {
 	const map = await api.createVectorTileReader(async () => data.slice().buffer, { extras: ['worship'] }).getCollection({ x: 54881, y: 28048, zoom: 16 });
 	for (const n of [...map.areas, ...map.worship.filter((w: any) => w.type === 'area')].flatMap((a: any) => a.rings.flatMap((r: any) => r.nodes)).concat(map.worship.filter((w: any) => w.type === 'node'))) [n.x, n.y] = [Size - n.y, n.x];
 	const areas = api.markTemples({ map, y: 28048 });
-	// 濟天宮, a point 1.6 m beside it. The two that are mapped as temples and the church stay as they are
-	assert.deepEqual(areas.filter((a: any, i: number) => a !== map.areas[i]).map((a: any) => a.osmReference.id), [4000722096]);
+	// 濟天宮, taoist, a point 1.6 m beside it, and 慈明宮, by its name, 4 m. The two that are mapped as temples and the church stay as they are
+	assert.deepEqual(areas.filter((a: any, i: number) => a !== map.areas[i]).map((a: any) => a.osmReference.id).sort(), [4000722096, 4000727049]);
 	assert.equal(areas.find((a: any) => a.descriptor.label === '蘆洲天主教堂').descriptor.buildingKind, 'church');
 });
