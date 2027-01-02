@@ -49,6 +49,17 @@ function distanceToEdge(x: number, z: number, {a, b}: Edge): number {
 	return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
 }
 
+/**
+ * A narrow stream is counted as deeper in its middle than it is wide. Only the inner half of it: up to there a meter stays a
+ * meter on both sides of the bank, or the edge read between the corners of the triangles comes out as saw teeth
+ */
+function stretchDepth(inside: number, halfWidth: number, minDepth: number): number {
+	const factor = Math.max(1, minDepth / halfWidth);
+	const kept = halfWidth / 2;
+
+	return inside <= kept ? inside : kept + (inside - kept) * (factor * 2 - 1);
+}
+
 /** Outlines end where the tile was cut out of the map: that is not a bank */
 function isTileCut(a: Point, b: Point, size: number): boolean {
 	return [0, 1].some(k => Math.abs(a[k] - b[k]) < 0.5 && (a[k] < 0.5 || a[k] > size - 0.5));
@@ -168,7 +179,7 @@ export class Shores {
 
 			if (edge.halfWidth > 0) {
 				const inside = edge.halfWidth - distance;
-				line = Math.max(line, inside > 0 ? inside * Math.max(1, this.minLineDepth / edge.halfWidth) : inside);
+				line = Math.max(line, stretchDepth(inside, edge.halfWidth, this.minLineDepth));
 			} else {
 				outline = Math.min(outline, distance);
 			}
