@@ -164,6 +164,8 @@ WebGL2 一樣：[對照圖](shots/153/webgl2.jpg)。
 - 停止線和停等區只在真的有水溝蓋或紅線的那一側縮進來，別的地方照舊。
 - **順序**：所有部分先問高度，再叫 `getFeatures()`。`createStreet` 在問高度時才知道水溝蓋在哪，那時用 `clearEdges` 告訴 `createRoadSurface`。
 
+國道標記（tin-apocalypse#1443）：`createMapObjects`、`getRoadBridges` 加 `markMotorways: true`，`motorway`、`motorway_link`（平面、橋面、匝道）的 U 就帶著記號：`floor(floor(U / 3) / 81)` 平常是 0～15（種子 0～7，沒有中線再加 8），國道是 16（沒有中線是 17）。車道數照舊讀得出來，路的位置、材質代號、`V` 都不變；不開選項時輸出逐位元相同。國道沒有自己的種子：數字再大，浮點數就會差到一公分，近看白線會抖。
+
 遊戲畫白色路邊線要注意：`getRoadUV` 的 U 兩側各內縮 0.15 公尺，而且不管路多寬，一條車道都當 3 公尺。用 U 算「離路邊」要加回 0.15，不然線會偏外、壓到紅線。單線的路寬 4 公尺，線本來就比較裡面。
 
 擋回頭：`test/drains.test.ts` 把四塊真圖磚拼好的地面拿來量，看得到的漆疊在水溝蓋上要是 0。單獨看：`node test/paintOnDrains.mjs [圖磚 …] [--dist=另一份 dist] [--tiles=圖磚資料夾]`。
