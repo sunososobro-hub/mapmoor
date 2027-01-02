@@ -89,7 +89,7 @@ interface Sample {
 	length: number;
 }
 
-const Step = 1;
+const Step = 2;
 /** The way a line runs is taken over so much of it, either side: a jag in it is not a turn */
 const Smoothing = 1;
 /** Beyond the end of an edge that still counts as beside it */
@@ -99,6 +99,8 @@ const AcrossEnd = 0.2;
 /** Where two strips of road just fail to meet, the outline runs in and back again: no wider than that it is no edge */
 const SlitWidth = 0.1;
 const CellSize = 8;
+/** Most lines lie this near to their edge: looked for there first */
+const Nearby = 3;
 
 const cross = (ax: number, az: number, bx: number, bz: number): number => ax * bz - az * bx;
 
@@ -117,7 +119,7 @@ function getCrossing([ax, az]: Point, [bx, bz]: Point, [cx, cz]: Point, [dx, dz]
 	return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : null;
 }
 
-/** A point of a line for every meter or so of it, and the way the line runs there */
+/** A point of a line for every two meters or so of it, and the way the line runs there */
 function getSamples(points: Point[]): Sample[] {
 	const sums = [0];
 
@@ -178,7 +180,7 @@ export default function getEdgePaint({lines, edges: rings, roads, houses, rules:
 	rules: EdgePaintRules;
 	/** Side of the tile: only what lies on it is reported */
 	size: number;
-	/** Told of every meter or so of a line that found its edge, for tests and counts */
+	/** Told of every two meters or so of a line that found its edge, for tests and counts */
 	trace?: (line: MappedLine, point: Point, foot: Point) => void;
 }): {painted: PaintedEdge[]; report: EdgePaintReport} {
 	const report: EdgePaintReport = {matched: 0, noEdge: 0, onRoad: 0, blocked: 0};
@@ -275,12 +277,12 @@ export default function getEdgePaint({lines, edges: rings, roads, houses, rules:
 		return false;
 	};
 	/** The nearest edge it may belong to. With `opposite`: of those on the other side of the road */
-	const find = ({point, dx, dz}: Sample, opposite: Edge | null = null): Hit | 'noEdge' | 'onRoad' | 'blocked' => {
+	const findWithin = (around: number, {point, dx, dz}: Sample, opposite: Edge | null): Hit | 'noEdge' | 'onRoad' | 'blocked' => {
 		const [x, z] = point;
 		const found: {edge: Edge; out: number; along: number}[] = [];
 		let isOnRoad = false;
 
-		for (const edge of edges.find(x - reach, z - reach, x + reach, z + reach)) {
+		for (const edge of edges.find(x - around, z - around, x + around, z + around)) {
 			const {a, dx: ex, dz: ez, length} = edge;
 
 			if (Math.abs(dx * ex + dz * ez) < leastCosine || opposite && opposite.dx * ex + opposite.dz * ez > 0) {
@@ -291,12 +293,12 @@ export default function getEdgePaint({lines, edges: rings, roads, houses, rules:
 			// The road is on the left of the edge
 			const out = -cross(ex, ez, x - a[0], z - a[1]);
 
-			if (along < -EndSlack || along > length + EndSlack || out > reach) {
+			if (along < -EndSlack || along > length + EndSlack || Math.abs(out) > around) {
 				continue;
 			}
 
 			if (-out > (opposite ? roadWidth[1] : inside)) {
-				isOnRoad ||= -out < reach;
+				isOnRoad = true;
 				continue;
 			}
 
@@ -311,12 +313,17 @@ export default function getEdgePaint({lines, edges: rings, roads, houses, rules:
 			const box = <const>[Math.min(x, foot[0]), Math.min(z, foot[1]), Math.max(x, foot[0]), Math.max(z, foot[1])];
 
 			if (!isCrossed(point, foot, edges.find(...box)) && (opposite || out >= 0 || !isCrossed(point, foot, middles.find(...box))) &&
-				getWalled(point, foot) <= throughHouse) {
+				(Math.abs(out) <= throughHouse || getWalled(point, foot) <= throughHouse)) {
 				return {ring, at: from + along, out, foot, edge};
 			}
 		}
 
 		return found.length > 0 ? 'blocked' : isOnRoad ? 'onRoad' : 'noEdge';
+	};
+	const find = (sample: Sample, opposite: Edge | null = null): ReturnType<typeof findWithin> => {
+		const near = opposite || reach <= Nearby ? 'noEdge' : findWithin(Nearby, sample, null);
+
+		return typeof near === 'string' ? findWithin(Math.max(reach, opposite ? roadWidth[1] : inside), sample, opposite) : near;
 	};
 	const hits = lines.map(line => ({line, samples: getSamples(line.points).map(sample => ({sample, hit: find(sample)}))}));
 	/** How far out the outermost line is, by ring and every two meters along it */

@@ -22,7 +22,8 @@ for (const [method, tags] of Object.entries({
 	processSeaBarrier: ['type', 'width', 'surface', 'material'],
 	processBridge: ['type', 'width', 'bridge:structure', 'layer'],
 	processWoodFill: ['type'],
-	processWoodType: ['type', 'leafType']
+	processWoodType: ['type', 'leafType'],
+	processKerbPaint: ['type']
 })) {
 	test(`the decoder reads every tag of ${method}`, () => {
 		const written = writtenBy(method);

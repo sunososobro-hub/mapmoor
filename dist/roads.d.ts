@@ -21,9 +21,10 @@ export type GroundMaterial = 'water' | 'paving_stones' | 'asphalt' | 'cobbleston
 	'shore';
 /**
  * Concrete a game may tell apart by giving it a number of its own. Without one it is drawn as it always was: `concrete` on a quay and on
- * top of a breakwater (`layQuays` with `keepBreakwaters`), `concrete_wall` for a wall against the sea. In front of houses it is `concrete`
+ * top of a breakwater (`layQuays` with `keepBreakwaters`), `concrete_wall` for a wall against the sea. In front of houses it is `concrete`.
+ * And `yellow_paint`, lines a city has mapped (`kerbPaint`): `red_paint`
  */
-export type FinerMaterial = 'quay_concrete' | 'breakwater_concrete' | 'sea_wall';
+export type FinerMaterial = 'quay_concrete' | 'breakwater_concrete' | 'sea_wall' | 'yellow_paint';
 /**
  * The number each material gets in `textureIdBuffer`: 0 to 127, or up to 255 for one that never has a fringe. A material that is used and
  * has none throws; a table from before a name was added keeps working as long as that is not used

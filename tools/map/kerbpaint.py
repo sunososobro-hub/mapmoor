@@ -30,6 +30,7 @@ SOURCES = (
 )
 
 SAME_M = 0.5                # lines of one kind nearer to each other than that are one, drawn twice
+ALONG_M = 2                 # from that length on the one runs along the other, and does not just cross it
 JOIN_M = 0.5                # ends nearer than that meet
 LEAST_M = 0.5               # what is left of a line and shorter goes
 SIMPLE_M = 0.05
@@ -84,8 +85,15 @@ def drop_doubles(lines):
     tree, kept = shapely.STRtree(strips), []
     for i, line in enumerate(lines):
         over = [j for j in tree.query(line, predicate='intersects') if j < i]
-        rest = shapely.difference(line, shapely.union_all(strips[over])) if over else line
-        kept += [part for part in shapely.get_parts(rest) if shapely.length(part) >= (LEAST_M if over else 0.05)]
+        if over:
+            # one that only meets the other, or crosses it, stays whole
+            on = [part for part in shapely.get_parts(shapely.line_merge(shapely.intersection(line, shapely.union_all(strips[over])))) if shapely.length(part) >= ALONG_M]
+            rest = shapely.difference(line, shapely.buffer(shapely.union_all(on), 0.01, cap_style='flat')) if on else line
+            if shapely.covers(shapely.union_all(strips[over]), line):
+                continue
+        else:
+            rest, on = line, []
+        kept += [part for part in shapely.get_parts(rest) if shapely.length(part) >= (LEAST_M if on else 0.05)]
     return np.array(kept, dtype=object)
 
 
