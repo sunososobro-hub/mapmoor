@@ -89,4 +89,4 @@ const index = map.createDeckIndex({segments: edges.decks, scale});      // 加�
 
 TIMES
 
-圖用 `node docs/motorways/draw.mjs <資料夾>` 重畫。`test/motorways.test.ts` 擋著：坡度差上限、並排同高、兩片接平、上下交叉、開口、不重複、跨圖磚、肩寬。
+圖用 `node docs/motorways/draw.mjs <資料夾>` 重畫。`test/motorwayEdges.test.ts` 擋著：坡度差上限、並排同高、兩片接平、上下交叉、開口、不重複、跨圖磚、肩寬。

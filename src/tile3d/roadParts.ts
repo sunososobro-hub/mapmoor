@@ -60,6 +60,7 @@ export interface MapObjectsOptions {
 	hasRoadSurface?: boolean;
 	hasSeaWalls?: boolean;
 	openBarriers?: boolean | Partial<BarrierGapRules>;
+	markMotorways?: boolean;
 }
 
 /** Whether more than half of the points along the line, some meters apart, are inside of the areas */
@@ -80,7 +81,8 @@ function isMostlyOn({nodes}: VectorPolyline, areas: VectorArea[]): boolean {
 }
 
 export function createMapObjects({
-	map: {nodes, polylines, areas = [], bridges = []}, scale, ground, hasRoadSurface = false, hasSeaWalls = false, openBarriers = false
+	map: {nodes, polylines, areas = [], bridges = []}, scale, ground, hasRoadSurface = false, hasSeaWalls = false, openBarriers = false,
+	markMotorways = false
 }: MapObjectsOptions): {
 	points: TilePart;
 	lines: TilePart;
@@ -90,7 +92,7 @@ export function createMapObjects({
 	const breakwaters = areas.filter(({descriptor}) => descriptor.isBreakwater);
 	const open = openBarriers ? openBarriersIn(polylines, bridges, scale, openBarriers === true ? {} : openBarriers) : polylines;
 	const lines = open.filter(({descriptor}) => !(hasSeaWalls && descriptor.isSeaWall)).map(line =>
-		new VectorPolylineHandler(line, ground, isPartOfGround(line.descriptor) && isMostlyOn(line, breakwaters)));
+		new VectorPolylineHandler(line, ground, isPartOfGround(line.descriptor) && isMostlyOn(line, breakwaters), markMotorways));
 	const graph = new RoadGraph();
 	const materials = new Map<Road, Junction>();
 	const junctions: {material: Junction; points: Point[]}[] = [];

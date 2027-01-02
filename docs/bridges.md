@@ -8,7 +8,7 @@
 
 | 函式 | 做什麼 |
 |---|---|
-| `getRoadBridges({map, size, scale, rules, materialNumbers})` | 車道橋：`pieces`、`isRaised`、`isOutline`、`toGround`（地面只留兩端接路口的一小段）、`isBelow` |
+| `getRoadBridges({map, size, scale, rules, materialNumbers, markMotorways})` | 車道橋（`markMotorways` 選填：橋面的 U 標出國道，見 `docs/geometry.md`）：`pieces`、`isRaised`、`isOutline`、`toGround`（地面只留兩端接路口的一小段）、`isBelow` |
 | `getFootbridges({map, size, scale, rules})` | 步道橋。樓梯、貼著車道橋走的步道不算 |
 | `isInWater(at, areas)` | 這一點是不是水面 |
 | `buildBridgeDecks({tiles, getGround, rules, scale, isLoaded, foot})`、`…InSteps` | 所有橋面的分段。給 `foot` 就算步道橋。`InSteps` 每做約一毫秒讓一次 |

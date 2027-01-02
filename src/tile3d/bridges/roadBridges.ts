@@ -1,5 +1,5 @@
 import {getMaterialNumber, type GroundMaterialNumbers} from '../groundMaterials.ts';
-import {getRoadUV} from '../utils.ts';
+import {getRoadUV, isMotorway} from '../utils.ts';
 import {addPieces, BridgeRules, DeckPaint, Line, MotorwayDeckRules, PieceFlags, Point} from './decks.ts';
 import {getLong, getNearest, isBeside, PathLine, PavedArea} from './footbridges.ts';
 
@@ -16,7 +16,7 @@ const OutlineStep = 8;
 
 interface RoadLine extends PathLine {
 	descriptor: PathLine['descriptor'] & {
-		side?: string; roadClass?: string; isRoadwayMarked?: boolean; hasCenterLine?: boolean;
+		side?: string; isRoadwayMarked?: boolean; hasCenterLine?: boolean; roadClass?: string;
 	};
 }
 
@@ -42,9 +42,11 @@ const getMotorwayFlag = (roadClass: string | undefined, rules: MotorwayDeckRules
 	(rules.main ?? MotorwayClasses).includes(roadClass) ? PieceFlags.Motorway : (rules.links ?? MotorwayLinkClasses).includes(roadClass) ? PieceFlags.MotorwayLink : 0;
 
 const getId = ({osmReference}: Line): number => osmReference?.id;
-const getPaint = ({descriptor, osmReference}: RoadLine, numbers: DeckMaterialNumbers): DeckPaint => {
+const getPaint = ({descriptor, osmReference}: RoadLine, numbers: DeckMaterialNumbers, markMotorways: boolean): DeckPaint => {
 	const {lanesForward = 1, lanesBackward = 1, hasCenterLine, isRoadwayMarked, pathMaterial} = descriptor;
-	const {minX, maxX} = getRoadUV(lanesForward, lanesBackward, osmReference?.id ?? 0, hasCenterLine !== false);
+	const {minX, maxX} = getRoadUV(
+		lanesForward, lanesBackward, osmReference?.id ?? 0, hasCenterLine !== false, markMotorways && isMotorway(descriptor)
+	);
 	const kind = pathMaterial === 'concrete' ? 'concrete' : 'asphalt';
 	const material = getMaterialNumber(numbers, isRoadwayMarked === false ? `${kind}_unmarked_road` : `${kind}_road`);
 
@@ -99,7 +101,8 @@ export const isInWater = (at: Point, areas: PavedArea[]): boolean => areas.some(
 );
 
 export default function getRoadBridges(
-	bridges: Line[], polylines: RoadLine[], areas: PavedArea[], tileSize: number, scale: number, rules: BridgeRules, numbers: DeckMaterialNumbers
+	bridges: Line[], polylines: RoadLine[], areas: PavedArea[], tileSize: number, scale: number, rules: BridgeRules, numbers: DeckMaterialNumbers,
+	markMotorways: boolean = false
 ): RoadBridges {
 	const layers = new Map(bridges.map(bridge => [getId(bridge), bridge.descriptor.bridgeLayer || 1]));
 	const paths = polylines.filter(({descriptor}) => descriptor.type === 'path');
@@ -114,7 +117,7 @@ export default function getRoadBridges(
 	const paints = new Map<number, DeckPaint>();
 
 	for (const id of ids) {
-		paints.set(id, getPaint(over.get(id), numbers));
+		paints.set(id, getPaint(over.get(id), numbers, markMotorways));
 	}
 
 	// Sidewalks and cycleways that the road itself has: lines with its id, as wide as both sides and the road between
