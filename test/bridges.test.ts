@@ -54,6 +54,25 @@ test('roads and paths are told apart, and a suspension bridge is found again', (
 	expect(api.getHungDecks(foot, 0.3)).toHaveLength(1);
 });
 
+test('the deck of a motorway or of a ramp is marked in its U when the game asks for it', () => {
+	const pieces = (roadClass: string, more: object = {}): Float32Array => {
+		const one = line(3, [[100, 100], [100, 400]], { pathType: 'roadway', roadClass, lanesForward: 3, lanesBackward: 0 });
+
+		return api.getRoadBridges({ map: { bridges: [asBridge(one)], polylines: [one], areas: [] }, ...options, ...more }).pieces;
+	};
+	const getSeed = (u: number): number => Math.floor(Math.floor(u / 3) / 81);
+
+	for (const roadClass of ['motorway', 'motorway_link', 'trunk', 'primary']) {
+		const [plain, marked] = [pieces(roadClass), pieces(roadClass, { markMotorways: true })];
+		const isMarked = roadClass.startsWith('motorway');
+
+		expect(pieces(roadClass, { markMotorways: false })).toEqual(plain);
+		expect([getSeed(plain[6]!), getSeed(plain[7]!)]).toEqual([3, 3]);
+		expect([getSeed(marked[6]!), getSeed(marked[7]!)]).toEqual(isMarked ? [16, 16] : [3, 3]);
+		expect([...marked].filter((value, i) => value !== plain[i])).toHaveLength(isMarked ? 2 : 0);
+	}
+});
+
 test('a map without bridges has none, and a material the game has no number for is an error that names it', () => {
 	const map = { polylines: [road], areas: [] }, none = api.getRoadBridges({ map, ...options });
 

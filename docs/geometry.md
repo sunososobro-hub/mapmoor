@@ -12,6 +12,7 @@
 | `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」）。`settlement`、`village` 選填：見下面「市區、村落、沒有聚落」 |
 | `createRoadWalls({map, settlement, scale, getHeights, materialNumbers, material, rules, things})` | 村落靠山側的擋土牆（#162），非同步；沒有就是 null |
 | `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
+| `createLaneGraph({…, motorways: {around}})`、`getLaneTilesAround(map)` | 加上國道和匝道；要先問哪幾塊隔壁圖磚（見「國道和匝道」） |
 | `packLaneGraph`、`unpackLaneGraph`、`joinLaneGraphs` | 車道圖變成數字陣列傳給別的執行緒；跟隔壁圖磚的車道對上 |
 | `layoutParkingLot({outline, holes, gates, kind, angle, …})` | 停車場排格：每格的位置和朝向、車道、分隔島（見下面「停車場排格」） |
 | `createPowerlines({map, scale})`、`createBanks({map, scale})` | 地圖上的電塔和電線；溪邊的石頭和姑婆芋 |
@@ -48,7 +49,7 @@ const way = graph.connectors[lane.next[0]];                     // 從 lane 接�
   - 死路在路底迴轉（`turn: 'back'`）。一般路口不迴轉，除非沒有別的路可走。
   - 箭頭指的方向沒有路能合法開進去時，那條道跟著旁邊的車道走。四塊測試圖磚裡查了 41 個箭頭，有 1 個這樣（台北 54894/28055）。
   - 有箭頭的道，不會轉進箭頭沒說的巷道出入口。
-- 不含高速公路和它的匝道（路網本來就不收），也不含沒鋪柏油或水泥的路。
+- 不含高速公路和它的匝道，除非開 `motorways`（見下面「國道和匝道」）。也不含沒鋪柏油或水泥的路。
 
 **圖磚邊界**：每個路口只屬於一塊圖磚。車道在邊界切開，`isCutAtEnd`、`isCutAtStart` 是真的那一端就在隔壁接著走：
 
@@ -58,6 +59,43 @@ for (const [from, to] of map.joinLaneGraphs(here, there, offset)) { /* here.lane
 ```
 
 反方向要對調再問一次。路口緊貼邊界時，車道會越過邊界幾公尺到路口為止。
+
+### 國道和匝道
+
+![匝道離開主線、匯入主線、貼著平面路口，疊在路面上](shots/168/ramps.jpg)
+
+#168。預設不開，不開時輸出跟以前逐位元相同。
+
+```js
+const around = await Promise.all(map.getLaneTilesAround(tile).map(async ([dx, dy]) => ({dx, dy, map: await readRoads(x + dx, y + dy)})));
+const graph = map.createLaneGraph({map: tile, scale, motorways: {around}});
+```
+
+- `around`：隔壁圖磚，`dx` 往東、`dy` 往南，節點轉到**它自己**西南角起算的座標（跟 `map` 一樣）。只用到 `nodes` 的號誌和 `polylines` 的車道路。沒有國道的圖磚 `getLaneTilesAround` 回傳空陣列，不用多讀。
+- **為什麼要隔壁**：圖上匝道從主線正中間畫出去，兩條路疊在一起的長度中位數 47 公尺，長的超過 200 公尺；圖磚只多帶 52 公尺。有隔壁時兩邊算出同一個答案。`motorways: true` 也能用，但只看 25 公尺，靠近邊界的匝道會跟主線疊一段。
+- 其他參數：`reach`（兩條路最多跟多遠，250 公尺）、`overlap`（路緣還可以疊多少，0.5 公尺）。
+
+多出來的欄位，只有開了才有：
+
+| 在哪 | 欄位 | 意思 |
+|---|---|---|
+| `lanes` | `motorway` | `'main'` 國道主線、`'ramp'` 匝道。別的路沒有 |
+| `lanes`、`connectors` | `givesWay` | 要讓別人先走：匝道匯入的那條，或前面沒有了的車道。車道上有，表示它的每條去路都要讓 |
+| `lanes`、`connectors` | `leaves` | 離開主線。車道上有，表示走到底可以選擇離開 |
+
+規則（程式在 `src/tile3d/taiwan/ramps.ts`）：
+
+- **主線的車道照直走**。最靠匝道那一側的車道可以離開，匝道也只接到那一條。匝道在左邊就是最左那條。
+- **加減車道**：匝道有自己的一條（2 道加 1 道變 3 道）就不用讓；車道變少時，多的那條併進旁邊並且 `givesWay`；變多時新的從旁邊分出來。每條車道前後都有接。
+- **連線的範圍**是從分岔前 12 公尺，到兩條路分開為止，所以分開後的車道不會互相壓到。匯入相反：匝道的車道停在還沒碰到主線的地方，車可以在那裡等。這種連線可以長到 200 多公尺。
+- 兩個分岔靠得太近、中間放不下 8 公尺車道的，算同一個路口。連線可以既 `givesWay` 又 `leaves`（匝道進來馬上又出去）。
+- 匝道接平面道路：單行、方向差不到 60 度、附近沒有號誌的是匯入；其他照一般路口，有號誌就有 `hasSignals`。
+- 上下交叉、圖上沒有共用節點的不相連。圖上把服務道路畫到主線中間的，也不相連。
+- 標線（`createRoadSurface`）還是不認得匝道：有匝道的路口，原本畫好的停止線照用；新長出來的路口沒有標線。匝道緊貼停止線的地方，車道終點跟畫的停止線會差一點（全台 11,187 條裡 46 條）。
+
+全台 2,189 塊有國道的圖磚都算過（2027-01-02 的圖）：跨圖磚的 15,169 個切口有 2 個沒接上，是同一處離路口 1 公尺的折角；車道斷頭都是圖上自己斷的（隧道不在圖磚裡）。要接對角的圖磚：17 個切口的下一段在斜對面那一格。測試用其中 20 個交流道，由北到南平均抽（`node docs/lanes/interchanges.mjs` 重抓）。
+
+時間（雲端容器，真手機未測）：開了之後每塊中位數 2.9 毫秒、九成五在 11 毫秒內、最多 55；不開 1.7。讀隔壁圖磚另計。圖用 `node docs/lanes/drawRamps.mjs 輸出.jpg` 重畫。
 
 **傳給別的執行緒**：`const data = map.packLaneGraph(graph); postMessage(data, [data.buffer]);`，另一邊 `map.unpackLaneGraph(data)`。一塊圖磚 38 到 66 KB，位置誤差小於 0.1 公釐。
 
@@ -113,6 +151,10 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 
 ![左改前、右改後：直線、斑馬線、兩個路口圓角（WebGPU）](shots/153/before-after.jpg)
 
+![左改前、右改後：水溝蓋到彎就停，紅線照原來的位置順著過去](shots/153/no-covers.jpg)
+
+WebGL2 一樣：[對照圖](shots/153/webgl2.jpg)。
+
 規則：
 
 - **漆不蓋格柵。** 水溝蓋用 `ZIndexMap.DrainCover`（32），在 `RoadPaint`（31）上面；斑馬線的最外一條碰到水溝蓋時，由水溝蓋蓋住。路中間的圓形人孔蓋照舊在 `Drain`（30）。
@@ -122,6 +164,8 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 - 紅線離路緣比較遠，路緣上 1.5 公分以內的小階、比這段距離短的碎段要先去掉再往內移（`redLines.ts` `moveIn`），不然旁邊會多出一小截。
 - 停止線和停等區只在真的有水溝蓋或紅線的那一側縮進來，別的地方照舊。
 - **順序**：所有部分先問高度，再叫 `getFeatures()`。`createStreet` 在問高度時才知道水溝蓋在哪，那時用 `clearEdges` 告訴 `createRoadSurface`。
+
+國道標記（tin-apocalypse#1443）：`createMapObjects`、`getRoadBridges` 加 `markMotorways: true`，`motorway`、`motorway_link`（平面、橋面、匝道）的 U 就帶著記號：`floor(floor(U / 3) / 81)` 平常是 0～15（種子 0～7，沒有中線再加 8），國道是 16（沒有中線是 17）。車道數照舊讀得出來，路的位置、材質代號、`V` 都不變；不開選項時輸出逐位元相同。國道沒有自己的種子：數字再大，浮點數就會差到一公分，近看白線會抖。
 
 遊戲畫白色路邊線要注意：`getRoadUV` 的 U 兩側各內縮 0.15 公尺，而且不管路多寬，一條車道都當 3 公尺。用 U 算「離路邊」要加回 0.15，不然線會偏外、壓到紅線。單線的路寬 4 公尺，線本來就比較裡面。
 

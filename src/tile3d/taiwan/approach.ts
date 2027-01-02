@@ -149,7 +149,7 @@ export function getApproach(arm: Arm): Approach | null {
 	const bigArms = countBigArms(node);
 
 	if (
-		node.arms.length < 3 || arm.rank < 2 || !node.isFull && arm.rank === node.rank || isShortLink(arm) ||
+		node.isFree || node.arms.length < 3 || arm.rank < 2 || !node.isFull && arm.rank === node.rank || isShortLink(arm) ||
 		arm.near >= MaxNear || !(node.hasSignals || node.rank === 3 && (arm.rank < 3 || bigArms > 2))
 	) {
 		return null;

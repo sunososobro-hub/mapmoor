@@ -25,7 +25,9 @@ import keep, {getClearance} from './taiwan/keepOffRoads.ts';
 import {getHouseTest} from './taiwan/orchard.ts';
 import RoadSpace, {Carriageway, Point} from './taiwan/roadSpace.ts';
 import getLaneGraph, {LaneGraph} from './taiwan/laneGraph.ts';
+import {getRoadsAround, type TileAround} from './taiwan/motorwayView.ts';
 import {getNetworkRoads, getSignals, TileSize} from './taiwan/networkRoads.ts';
+import {isMotorway} from './taiwan/roadNetwork.ts';
 import type {RoadShape} from './taiwan/roadShape.ts';
 import getRoadWalls, {DefaultRoadWalls, type RoadWallOptions, type RoadWallRules, type RoadWalls} from './taiwan/roadWalls.ts';
 import RoadSurfaceHandler from './taiwan/RoadSurfaceHandler.ts';
@@ -63,6 +65,7 @@ export interface MapObjectsOptions {
 	hasRoadSurface?: boolean;
 	hasSeaWalls?: boolean;
 	openBarriers?: boolean | Partial<BarrierGapRules>;
+	markMotorways?: boolean;
 }
 
 /** Whether more than half of the points along the line, some meters apart, are inside of the areas */
@@ -83,7 +86,8 @@ function isMostlyOn({nodes}: VectorPolyline, areas: VectorArea[]): boolean {
 }
 
 export function createMapObjects({
-	map: {nodes, polylines, areas = [], bridges = []}, scale, ground, hasRoadSurface = false, hasSeaWalls = false, openBarriers = false
+	map: {nodes, polylines, areas = [], bridges = []}, scale, ground, hasRoadSurface = false, hasSeaWalls = false, openBarriers = false,
+	markMotorways = false
 }: MapObjectsOptions): {
 	points: TilePart;
 	lines: TilePart;
@@ -93,7 +97,7 @@ export function createMapObjects({
 	const breakwaters = areas.filter(({descriptor}) => descriptor.isBreakwater);
 	const open = openBarriers ? openBarriersIn(polylines, bridges, scale, openBarriers === true ? {} : openBarriers) : polylines;
 	const lines = open.filter(({descriptor}) => !(hasSeaWalls && descriptor.isSeaWall)).map(line =>
-		new VectorPolylineHandler(line, ground, isPartOfGround(line.descriptor) && isMostlyOn(line, breakwaters)));
+		new VectorPolylineHandler(line, ground, isPartOfGround(line.descriptor) && isMostlyOn(line, breakwaters), markMotorways));
 	const graph = new RoadGraph();
 	const materials = new Map<Road, Junction>();
 	const junctions: {material: Junction; points: Point[]}[] = [];
@@ -160,9 +164,30 @@ export const createRoadSurface = ({map, scale, materialNumbers}: {
 	map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers;
 }): RoadSurfaceHandler => new RoadSurfaceHandler(map, scale, materialNumbers);
 
-export const createLaneGraph = ({map, scale, drivesLeft = false}: {
-	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>; scale: number; drivesLeft?: boolean;
-}): LaneGraph => getLaneGraph({roads: getNetworkRoads(map, scale), signals: getSignals(map, scale), size: TileSize / scale, drivesLeft});
+export interface MotorwayLanes {
+	/** The roads of the tiles that `getLaneTilesAround` asks for */
+	around?: TileAround[];
+	reach?: number;
+	overlap?: number;
+}
+
+/** With the tiles around in sight, and without: then no more than what both sides of a border see */
+const RampReach = {far: 250, near: 25};
+
+export function createLaneGraph({map, scale, drivesLeft = false, motorways = false}: {
+	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>; scale: number; drivesLeft?: boolean; motorways?: boolean | MotorwayLanes;
+}): LaneGraph {
+	const size = TileSize / scale;
+	const roads = getNetworkRoads(map, scale);
+
+	if (!motorways || !roads.some(({roadClass}) => isMotorway(roadClass))) {
+		return getLaneGraph({roads, signals: getSignals(map, scale), size, drivesLeft});
+	}
+
+	const {around = null, overlap = 0.5, reach = around ? RampReach.far : RampReach.near} = motorways === true ? {} : motorways;
+
+	return getLaneGraph({...getRoadsAround(map, around ?? [], scale), size, drivesLeft, ramps: {reach, overlap}});
+}
 
 export interface StreetOptions {
 	map: VectorFeatureCollection;
