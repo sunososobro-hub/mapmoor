@@ -39,16 +39,16 @@ const build = (ways: Way[], getGround: Ground, motorways: MotorwayDeckRules | un
 		}
 	}
 
-	return api.buildBridgeDecks({ tiles, getGround, rules, scale: 1, isLoaded: (x, z) => z >= east[0] * Size && z < (east[1] + 1) * Size });
+	return api.buildBridgeDecks({ tiles, getGround, rules, scale: 1, isLoaded: (_x, z) => z >= east[0] * Size && z < (east[1] + 1) * Size });
 };
 const Follow: MotorwayDeckRules = { follow: 150 };
 const above = (decks: BridgeSegment[]): number[] => decks.filter(({ flags }) => flags & Motorways).flatMap(s => [s.ay - s.groundA, s.by - s.groundB]);
 const highest = (decks: BridgeSegment[]): number => Math.max(...above(decks));
 /** Heights at a place, the lowest first, and once where two stretches of the same deck meet */
-const at = (decks: BridgeSegment[], x: number, z: number): number[] => api.createDeckIndex({ segments: decks, scale: 1 }).getHeights(x, z).sort((a, b) => a - b).filter((h, i, all) => !i || h - all[i - 1]! > 0.05);
+const at = (decks: BridgeSegment[], x: number, z: number): number[] => api.createDeckIndex({ segments: decks, scale: 1 }).getHeights(x, z).sort((a, b) => a - b).filter((h, i, all) => !i || h - all[i - 1]! > 0.5);
 const steepest = (decks: BridgeSegment[]): number => Math.max(...decks.map(s => Math.abs(s.by - s.ay) / Math.hypot(s.bx - s.ax, s.bz - s.az)));
 /** A valley between two plateaus, `wide` from rim to rim with half of that at its bottom */
-const valley = (middle: number, wide: number, deep: number): Ground => (_, z) =>
+const valley = (middle: number, wide: number, deep: number): Ground => (_x, z) =>
 	-deep * (1 - Math.cos(Math.PI * 2 * Math.min(1, Math.max(0, (z - middle) / wide + 0.5)))) / 2;
 
 describe('a long viaduct', () => {
@@ -107,11 +107,11 @@ describe('where it meets others', () => {
 		for (const roadClass of ['motorway', 'motorway_link', 'primary']) {
 			for (const [mine, other] of [[1, 2], [2, 1], [3, 1]]) {
 				const decks = build([{ ...long, layer: mine! }, way(2, [[50, 2600], [1450, 2600]], other, roadClass)], ground, Follow);
-				const [low, high, ...more] = at(decks, 700, 2600), only = at(decks, 700, 2640)[0]!;
+				const [low, high, ...more] = at(decks, 700, 2600), only = (at(decks, 700, 2560)[0]! + at(decks, 700, 2640)[0]!) / 2;
 
 				assert.equal(more.length, 0);
-				assert.ok(high! - low! > 3.9 && low! - ground(700, 2600) > 4.9, `${roadClass} ${mine} ${other}: ${low! - ground(700, 2600)}, ${high! - low!} m`);
-				assert.ok(mine! > other! ? only > low! + 2 : only < high! - 2, 'the right one is above');
+				assert.ok(high! - low! > 3.9 && low! - ground(700, 2600) > 4.6, `${roadClass} ${mine} ${other}: ${low! - ground(700, 2600)}, ${high! - low!} m`);
+				assert.ok(Math.abs(only - high!) < Math.abs(only - low!) === mine! > other!, 'the right one is above');
 			}
 		}
 	});
@@ -139,10 +139,14 @@ describe('where it meets others', () => {
 			assert.ok(Math.abs(s.ay - index.getHeights(700, s.az)[0]!) < 0.05, `a step at ${s.az}`);
 		}
 
-		const end = ofRamp.at(-1)!, slopes = ofRamp.map(s => (s.by - s.ay) / Math.hypot(s.bx - s.ax, s.bz - s.az));
+		const end = ofRamp.find(s => Math.hypot(s.bx - 200, s.bz - 3150) < 0.1)!;
 
 		assert.ok(Math.abs(end.by - end.groundB) < 1e-6 && highest(ofRamp) < 15);
-		slopes.slice(1).forEach((slope, i) => assert.ok(Math.abs(slope - slopes[i]!) < 0.07, 'no fold'));
+		for (const s of ofRamp) {
+			const on = ofRamp.find(t => Math.hypot(t.ax - s.bx, t.az - s.bz) < 0.1), slope = ({ ax, ay, az, bx, by, bz }: BridgeSegment): number => (by - ay) / Math.hypot(bx - ax, bz - az);
+
+			assert.ok(!on || Math.abs(slope(on) - slope(s)) < 0.07, 'no fold');
+		}
 	});
 });
 

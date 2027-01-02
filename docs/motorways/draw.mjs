@@ -8,7 +8,10 @@ const folder = process.argv[2], {motorway, motorwayLink} = api.getBridgeMarks();
 /** Along which way the heights are drawn (`z` east, `x` north), what of it, and which other direction the decks have to be within; meters from the place */
 const Profiles = [
 	{name: 'yuanshan', title: '圓山', at: [25.0748, 121.5264], along: 'z', from: -1000, to: 900, aside: [-260, 360], up: [0, 36]},
-	{name: 'airport', title: '機場系統交流道', at: [25.0335, 121.2916], along: 'x', from: -1100, to: 900, aside: [-1300, 1300], up: [60, 100]}
+	{name: 'airport', title: '機場系統交流道', at: [25.0335, 121.2916], along: 'x', from: -1100, to: 900, aside: [-1300, 1300], up: [60, 100]},
+	// with `follow` (#201), and without it, both smooth
+	{name: 'high-wuyang', title: '五楊高架，龜山到機場系統', at: [25.0465, 121.3159], along: 'z', from: -2200, to: 2400, aside: [-1500, 1900], up: [70, 270], follow: 150, reach: 5},
+	{name: 'high-guoxing', title: '國道 6 號，國姓', at: [23.9841, 120.8615], along: 'z', from: -1900, to: 1900, aside: [-1900, 1900], up: [230, 400], follow: 150, reach: 5}
 ];
 /** Middle, and how many meters to each side */
 const Plans = [
@@ -20,10 +23,10 @@ const W = 1500, page = body => `<style>body{margin:0;width:${W}px;background:#ff
 const key = list => `<p>${list.map(([text, color]) => `<b style="background:${color}"></b>${text}`).join('')}<small>地圖 © OpenStreetMap contributors，地形 © 內政部</small></p>`;
 const Lines = {main: '#1f6fd1', link: '#f08a00', other: '#c4c4c4', ground: '#3c9a4b'};
 
-async function getAll(at, reach) { const tiles = await getTiles(...at, reach), ground = await getGrounds(...at); return {tiles, scale: tiles[0].scale, middle: toMap(...at), ...make(tiles, ground)}; }
+async function getAll(at, reach, follow) { const tiles = await getTiles(...at, reach), ground = await getGrounds(...at), usual = make(tiles, ground); return {tiles, scale: tiles[0].scale, middle: toMap(...at), ...follow ? {before: usual.after, after: make(tiles, ground, {follow}).after} : usual}; }
 
-async function profile({title, at, along, from, to, aside, up}) {
-	const {before, after, scale, middle} = await getAll(at, 2), H = 360, [low, high] = up;
+async function profile({title, at, along, from, to, aside, up, follow, reach = 2}) {
+	const {before, after, scale, middle} = await getAll(at, reach, follow), H = 360, [low, high] = up;
 	const px = v => (v - from) / (to - from) * W, py = y => H - (y - low) / (high - low) * H, place = (x, z) => [(x - middle.x) / scale, (z - middle.z) / scale];
 	const draw = (list, name) => {
 		const parts = list.map((s, i) => {
@@ -33,7 +36,7 @@ async function profile({title, at, along, from, to, aside, up}) {
 			const isMain = flags & motorway, isLink = flags & motorwayLink;
 			return (isMain || isLink ? line(s.groundA, s.groundB, Lines.ground, 0.8) : '') + line(s.ay, s.by, isMain ? Lines.main : isLink ? Lines.link : Lines.other, isMain ? 3 : isLink ? 2.4 : 1.4);
 		});
-		const grid = []; for (let y = Math.ceil(low / 5) * 5; y < high; y += 5) grid.push(`<path d="M0 ${py(y)}H${W}" stroke="#e6e6e6"/><text x="6" y="${py(y) - 3}">${y} m</text>`);
+		const grid = []; const every = high - low > 60 ? 20 : 5; for (let y = Math.ceil(low / every) * every; y < high; y += every) grid.push(`<path d="M0 ${py(y)}H${W}" stroke="#e6e6e6"/><text x="6" y="${py(y) - 3}">${y} m</text>`);
 		for (let v = Math.ceil(from / 200) * 200; v < to; v += 200) grid.push(`<path d="M${px(v)} 0V${H}" stroke="#efefef"/>`);
 		return `<p>${title}：${name}（橫的每格 200 公尺，高度放大 ${((W / (to - from)) ** -1 * H / (high - low)).toFixed(0)} 倍）</p><svg width="${W}" height="${H}" fill="none">${grid.join('')}${parts.join('')}</svg>`;
 	};
