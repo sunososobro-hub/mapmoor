@@ -9,6 +9,8 @@ export interface BridgeRules {
 	slope: number;
 	/** Meters: what is shorter in all is a culvert and stays flat, see `getLong` */
 	minLength: number;
+	/** OSM ids of ways whose decks the game brings itself (`own` of `buildDecks`): up, whatever the map says, and without a piece here */
+	own?: readonly number[];
 }
 
 /** What lies on the deck of a road, in the direction of its line */
@@ -54,6 +56,8 @@ export interface BridgeSegment {
 	/** The way to its edge at a and b, one side, where it does not go straight across: at the bends */
 	sideA?: [number, number];
 	sideB?: [number, number];
+	/** It ends straight across at a and b. Without this its round ends reach half a width farther, a step where a steep ramp bends */
+	square?: boolean;
 }
 
 export interface Point {x: number; y: number}
@@ -83,6 +87,12 @@ export const KerbHeight = 0.15;
 const SteepestPath = 0.3;
 /** Meters from the edge of a road to a path that goes up with it, at most */
 const BesideReach = 12;
+/** Meters from the edge of a deck of the game's own to the end of a path that comes off it, at most */
+const OwnReach = 4;
+/** Meters such a path reaches in over that edge */
+const OwnOverlap = 0.5;
+/** Meters: lower than this such a path begins on the ground */
+const OwnLeast = 1;
 /** Meters between the places a deck is bent at */
 const Step = 8;
 /** Meters: nodes this close are one */
@@ -167,6 +177,8 @@ interface Node {x: number; z: number; cut: boolean; links: {to: number; length: 
  * @param scale meters of the map per real meter
  * @param isLoaded whether the tile over this place is here: a deck that is cut there and does not go on in it comes down at its edge
  * @param foot the footbridges instead of the roads, by their own rules
+ * @param own decks the game brings itself: they come with the others, paths beside them go as high, and a footbridge that ends at one
+ * comes straight down from it
  */
 export function buildDecks(...options: Parameters<typeof buildDecksInSteps>): BridgeSegment[] {
 	const steps = buildDecksInSteps(...options);
@@ -190,7 +202,8 @@ export function *buildDecksInSteps(
 	rules: BridgeRules,
 	scale: number,
 	isLoaded: (x: number, z: number) => boolean = (): boolean => false,
-	foot: FootbridgeRules = null
+	foot: FootbridgeRules = null,
+	own: BridgeSegment[] = []
 ): Generator<void, BridgeSegment[]> {
 	const nodes: Node[] = [];
 	const edges: {a: number; b: number; half: number; layer: number; length: number; flags: number; paint: DeckPaint}[] = [];
@@ -199,6 +212,22 @@ export function *buildDecksInSteps(
 	const step = foot ? foot.step : Step;
 	const cells: Map<number, number[]> = new Map();
 	const weld = Weld * scale;
+	const ownDecks = foot && own.length ? new DeckIndex(own) : null;
+	/** How high the deck of the game's own is that a path ends at; the path then reaches over its edge */
+	const joinOwn = (node: Node, ground: number): number | null => {
+		const deck = ownDecks?.getNearest(node.x, node.z, OwnReach * scale);
+
+		if (!deck || deck.top <= ground + OwnLeast * scale) {
+			return null;
+		}
+
+		const more = Math.max(0, deck.gap + OwnOverlap * scale);
+
+		node.x -= deck.outX * more;
+		node.z -= deck.outZ * more;
+
+		return deck.top;
+	};
 
 	/** @param isOwn joined to nothing: where a deck comes down, and between the points of the map, where another may just cross */
 	const getNode = (x: number, z: number, cut: boolean, isOwn: boolean): number => {
@@ -303,7 +332,7 @@ export function *buildDecksInSteps(
 		}
 
 		const length = component.reduce((sum, n) => sum + nodes[n].links.reduce((s, link) => s + link.length, 0), 0) / 2;
-		const {clearance, perLayer, slope} = foot ?
+		let {clearance, perLayer, slope} = foot ?
 			getFootRise(foot, component.reduce((all, n) => nodes[n].links.reduce((f, link) => f | edges[link.edge].flags, all), 0), length / scale) :
 			rules;
 
@@ -325,7 +354,18 @@ export function *buildDecksInSteps(
 		const distances = getDistances(nodes, ends);
 		yield;
 
-		const levels = getLevels(nodes, component, new Map(ends.map(n => [n, getGround(nodes[n].x, nodes[n].z)])));
+		const low = new Map(ends.map(n => [n, getGround(nodes[n].x, nodes[n].z)]));
+
+		for (const n of ends) {
+			const top = joinOwn(nodes[n], low.get(n));
+
+			if (top !== null) {
+				low.set(n, top);
+				[clearance, perLayer] = [0, 0];
+			}
+		}
+
+		const levels = getLevels(nodes, component, low);
 
 		for (const n of component) {
 			const cap = scale * (clearance + perLayer * (Math.max(1, ...nodes[n].links.map(link => edges[link.edge].layer)) - 1));
@@ -372,6 +412,10 @@ export function *buildDecksInSteps(
 		if (segments.length % Many === 0) {
 			yield;
 		}
+	}
+
+	if (!foot) {
+		segments.push(...own);
 	}
 
 	if (beside.length) {
@@ -633,10 +677,13 @@ function locate(s: BridgeSegment, x: number, z: number): {t: number; away: numbe
 export class DeckIndex {
 	private readonly cells: Map<number, BridgeSegment[]> = new Map();
 	private readonly kerb: number;
+	/** How far over a square end a deck still counts, so that no bend has a gap on its outside */
+	private readonly slack: number;
 
 	/** @param scale meters of the map per real meter */
 	public constructor(public readonly segments: BridgeSegment[] = [], scale: number = 1) {
 		this.kerb = KerbHeight * scale;
+		this.slack = 0.5 * scale;
 
 		for (const s of segments) {
 			const reach = s.half + Math.max(s.paint?.walkLeft ?? 0, s.paint?.walkRight ?? 0);
@@ -674,6 +721,17 @@ export class DeckIndex {
 		return false;
 	}
 
+	private isPastEnd(s: BridgeSegment, x: number, z: number): boolean {
+		if (!s.square) {
+			return false;
+		}
+
+		const length = Math.hypot(s.bx - s.ax, s.bz - s.az);
+		const along = ((x - s.ax) * (s.bx - s.ax) + (z - s.az) * (s.bz - s.az)) / (length || 1);
+
+		return along < -this.slack || along > length + this.slack;
+	}
+
 	/**
 	 * Height of the deck a road has here that goes this way: of one that crosses it above or below nothing is said
 	 * @param heading as `Placed` has it, either way along the road
@@ -687,7 +745,7 @@ export class DeckIndex {
 			const across = Math.abs((s.bx - s.ax) * hz - (s.bz - s.az) * hx) / Math.hypot(s.bx - s.ax, s.bz - s.az);
 			const score = away / s.half + across * 2;
 
-			if (s.paint && away <= s.half && across < 0.7 && score < best) {
+			if (s.paint && away <= s.half && !this.isPastEnd(s, x, z) && across < 0.7 && score < best) {
 				[best, height] = [score, s.ay + (s.by - s.ay) * t];
 			}
 		}
@@ -733,7 +791,7 @@ export class DeckIndex {
 			const {t, away, across, walk} = locate(s, x, z);
 			const isWalk = across > s.half;
 
-			if (s !== but && away <= s.half + (isWalk ? walk : 0) - margin) {
+			if (s !== but && away <= s.half + (isWalk ? walk : 0) - margin && !this.isPastEnd(s, x, z)) {
 				heights.push(s.ay + (s.by - s.ay) * t + (isWalk ? this.kerb : 0));
 			}
 		}
