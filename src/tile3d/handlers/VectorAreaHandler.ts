@@ -613,7 +613,7 @@ export default class VectorAreaHandler implements Handler {
 				return repeat ? this.handleGenericSurface({
 					material,
 					isOriented: false,
-					zIndex: ZIndexMap.Quay,
+					zIndex: this.descriptor.isPathside ? ZIndexMap.Pathside : ZIndexMap.Quay,
 					uvScale: repeat.units ?? repeat.meters * this.mercatorScale,
 					addUsageMask: material === 'concrete'
 				}) : [];

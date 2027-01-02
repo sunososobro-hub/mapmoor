@@ -77,6 +77,18 @@ function toLayer(name, features) {
 	})}))};
 }
 
+/** Map units in a meter */
+export const getScale = y => Math.cosh(Math.PI * (1 - 2 * (y + 0.5) / World));
+
+/** A tile of the folder as the map code wants it: its nodes moved to x to the north, y to the east */
+export async function readSample(api, from, x, y) {
+	const data = new Uint8Array(readFileSync(`${from}/${x}_${y}.pbf`)), side = 40075016.68 / World;
+	const map = await api.createVectorTileReader(async () => data.slice().buffer, {extras: ['worship', 'parks']}).getCollection({x, y, zoom: 16}), {worship = [], parks = []} = map;
+	const areas = [...map.areas, ...parks, ...worship.filter(w => w.type === 'area')];
+	for (const node of [...map.nodes, ...worship.filter(w => w.type === 'node'), ...map.polylines.flatMap(p => p.nodes), ...areas.flatMap(a => a.rings.flatMap(r => r.nodes))]) [node.x, node.y] = [side - node.y, node.x];
+	return map;
+}
+
 async function get(file, load) {
 	if (!existsSync(`${folder}/${file}`)) writeFileSync(`${folder}/${file}`, await load());
 	return readFileSync(`${folder}/${file}`);

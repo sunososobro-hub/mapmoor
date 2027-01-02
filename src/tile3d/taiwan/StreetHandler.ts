@@ -134,6 +134,8 @@ export interface StreetSettings {
 	houseWidth: number;
 	/** In the units of the tile: on a steep face that was cut behind a house nothing stands (#120) */
 	isFace?: ((x: number, z: number) => boolean) | null;
+	/** In the units of the tile: what belongs to the street stays out of them, and no concrete runs through them to a house (#173) */
+	parks?: {outlines: [number, number][][]; isInside(x: number, z: number): boolean} | null;
 }
 
 const toWorld = ({x, z, fx, fz}: StreetLot, localX: number, localZ: number): [number, number] =>
@@ -168,6 +170,10 @@ export default class StreetHandler implements Handler {
 
 	private isOnFace(x: number, z: number): boolean {
 		return this.settings.isFace?.(x * this.mercatorScale, z * this.mercatorScale) ?? false;
+	}
+
+	private isInPark({x, z}: {x: number; z: number}): boolean {
+		return this.settings.parks?.isInside(x * this.mercatorScale, z * this.mercatorScale) ?? false;
 	}
 
 	public setRoadGraph(): void {
@@ -463,7 +469,7 @@ export default class StreetHandler implements Handler {
 				const ends = [middle - ScooterHalfLength, middle, middle + ScooterHalfLength].map(d => toWorld(lot, offset, d));
 				const [x, z] = ends[1];
 
-				if (ends.some(([ex, ez]) => this.isOnFace(ex, ez)) || this.poles.some(pole => ends.some(([ex, ez]) => Math.hypot(pole.x - ex, pole.z - ez) < ScooterHalfWidth + 0.4))) {
+				if (this.isInPark({x, z}) || ends.some(([ex, ez]) => this.isOnFace(ex, ez)) || this.poles.some(pole => ends.some(([ex, ez]) => Math.hypot(pole.x - ex, pole.z - ez) < ScooterHalfWidth + 0.4))) {
 					continue;
 				}
 
@@ -510,7 +516,7 @@ export default class StreetHandler implements Handler {
 		});
 
 		for (const {x, z, rotation, across: [ax, az], along: [dx, dz], isShared} of rows) {
-			if (this.isOnFace(x, z)) {
+			if (this.isOnFace(x, z) || this.isInPark({x, z})) {
 				continue;
 			}
 
@@ -718,7 +724,7 @@ export default class StreetHandler implements Handler {
 		}
 
 		const isFree = (x: number, z: number): boolean => {
-			if (x < 0 || z < 0 || x >= size || z >= size || this.isOnFace(x, z)) {
+			if (x < 0 || z < 0 || x >= size || z >= size || this.isOnFace(x, z) || this.isInPark({x, z})) {
 				return false;
 			}
 
@@ -854,7 +860,7 @@ export default class StreetHandler implements Handler {
 			.flatMap(({rings}) => rings.map(({nodes}) => nodes.map(node => <[number, number]>[
 				node.x / this.mercatorScale, node.y / this.mercatorScale
 			])));
-		this.poles.push(...getFlowerPots(outlines, paths, size).map(pot => ({...pot, y: 0, type: <const>'flowerPot'})));
+		this.poles.push(...getFlowerPots(outlines, paths, size).filter(pot => !this.isInPark(pot)).map(pot => ({...pot, y: 0, type: <const>'flowerPot'})));
 		const blocked = this.collection.areas
 			.filter(({descriptor}) => ['building', 'buildingPart', 'water'].includes(descriptor.type))
 			.flatMap(({rings}) => rings.map(({nodes}) => nodes.map(node => <[number, number]>[
@@ -865,11 +871,12 @@ export default class StreetHandler implements Handler {
 			this.collection.areas.filter(({descriptor}) => OpenLand.includes(descriptor.type))
 				.flatMap(({rings}) => rings.map(({nodes}) => nodes.map(node => <[number, number]>[
 					node.x / this.mercatorScale, node.y / this.mercatorScale
-				]))),
+				]))).concat((this.settings.parks?.outlines ?? []).map(outline => outline.map(([x, z]): [number, number] => [x / this.mercatorScale, z / this.mercatorScale]))),
 			size,
 			(x, z) => isNearBuilding(x, z) && roadDensity(x, z) > UrbanDensity,
 			this.getForecourtRule(paths),
-			this.settings.isFace ? (x, z): boolean => this.isOnFace(x, z) : null
+			this.settings.isFace ? (x, z): boolean => this.isOnFace(x, z) : null,
+			this.settings.parks ? (x, z): boolean => this.isInPark({x, z}) : null
 		);
 		this.clearMedians();
 		// Before the trees and scooters: those make room for them
@@ -884,16 +891,18 @@ export default class StreetHandler implements Handler {
 		this.poles.push(...lights.map(light => ({...light, y: 0, type: <const>'trafficLight'})));
 		// The scooters come later and keep clear of these
 		this.poles.push(...getRoadside(paths, [...this.paving.walks, ...this.paving.yards, ...this.paving.tiled], blocked, this.poles, size)
+			.filter(thing => !this.isInPark(thing))
 			.map(thing => ({...thing, y: 0})));
 		this.poles.push(...getStreetTrees(paths, blocked, this.poles, size)
 			// in town only, like the poles: a country road is not lined with them
-			.filter(tree => isNearBuilding(tree.x, tree.z) && !hidesTrafficLight(tree, lights))
+			.filter(tree => isNearBuilding(tree.x, tree.z) && !hidesTrafficLight(tree, lights) && !this.isInPark(tree))
 			.map(tree => ({...tree, y: 0, type: <const>'tree'})));
 		this.scooters = this.createScooters(paths);
 		const mapped = this.collection.areas.flatMap(({rings}) => rings.map(({nodes}) => nodes.map(node => <[number, number]>[
 			node.x / this.mercatorScale, node.y / this.mercatorScale
 		])));
 		this.poles.push(...getWeeds(isNearBuilding, paths, [...mapped, ...this.paving.walks, ...this.paving.yards, ...this.paving.tiled, ...this.bayPads], [...this.poles, ...this.scooters], size, this.tileX * 65536 + this.tileY)
+			.filter(weed => !this.isInPark(weed))
 			.map(weed => ({...weed, y: 0, type: <const>'shrubbery'})));
 
 		if (this.settings.isFace) {

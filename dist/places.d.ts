@@ -1,5 +1,7 @@
 // Types of what a tile makes of the places of worship and the parks on the map (#173, docs/temples-and-parks.md). Tiles are of zoom 16. Places
 // in a tile are as in roads.d.ts: Mercator meters, x to the north and z to the east, in nodes `y` is what is z here. Sizes are meters
+import type {GroundPoint} from './earthworks.js';
+import type {GroundMaterial, Thing, TilePart} from './roads.js';
 import type {VectorArea, VectorAreaRing, VectorFeatureCollection, VectorNode} from './vector.js';
 
 /** What the map says of the place. Tiles have no `name` of one yet: until they do, that of the building is asked */
@@ -53,3 +55,70 @@ export declare function markTemples(options: {
 export declare function getTempleTilesToAsk(options: {map: TempleMap; y: number; rules?: Partial<TempleRules>}): [number, number][];
 /** What to read of those: for `getFeaturesOfTypes` */
 export declare function getTempleTileTypes(): string[];
+
+/** What a trunk keeps clear of, from its edge */
+export interface ParkRoom {
+	/** (1.5) */
+	path: number;
+	/** (2) */
+	road: number;
+	/** Pitches and playgrounds (3) */
+	play: number;
+	/** (2) */
+	water: number;
+	/** (3) */
+	building: number;
+	/** What the map has as a point, and its walls and fences (1.5) */
+	thing: number;
+	/** The outline of the park (1.5) */
+	edge: number;
+}
+/** What lies on ground the map says nothing about */
+type BareGround = Extract<GroundMaterial, 'concrete' | 'paving_stones' | 'gravel' | 'forest_floor' | 'soil' | 'grass' | 'sand' | 'rock' | 'asphalt' | 'cobblestone'>;
+export interface ParkRules {
+	/** Where the map draws nothing else (`grass`), and along the paths (`soil`) */
+	material: BareGround;
+	pathside: BareGround;
+	/** So wide is the trodden strip on both sides of a path (0.6), and its edge breaks up over so much (0.8) */
+	pathsideWidth: number;
+	pathsideFringe: number;
+	/** One tree for so many square meters (180). 0: none */
+	treeArea: number;
+	/** ([6, 10]) */
+	treeHeights: readonly [number, number];
+	/** Which trees, `textureId` of the things ([0, 2]) */
+	treeKinds: readonly number[];
+	/** With so many trees on the map the park gets no others (1), */
+	leastMapped: number;
+	/** nor with woods over this share of it (0.1). Each tile goes by its own piece of a park */
+	leastWoods: number;
+	/** One bench for so many meters each way, beside a path, where the map has none (55). 0: none */
+	benchSpacing: number;
+	/** From the edge of the path to the middle of a bench (0.6) */
+	benchOffset: number;
+	room: ParkRoom;
+}
+/** A copy of those that count where nothing else is said */
+export declare function getParkRules(): ParkRules;
+export interface Parks {
+	/** To draw with the other areas (`drawnAreas` of `createAreas`): it lies under all the map draws. Not for `map.areas` */
+	ground: VectorArea[];
+	/** Closed, holes among them. In the units of the tile */
+	outlines: GroundPoint[][];
+	isInside(x: number, z: number): boolean;
+	/** `tree` and `bench`. They keep clear of what the map draws and of each other; whatever else a game lays there it has to keep clear itself */
+	things: TilePart<Thing>;
+}
+/**
+ * What the parks of a tile have that the map does not draw: grass, trodden soil along the paths, some trees and benches. Null where there are no
+ * parks. To be called with the houses and roads as they will be drawn, after `planTown`
+ */
+export declare function createParks(options: {
+	/** With `parks` of the reader (`extras`), their nodes moved as all others */
+	map: Pick<VectorFeatureCollection, 'areas' | 'polylines' | 'nodes' | 'parks'>;
+	/** Of the tile */
+	x: number;
+	y: number;
+	scale: number;
+	rules?: Partial<Omit<ParkRules, 'room'>> & {room?: Partial<ParkRoom>};
+}): Parks | null;

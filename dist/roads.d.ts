@@ -5,6 +5,7 @@
 import type {BuildingPiece} from './buildings.js';
 import type {ChoiceName} from './materials.js';
 import type {Earthworks, GetHeights, GroundPoint} from './earthworks.js';
+import type {Parks} from './places.js';
 import type {OMBBResult, VectorFeatureCollection, VectorNode, VectorPolyline} from './vector.js';
 
 /** What lies on the ground, or stands on it as a fence, a hedge or a wall. Which picture that is stays with the game */
@@ -170,6 +171,8 @@ export interface StreetOptions {
 	shore?: {water: Outlines; basins: Outlines; ports: Outlines} | null;
 	/** Of the units of the tile: nothing is stood there. `isFace` of the earthworks keeps poles, pots and scooters off the faces cut behind houses (#120) */
 	isFace?: ((x: number, z: number) => boolean) | null;
+	/** Those of `createParks`: no scooters, street trees, pots, weeds or things of a sidewalk in them, and no concrete before houses. Utility poles and lights stay (#173) */
+	parks?: Pick<Parks, 'outlines' | 'isInside'> | null;
 }
 
 /** Where the carriageways are, for everything that stands on the ground. In meters */

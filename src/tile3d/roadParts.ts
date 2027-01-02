@@ -28,7 +28,7 @@ import getLaneGraph, {LaneGraph} from './taiwan/laneGraph.ts';
 import {getNetworkRoads, getSignals, TileSize} from './taiwan/networkRoads.ts';
 import type {RoadShape} from './taiwan/roadShape.ts';
 import RoadSurfaceHandler from './taiwan/RoadSurfaceHandler.ts';
-import StreetHandler, {HarbourShore, StreetLot} from './taiwan/StreetHandler.ts';
+import StreetHandler, {HarbourShore, StreetLot, StreetSettings} from './taiwan/StreetHandler.ts';
 import {join, type TilePart, withScale} from './tilePart.ts';
 
 // How a game asks for the roads of a tile and what stands along them (roads.d.ts). Only plain objects and arrays go in and out:
@@ -169,12 +169,13 @@ export interface StreetOptions {
 	roadSurface?: {shape: Pick<RoadShape, 'getDepth'>; getKerbLines(): Point[][]} & Partial<Pick<RoadSurfaceHandler, 'clearEdges'>> | null;
 	shore?: HarbourShore | null;
 	isFace?: ((x: number, z: number) => boolean) | null;
+	parks?: StreetSettings['parks'];
 }
 
 export const createStreet = (
-	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null}: StreetOptions
+	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null, parks = null}: StreetOptions
 ): TilePart => withScale(new StreetHandler(
-	map, x, y, {ground, scooterColors, houseWidth, isFace}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
+	map, x, y, {ground, scooterColors, houseWidth, isFace, parks}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
 	isTaken => roadSurface?.clearEdges?.(isTaken) ?? []
 ), scale);
 
