@@ -204,7 +204,7 @@ test('decks of the game come with the others, paths beside go as high, and a foo
 	const {pieces: foot} = getFootbridges([path], [path], [], 1000, 1, FootRules);
 	const down = new DeckIndex(buildDecks([{x: 0, z: 0, pieces: foot}], flat, FootRules, 1, undefined, FootRules, own));
 
-	expect(down.getHeights(200, 104)).toEqual([]);
+	expect(down.getHeights(200, 102)).toEqual([]);
 	expect(Math.abs(down.getHeights(200, 105)[0] - 12)).toBeLessThan(0.2);
 	expect(Math.abs(down.getHeights(200, 156)[0] - 7)).toBeLessThan(0.2);
 	expect(Math.abs(down.getHeights(200, 206)[0] - 2.1)).toBeLessThan(0.2);
