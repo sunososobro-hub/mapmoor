@@ -52,9 +52,9 @@ export function createDitches({lines, flow = null, scale, materialNumbers}) {
 }
 
 /** Of ditches of several kinds the deepest comes first: the others end at it */
-function dig(lines, scale, flow, materialNumbers, sizes, others, profiles) {
+function dig(lines, scale, flow, materialNumbers, sizes, others, profiles, covers) {
 	if (!profiles) {
-		return [new Trench(lines, scale, flow, materialNumbers, {...DefaultSizes, ...sizes}, others)];
+		return [new Trench(lines, scale, flow, materialNumbers, {...DefaultSizes, ...sizes}, others, [], covers)];
 	}
 
 	const kinds = Object.entries(profiles).map(([type, own]) => ({
@@ -62,7 +62,7 @@ function dig(lines, scale, flow, materialNumbers, sizes, others, profiles) {
 	})).filter(kind => kind.lines.length > 0).sort((a, b) => b.sizes.depth - a.sizes.depth);
 
 	return kinds.map((kind, i) => new Trench(kind.lines, scale, flow, materialNumbers, kind.sizes, others, kinds.slice(0, i)
-		.flatMap(larger => larger.lines.map(line => ({line, reach: line.descriptor.width / 2 + larger.sizes.rim})))));
+		.flatMap(larger => larger.lines.map(line => ({line, reach: line.descriptor.width / 2 + larger.sizes.rim}))), covers));
 }
 
 /** One piece out of several: all of them are drawn with one material */
@@ -89,14 +89,14 @@ function joinConcrete(pieces) {
 
 // An error in here costs the ditches of the tile their trench and nothing else: the flat strips of `createDitches` stay (tin-apocalypse#1234).
 // A number the game does not give is its own mistake and still throws
-export function digDitches({lines, flow = null, scale, materialNumbers, sizes = {}, others = [], profiles = null}) {
+export function digDitches({lines, flow = null, scale, materialNumbers, sizes = {}, others = [], profiles = null, covers = []}) {
 	getShoreNumber(materialNumbers, 'shore');
 	getShoreNumber(materialNumbers, 'concrete');
 
 	const report = error => console.warn('mapmoor: ditches of a tile left flat', error);
 
 	try {
-		const trenches = dig(lines, scale, flow, materialNumbers, sizes, others, profiles);
+		const trenches = dig(lines, scale, flow, materialNumbers, sizes, others, profiles, covers);
 		const ground = trenches.map(trench => trench.getWater()).filter(Boolean).map(toPlain);
 		const concrete = joinConcrete(trenches.map(trench => trench.getConcrete()).filter(Boolean).map(toPlain));
 		const openings = trenches.map(trench => trench.getOpening()), depths = trenches.map(trench => trench.getDepths());

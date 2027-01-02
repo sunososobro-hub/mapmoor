@@ -1,5 +1,8 @@
 import type VectorNode from '../../vector/features/VectorNode.ts';
 import type VectorPolyline from '../../vector/features/VectorPolyline.ts';
+import {TileSize} from '../tileGrid.ts';
+import {getRings, grow, unite} from '../taiwan/polygons.ts';
+import {getCovered, getTrough, leaveOut} from './ditches.ts';
 import openBarriers, {type BarrierGapRules} from '../barrierGaps.ts';
 
 // Between a road and a drop beside it stands a low wall, and railings on that where the drop is a wide one (#171). They come out as lines
@@ -10,18 +13,19 @@ type Point = [number, number];
 
 export interface RoadBarrierRules {
 	beside: number;
-	inset: number;
+	outset: number;
 	wallHeight: number;
 	wallWidth: number;
 	railHeight: number;
 	railFrom: number;
 	railMaterial: 'metal' | 'chainLink' | 'wood' | 'concrete';
 	leastPiece: number;
+	rim: number;
 	gaps?: Partial<BarrierGapRules>;
 }
 
 export const DefaultRoadBarriers: RoadBarrierRules = {
-	beside: 5, inset: -0.15, wallHeight: 0.7, wallWidth: 0.25, railHeight: 0.5, railFrom: 3, railMaterial: 'metal', leastPiece: 4
+	beside: 5, outset: 0.15, wallHeight: 0.7, wallWidth: 0.25, railHeight: 0.5, railFrom: 3, railMaterial: 'metal', leastPiece: 2.5, rim: 0.3
 };
 
 /** Whether a road is near is asked every so many meters */
@@ -39,21 +43,6 @@ interface Stretch {
 }
 
 const getLength = (a: Point, b: Point): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
-
-/** A line so far to the left of another, with its bends mitred. Map units */
-export function moveAside(points: Point[], by: number): Point[] {
-	return points.map((p, i) => {
-		const sides = [[points[i - 1], p], [p, points[i + 1]]].filter(([a, b]) => a && b).map(([a, b]): Point => {
-			const length = getLength(a, b) || 1;
-
-			return [(b[1] - a[1]) / length, -(b[0] - a[0]) / length];
-		});
-		const [x, z] = sides.reduce((sum, side): Point => [sum[0] + side[0] / sides.length, sum[1] + side[1] / sides.length], [0, 0]);
-		const square = Math.max(0.3, x * x + z * z);
-
-		return [p[0] + x / square * by, p[1] + z / square * by];
-	});
-}
 
 /** The roadways by the squares they go through */
 function getRoads(polylines: VectorPolyline[], reach: number, scale: number): (at: Point, way: Point) => boolean {
@@ -140,59 +129,57 @@ function simplify(points: Point[]): Point[] {
 	});
 }
 
-export default function createRoadBarriers({drops, map: {polylines, bridges = []}, scale, rules = {}}: {
+/** The edges of some drops, with what ways cover taken out: closed rings, map units */
+function getEdges(drops: VectorPolyline[], covers: VectorPolyline[], scale: number, {outset, rim}: RoadBarrierRules): Point[][] {
+	const lines = drops.map(({nodes, descriptor}) => ({points: nodes.map(({x, y}): Point => [x / scale, y / scale]), half: descriptor.width / 2}));
+	const inside = leaveOut(unite(...lines.map(({points, half}) => getTrough(points, half))), covers.length > 0 ? getCovered(lines, covers, rim, scale) : []);
+
+	return inside.length > 0 ? getRings(grow(inside, outset, false)).map(ring => ring.map(([x, z]): Point => [x * scale, z * scale])) : [];
+}
+
+export default function createRoadBarriers({drops, map: {polylines, bridges = []}, covers = [], scale, rules = {}}: {
 	drops: VectorPolyline[];
 	map: {polylines: VectorPolyline[]; bridges?: VectorPolyline[]};
+	covers?: VectorPolyline[];
 	scale: number;
 	rules?: Partial<RoadBarrierRules>;
 }): {lines: VectorPolyline[]; faces: Float32Array} {
 	const all = {...DefaultRoadBarriers, ...rules};
-	const isBeside = drops.length > 0 ? getRoads(polylines, all.beside * scale, scale) : null;
+	const isBesideRoad = drops.length > 0 ? getRoads(polylines, all.beside * scale, scale) : null;
+	// What lies out of the tile is for the next one
+	const isBeside = (at: Point, way: Point): boolean => at.every(v => v >= 0 && v <= TileSize) && isBesideRoad(at, way);
+	const isRailed = ({descriptor}: VectorPolyline): boolean => all.railHeight > 0 && descriptor.width >= all.railFrom;
 	const toNodes = (points: Point[]): VectorNode[] => points.map(([x, y]) => ({type: 'node', x, y, rotation: 0, osmReference: null, descriptor: null}));
-	const walls: VectorPolyline[] = [];
-	const wide = new Set<VectorPolyline['osmReference'] | object>();
+	const faces: number[] = [];
+	const lines: VectorPolyline[] = [];
+	const ways = polylines.filter(({descriptor}) => descriptor.type === 'path');
 
-	for (const {nodes, descriptor} of drops) {
-		const middle = nodes.map(({x, y}): Point => [x, y]);
+	for (const isWide of [false, true]) {
+		const own = drops.filter(line => isRailed(line) === isWide);
+		const walls = own.length === 0 ? [] : getEdges(own, covers, scale, all)
+			.flatMap(edge => getGuarded(edge, isBeside, all.leastPiece * scale, Step * scale))
+			.map((points): VectorPolyline => ({
+				type: 'polyline', osmReference: null, nodes: toNodes(points),
+				descriptor: {type: 'wall', wallType: 'concrete', height: all.wallHeight, minHeight: 0, width: all.wallWidth}
+			}));
 
-		for (const side of [1, -1]) {
-			const edge = moveAside(middle, side * (descriptor.width / 2 - all.inset) * scale);
+		if (walls.length === 0) {
+			continue;
+		}
 
-			for (const points of getGuarded(edge, isBeside, all.leastPiece * scale, Step * scale)) {
-				const wall: VectorPolyline = {
-					type: 'polyline', osmReference: null, nodes: toNodes(points),
-					descriptor: {type: 'wall', wallType: 'concrete', height: all.wallHeight, minHeight: 0, width: all.wallWidth}
-				};
+		const open = openBarriers([...ways, ...walls], bridges, scale, all.gaps).filter(({descriptor}) => descriptor.type === 'wall');
+		const height = (all.wallHeight + (isWide ? all.railHeight : 0)) * scale;
 
-				walls.push(wall);
+		lines.push(...open);
 
-				if (all.railHeight > 0 && descriptor.width >= all.railFrom) {
-					wide.add(wall.descriptor);
-				}
+		for (const wall of open) {
+			wall.nodes.slice(1).forEach((b, i) => faces.push(wall.nodes[i].x, wall.nodes[i].y, b.x, b.y, height, height));
+
+			if (isWide) {
+				lines.push({...wall, descriptor: {type: 'fence', fenceMaterial: all.railMaterial, minHeight: all.wallHeight, height: all.wallHeight + all.railHeight}});
 			}
 		}
 	}
 
-	if (walls.length === 0) {
-		return {lines: [], faces: new Float32Array()};
-	}
-
-	// Ways and walls only: other fences have nothing to do with it
-	const open = openBarriers([...polylines.filter(({descriptor}) => descriptor.type === 'path'), ...walls], bridges, scale, all.gaps)
-		.filter(({descriptor}) => descriptor.type === 'wall');
-	const faces: number[] = [];
-	const rails: VectorPolyline[] = [];
-
-	for (const wall of open) {
-		const isWide = wide.has(wall.descriptor);
-		const height = (all.wallHeight + (isWide ? all.railHeight : 0)) * scale;
-
-		wall.nodes.slice(1).forEach((b, i) => faces.push(wall.nodes[i].x, wall.nodes[i].y, b.x, b.y, height, height));
-
-		if (isWide) {
-			rails.push({...wall, descriptor: {type: 'fence', fenceMaterial: all.railMaterial, minHeight: all.wallHeight, height: all.wallHeight + all.railHeight}});
-		}
-	}
-
-	return {lines: [...open, ...rails], faces: new Float32Array(faces)};
+	return {lines, faces: new Float32Array(faces)};
 }

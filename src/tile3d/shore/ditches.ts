@@ -61,6 +61,8 @@ const Shortest = 1.5;
 const Foot = 0.12;
 /** The land ends below the middle of the rim: both may be a little off */
 const UnderRim = 0.5;
+/** Of a way the map gives no width. Meters */
+const UsualWay = 3;
 /** The feet of its two walls never meet: this share of half its width, at most */
 const MostBatter = 0.7;
 /** Ends that meet are one ditch */
@@ -151,7 +153,38 @@ function keepOffWater(line: Point[], waters: {points: Point[]; reach: number}[])
 	return length < Shortest ? null : kept;
 }
 
-function getTrough(line: Point[], half: number): Area {
+/** What a ditch between two ways has to have left of its width, or it is not open there. Meters */
+const LeastOpen = 0.5;
+
+/**
+ * The land the ways over some lines take, and `rim` more on either side, in meters: there a ditch goes on in a pipe, or under a bridge. Only of those
+ * that come near one of the lines
+ */
+export function getCovered(lines: {points: Point[]; half: number}[], covers: VectorPolyline[], rim: number, scale: number): Area {
+	const getBox = (points: Point[], margin: number): Box => [0, 1].flatMap(k => Math.min(...points.map(p => p[k])) - margin)
+		.concat([0, 1].map(k => Math.max(...points.map(p => p[k])) + margin)) as Box;
+	const boxes = lines.flatMap(({points, half}) => points.slice(1).map((b, i) => getBox([points[i], b], half + rim)));
+
+	return unite(...covers.flatMap(({nodes, descriptor}) => {
+		const half = (descriptor.width || UsualWay) / 2 + rim;
+		const points = nodes.map(({x, y}): Point => [x / scale, y / scale]);
+
+		return points.slice(1).some((b, i) => {
+			const box = getBox([points[i], b], half);
+
+			return boxes.some(other => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
+		}) ? [getTrough(points, half)] : [];
+	}));
+}
+
+/** What is left of a ditch beside the ways, without slivers */
+export function leaveOut(inside: Area, covered: Area): Area {
+	const left = covered.length > 0 ? cut(inside, covered) : inside;
+
+	return covered.length > 0 && left.length > 0 ? grow(grow(left, -LeastOpen / 2, false), LeastOpen / 2, false) : left;
+}
+
+export function getTrough(line: Point[], half: number): Area {
 	const offset = new ClipperOffset(3);
 	const result = new Paths();
 
@@ -168,12 +201,14 @@ export default class Trench {
 	private readonly inside: Area;
 	private readonly opening: Area;
 	private readonly mark: number;
+	/** By ways */
+	private readonly covered: Area;
 
-	/** @param scale map units in a meter @param others streams and rivers that are no ditches @param larger ditches it ends at, and how far from their middle */
+	/** @param scale map units in a meter @param others streams and rivers that are no ditches @param larger ditches it ends at, and how far from their middle @param covers ways that lie over it */
 	public constructor(
 		ditches: VectorPolyline[], private readonly scale: number, private readonly flow: WaterFlow | null,
 		private readonly materialNumbers: Pick<ShoreMaterialNumbers, 'shore' | 'concrete'>, private readonly sizes: DitchSizes,
-		others: VectorPolyline[] = [], larger: {line: VectorPolyline; reach: number}[] = []
+		others: VectorPolyline[] = [], larger: {line: VectorPolyline; reach: number}[] = [], covers: VectorPolyline[] = []
 	) {
 		this.mark = sizes.look === 'earth' ? EarthMark : TrenchMark;
 
@@ -196,13 +231,14 @@ export default class Trench {
 			.map(points => keepOffWater(points, waters))
 			.filter(points => points !== null)
 			.map(points => ({points: leaveTile(points, TileSize / scale), half: width / 2})));
-		this.inside = unite(
+		this.covered = covers.length > 0 && this.lines.length > 0 ? getCovered(this.lines, covers, sizes.rim, scale) : [];
+		this.inside = leaveOut(unite(
 			...this.lines.map(({points, half}) => getTrough(points, half)),
 			// Where one ends at another the corner between them is filled
 			...this.lines.flatMap(line => [line.points[0], line.points[line.points.length - 1]]
 				.filter(end => this.isAtOther(line, end))
 				.map(end => getDisc(end, line.half)))
-		);
+		), this.covered);
 		this.opening = this.inside.length > 0 ? grow(this.inside, sizes.rim * UnderRim, false) : [];
 	}
 
@@ -422,7 +458,7 @@ export default class Trench {
 			for (const [end, before] of [[line.points[0], line.points[1]], [line.points[line.points.length - 1], line.points[line.points.length - 2]]]) {
 				const [x, z] = end.map(value => value * this.scale);
 
-				if (this.isAtOther(line, end) || Math.min(x, z, TileSize - x, TileSize - z) < 0) {
+				if (this.isAtOther(line, end) || Math.min(x, z, TileSize - x, TileSize - z) < 0 || isInArea(this.covered, end)) {
 					continue;
 				}
 
@@ -531,6 +567,13 @@ export function cutGround<T extends Tile3DProjectedGeometry>(
 
 		return cutFeature(feature, opening, scale, isNear);
 	});
+}
+
+function isInArea(area: Area, [x, z]: Point): boolean {
+	const at = {X: Math.round(x * 1000), Y: Math.round(z * 1000)};
+
+	// Holes turn the other way: a place in one is in two of them
+	return area.reduce((isIn, path) => Clipper.PointInPolygon(at, path) !== 0 ? !isIn : isIn, false);
 }
 
 function getBox(position: number[]): AABB3D {
