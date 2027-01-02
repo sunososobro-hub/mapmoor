@@ -55,7 +55,9 @@ function getDistance(x: number, z: number, [ax, az]: Point, [bx, bz]: Point): nu
 export default function getForecourtRule(
 	buildings: ForecourtBuilding[],
 	footways: Point[][],
-	plazas: Point[][]
+	plazas: Point[][],
+	/** Nothing but concrete there, unless the object itself or a sidewalk of the map asks for more: a village (#162) */
+	isPlain: ((place: Forecourt) => boolean) | null = null
 ): (place: Forecourt) => Ground {
 	const sized: Sized[] = buildings.map(building => {
 		const points = building.outline.slice(1);
@@ -123,6 +125,10 @@ export default function getForecourtRule(
 
 		if (isBesideWalk(place)) {
 			return true;
+		}
+
+		if (isPlain?.(place)) {
+			return false;
 		}
 
 		let block = blocks.get(place.building);

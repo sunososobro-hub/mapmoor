@@ -9,7 +9,8 @@
 |---|---|
 | `createMapObjects({map, scale, ground, hasRoadSurface})` | 地圖上的點（樹、長椅、站牌，轉向最近的路）、線（路、鐵軌、圍籬、牆），和路口要鋪的面。`openBarriers` 選填：牆在路穿過的地方開口（見下面「牆、圍籬、樹籬的開口」） |
 | `createRoadSurface({map, scale, materialNumbers})` | 台灣的路面：轉角、路口、標線、分隔島、路緣 |
-| `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」） |
+| `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」）。`settlement`、`village` 選填：見下面「市區、村落、沒有聚落」 |
+| `createRoadWalls({map, settlement, scale, getHeights, materialNumbers, material, rules, things})` | 村落靠山側的擋土牆（#162），非同步；沒有就是 null |
 | `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
 | `createLaneGraph({…, motorways: {around}})`、`getLaneTilesAround(map)` | 加上國道和匝道；要先問哪幾塊隔壁圖磚（見「國道和匝道」） |
 | `packLaneGraph`、`unpackLaneGraph`、`joinLaneGraphs` | 車道圖變成數字陣列傳給別的執行緒；跟隔壁圖磚的車道對上 |
@@ -181,6 +182,66 @@ WebGL2 一樣：[對照圖](shots/153/webgl2.jpg)。
 | 水溝蓋全長（面積除以寬） | 37,622 公尺 | 37,450 公尺 |
 
 紅線少的 3% 都在斑馬線旁，斷開了；經過停止線和停等區時不斷。
+
+## 市區、村落、沒有聚落（#162）
+
+路邊有什麼，全部問同一個答案：這裡是市區（`town`）、村落（`village`）還是沒有聚落（`none`）。程式在 `src/settlement.ts`，不帶地名。
+
+```js
+const own = getSurroundings(map);                                   // 改動 map 之前，跟 typeLines 用同一份
+const asked = getSettlementTilesToAsk(own, tileY, {rules, getRegion});  // 市區中間是空的
+const settlement = getSettlement({own, tileY, rules, getRegion, around: asked 的那幾塊});
+settlement.getAt(x, z, {sidewalk, landuse});                        // 'town'、'village'、'none'
+createStreet({…, settlement, village});                             // 不給 settlement：全部當市區，輸出完全相同
+createPowerlines({map, scale, settlement, village});
+await createRoadWalls({map, settlement, scale, getHeights, materialNumbers, rules, things});
+```
+
+**依序看，前面有答案就停**（數字都在 `getSettlementDefaults()`，用 `rules` 改）：
+
+| 順序 | 看什麼 | 預設 |
+|---|---|---|
+| 1 | 圖上說這條路有人行道、沒有人行道 | 有 → 市區；沒有 → 村落 |
+| 2 | 圖上的土地用途 | `commercial`、`retail`、`industrial` → 市區。`residential` 不算答案：小村也這樣標 |
+| 3 | 400 公尺內的街道長度和房子佔地 | 每平方公里 12 公里的街、12% 的地蓋了房子算滿；分數是兩者相乘開根號，0.65 起是市區。離市區 150 公尺內也算，所以河邊、公園邊的街照舊 |
+| 4 | 遊戲給的行政區類型（`getRegion`） | 只移動 3 的門檻：區、市 -0.05，鄉 +0.05 |
+| 其他 | 150 公尺內有 5 棟房子 | 是 → 村落，不是 → 沒有聚落 |
+
+- 「有人行道」現在就讀得到（`createStreet` 自己帶）。「沒有人行道」和土地用途等 #155 的新圖磚，先留好接口。
+- **跨圖磚一樣**：每塊只數自己方格內的路和房子，記在全台共用的 70 公尺格子上，最遠看到隔壁一塊。讀不到的鄰居當成空地。
+- **市區不用多讀圖磚**：鄰居只會讓分數變高，所以自己這塊就夠的地方不問；整塊自己就有 0.95 分的，整塊都是市區（`fullTile`）。
+- **不會一段一段跳**：格子之間平順過渡；同一條路上短於 60 公尺又變回來的不算（`village.steady`）。碰到圖磚邊的短段留著，因為隔壁看不到它多長。
+
+實測（2027-01-02，`docs/162/judge.mjs`，47 處各 3 × 3 塊）：23 個市區正中間都是市區，蘆洲、台北 101、台南中西區的路 100% 是市區；路過接縫 2,500 處，兩邊答案全部相同；6,354 段路有 95.8% 從頭到尾一種，1.2% 變兩次以上（多半是村落和沒有聚落之間）。每塊判定平均 1.6 ms（雲端容器，真手機未測）。開了選項之後，蘆洲、台南中西區各 9 塊的路邊逐位元相同；台北 101 是 8／9，差的是象山步道口一條 `service`（`docs/162/streets.mjs`）。
+
+判得不合直覺的：
+- 瑞穗街上、小琉球白沙是市區（街密、房子密，鄉公所那條街本來就可以是）；九份老街、烏來老街、墾丁街是村落（街少、房子佔地小），要改就等圖上的 `landuse` 或人行道標籤。
+- 蘭嶼紅頭圖上幾乎沒有房子，所以是「沒有聚落」。
+
+### 村落和沒有聚落的路邊
+
+![綠島南寮環島公路，左改前、右改後](shots/162/nanliao.jpg)
+
+| 東西 | 市區 | 村落 | 沒有聚落 |
+|---|---|---|---|
+| 地磚人行道 | 照 `sidewalks.ts` | 只有圖上標的 | 同左 |
+| 路邊 | 人行道或 1.4 公尺路肩 | 原本會鋪的地方改成 0.5 公尺水泥（`shoulder`） | 土 |
+| 房子前的水泥 | 12～14 公尺內 | 8 公尺內（`yardReach`），不鋪地磚 | 同左 |
+| 紅線、格柵水溝蓋、路緣石 | 有 | 沒有 | 沒有 |
+| 電線桿 | `utilityPole`，每 30 公尺 | `plainPole`，平均 34 公尺、差兩成；12% 是 `plainPoleTransformer`；高低差 4%，一半轉向另一邊歪 | 同左 |
+| 路燈 | 有鋪面就有 | 一半（`lamps`） | 沒有 |
+| 變電箱、郵筒 | 有 | 沒有 | 沒有 |
+
+圖上標了位置的電線桿位置不動，在村落換成素面的。數字在 `getVillageDefaults()`，用 `village` 改。遊戲要先有 `plainPole`、`plainPoleTransformer` 的模型才傳 `settlement`；電線掛點跟 `utilityPole` 相同。
+
+### 靠山的擋土牆
+
+`createRoadWalls`（`src/tile3d/taiwan/roadWalls.ts`）：村落的路，從路邊往外 10 公尺平均每公尺升 0.3 以上的那一側，離路邊 0.95 公尺立一道直的牆。
+
+- **地形不動**：路邊 3.5 公尺本來就是平的，再斜上去；牆立在斜坡前面，牆頂往後鋪一條長草的平台，接到坡上一樣高的地方，最深 6 公尺。牆高就是那裡的坡高，0.8～3 公尺，再高的由坡接著上去。
+- **不擋**：路口、步道、樓梯、鐵路、水溝、圍牆、鋪面、房子前 12 公尺（要走得到門口）、已經站著東西的地方（`things`）。短於 6 公尺的不做。
+- 回傳 `walls`（格式同 `createSeaWalls`，放進同一批，不多一次繪製）、`faces`（擋路的線）、`ledges`（站得上去的三角形）、`plants`（牆頂的草叢）。三個都要接，不然會看得到卻走得進去。
+- 沒有沿用坡地房子的切面（#120）：那是斜的，最細的格子 2.4 公尺，做不出貼著路邊的直牆。每公尺升 0.9 以上的坡，遊戲照舊畫成水泥護坡，跟牆接在一起。
 
 ## 牆、圍籬、樹籬的開口
 
