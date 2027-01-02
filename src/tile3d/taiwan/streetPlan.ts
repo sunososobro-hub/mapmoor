@@ -54,11 +54,16 @@ export function getLuck(x: number, z: number, salt: number): number {
 
 export default class StreetPlan {
 	private readonly stretches: Grid<Stretch> = new Grid();
+	/** What there is along the roads of the tile */
+	public readonly kinds: ReadonlySet<Settlement>;
+	private readonly only: Settlement | null;
 	private readonly getPlace: (x: number, z: number, hint?: SettlementHint | null) => Settlement;
 
 	/** @param size of the tile. `settlement` is asked in map units, `scale` of them to a meter */
 	public constructor(roads: PlannedRoad[], settlement: SettlementMap, scale: number, size: number, {steady}: Pick<VillageRules, 'steady'>) {
 		this.getPlace = (x, z, hint) => settlement.getAt(x * scale, z * scale, hint);
+
+		const all: {pieces: Omit<Stretch, 'half'>[]; halfWidth: number}[] = [];
 
 		for (const {points, halfWidth, hint} of roads) {
 			const pieces: Omit<Stretch, 'half'>[] = [];
@@ -75,6 +80,14 @@ export default class StreetPlan {
 			}
 
 			StreetPlan.steady(pieces, steady, size);
+			all.push({pieces, halfWidth});
+		}
+
+		this.kinds = new Set(all.flatMap(({pieces}) => pieces.map(piece => piece.settlement)));
+		this.only = this.kinds.size === 1 ? [...this.kinds][0]! : null;
+
+		// Nothing to look up in the middle of a city
+		for (const {pieces, halfWidth} of this.kinds.size > 1 ? all : []) {
 			pieces.forEach(piece => this.stretches.addAround({...piece, half: halfWidth}, [piece.a, piece.b], halfWidth + Beside));
 		}
 	}
@@ -100,6 +113,10 @@ export default class StreetPlan {
 
 	/** By the nearest road, as all that stands beside it */
 	public getAt(x: number, z: number): Settlement {
+		if (this.only) {
+			return this.only;
+		}
+
 		let [least, settlement]: [number, Settlement | null] = [Infinity, null];
 
 		for (const {a, b, half, settlement: its} of this.stretches.find(x, z, x, z)) {

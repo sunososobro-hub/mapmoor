@@ -184,6 +184,11 @@ export default async function getRoadWalls({
 	const roads = ways.filter(({descriptor}) => descriptor.pathType === 'roadway' && !isPartOfGround(descriptor));
 	const withSidewalk = new Set(ways.filter(({descriptor}) => descriptor.side && descriptor.pathType === 'footway').map(({points}) => getKey(points)));
 	const plan = new StreetPlan(roads.map(({points, half}) => ({points, halfWidth: half, hint: {sidewalk: withSidewalk.has(getKey(points)) || null}})), settlement, scale, size, {steady});
+
+	if (!plan.kinds.has('village')) {
+		return null;
+	}
+
 	const [far, step] = [Math.ceil(rule.deepest) + 1, 1];
 	const ask = async (positions: number[]): Promise<Float64Array> => positions.length === 0 ? new Float64Array(0) :
 		await getHeights(Float64Array.from(positions, v => v * scale));

@@ -87,7 +87,17 @@ interface Counts {
 const Known = new WeakMap<object, Counts>();
 
 /** The part of an outline within the square of the tile, as x and z in turn */
-function clipToTile(points: ArrayLike<number>): number[] {
+function clipToTile(points: ArrayLike<number>): ArrayLike<number> {
+	let isInside = true;
+
+	for (let i = 0; isInside && i < points.length; i++) {
+		isInside = points[i] >= 0 && points[i] <= Units;
+	}
+
+	if (isInside) {
+		return points;
+	}
+
 	let clipped = Array.from(points);
 
 	for (const [axis, edge, sign] of [[0, 0, 1], [0, Units, -1], [1, 0, 1], [1, Units, -1]]) {
