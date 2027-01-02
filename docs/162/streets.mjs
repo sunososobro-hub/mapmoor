@@ -1,5 +1,6 @@
-// The roads of real villages before and after #162 with real heights: what stands and lies along them, how long it takes, and where the walls are.
+// The roads of real places before and after #162 with real heights: which tiles are the same to the last bit, what stands and lies along them, how long it takes, and where the walls are.
 //   NODE_USE_ENV_PROXY=1 node docs/162/streets.mjs [lat,lon ...]     SIZE=3 takes 3 x 3 tiles at each place, LIST=1 says where the longest walls are
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 
@@ -47,25 +48,27 @@ async function build(x, y, isNew) {
 	const street = Mapmoor.createStreet({map, x, y, scale, ground: settings, scooterColors: 8, houseWidth: 4.5, lots, roadSurface, shore: Mapmoor.getShoreOnTile(map), isFace: (px, pz) => earthworks.isFace(px, pz), ...(isNew && {settlement})});
 	const request = await time('路邊', () => street.getRequestedHeightPositions()), heights = request && await onEarthworks(request.positions);
 	const features = await time('路邊', () => { request?.callback(heights); return Mapmoor.useEarthworks(earthworks, () => street.getFeatures()); });
+	const kerbs = Mapmoor.useEarthworks(earthworks, () => roadSurface.getFeatures());
 	const things = features.filter(({type}) => type === 'instance');
 	const walls = isNew ? await time('牆', () => Mapmoor.createRoadWalls({map, settlement, scale, materialNumbers: numbers, material: 'sea_wall', getHeights: onEarthworks, things: things.filter(t => !/^(wire|house|tree|shrub|flower)/.test(t.instanceType))})) : null;
 	const count = {};
 	for (const f of features) if (f.type === 'projected') for (let i = 0; i < f.textureIdBuffer.length; i += 3) { const name = Object.keys(numbers)[f.textureIdBuffer[i]]; count[name] = (count[name] ?? 0) + 1; }
-	return {spent, things: things.length + (walls?.plants.length ?? 0), kinds: new Set(things.map(t => t.instanceType)), triangles: features.reduce((sum, f) => sum + (f.type === 'projected' ? f.textureIdBuffer.length / 3 : 0), 0) + (walls ? walls.walls.textureIdBuffer.length / 3 : 0), count, walls, x, y, scale};
+	const hash = createHash('sha256').update(JSON.stringify([...features, ...kerbs, walls], (_, v) => ArrayBuffer.isView(v) ? Array.from(v) : v)).digest('hex');
+	return {hash, spent, things: things.length + (walls?.plants.length ?? 0), kinds: new Set(things.map(t => t.instanceType)), triangles: features.reduce((sum, f) => sum + (f.type === 'projected' ? f.textureIdBuffer.length / 3 : 0), 0) + (walls ? walls.walls.textureIdBuffer.length / 3 : 0), count, walls, x, y, scale};
 }
 
-console.log('| 地方 | 貼地三角形 | 路邊的東西 | 路磚 | 紅線 | 水溝蓋 | 擋土牆 | 每塊 ms：路邊、判定＋牆 |\n|---|---|---|---|---|---|---|---|');
+console.log('| 地方 | 完全相同的圖磚 | 貼地三角形 | 路邊的東西 | 路磚 | 紅線 | 水溝蓋 | 擋土牆 | 每塊 ms：路邊、判定＋牆 |\n|---|---|---|---|---|---|---|---|---|');
 for (const [name, [lat, lon]] of Object.entries(Places)) {
 	const cx = Math.floor((lon + 180) / 360 * 65536), cy = Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 65536), sums = [0, 1].map(() => ({triangles: 0, things: 0, paving_stones: 0, red_paint: 0, drain_grate: 0, road: 0, more: 0}));
-	let length = 0, highest = 0, tiles = 0; const list = [];
+	let length = 0, highest = 0, tiles = 0, same = 0; const list = [];
 	for (let y = cy - half; y <= cy + half; y++) for (let x = cx - half; x <= cx + half; x++) {
 		tiles++;
 		for (const k of [0, 1, 0, 1]) {   // the first of each only warms up
 			const tile = await build(x, y, k === 1).catch(error => { if (process.env.LIST) console.log(error); return null; });
 			if (!tile) continue;
-			const sum = tile.isCounted = sums[k];
-			sum.pending = tile;
+			sums[k].pending = tile;
 		}
+		same += sums[0].pending !== undefined && sums[0].pending.hash === sums[1].pending?.hash;
 		for (const sum of sums) {
 			const tile = sum.pending; delete sum.pending;
 			if (!tile) continue;
@@ -79,6 +82,6 @@ for (const [name, [lat, lon]] of Object.entries(Places)) {
 		}
 	}
 	const both = (key, d = 0) => `${(sums[0][key]).toFixed(d)} → ${(sums[1][key]).toFixed(d)}`;
-	console.log(`| ${name} | ${both('triangles')} | ${both('things')} | ${both('paving_stones')} | ${both('red_paint')} | ${both('drain_grate')} | ${length.toFixed(0)} m，最高 ${highest.toFixed(1)} | ${(sums[0].road / tiles).toFixed(0)} → ${(sums[1].road / tiles).toFixed(0)}＋${(sums[1].more / tiles).toFixed(1)} |`);
+	console.log(`| ${name} | ${same}／${tiles} | ${both('triangles')} | ${both('things')} | ${both('paving_stones')} | ${both('red_paint')} | ${both('drain_grate')} | ${length.toFixed(0)} m，最高 ${highest.toFixed(1)} | ${(sums[0].road / tiles).toFixed(0)} → ${(sums[1].road / tiles).toFixed(0)}＋${(sums[1].more / tiles).toFixed(1)} |`);
 	if (process.env.LIST) console.log(list.sort((a, b) => b[0] - a[0]).filter((_, i) => i % 12 === 0).slice(0, 12).map(([h, at]) => `${h.toFixed(1)}@${at}`).join('  '));
 }

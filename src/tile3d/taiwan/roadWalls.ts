@@ -185,7 +185,20 @@ export default async function getRoadWalls({
 	const withSidewalk = new Set(ways.filter(({descriptor}) => descriptor.side && descriptor.pathType === 'footway').map(({points}) => getKey(points)));
 	const plan = new StreetPlan(roads.map(({points, half}) => ({points, halfWidth: half, hint: {sidewalk: withSidewalk.has(getKey(points)) || null}})), settlement, scale, size, {steady});
 	const [far, step] = [Math.ceil(rule.deepest) + 1, 1];
-	const reach = rule.room + far;
+	const ask = async (positions: number[]): Promise<Float64Array> => positions.length === 0 ? new Float64Array(0) :
+		await getHeights(Float64Array.from(positions, v => v * scale));
+	const rows = roads.filter(({descriptor}) => TownClasses.includes(descriptor.roadClass!)).flatMap(({points}) => [1, -1]
+		.flatMap(side => getRows(points, side, widest.get(getKey(points))! + rule.room, size)));
+	const margin = 2 * Step * Even;
+	// First only whether there is a hill: most roads have none
+	const candidates = rows.flatMap(row => row).filter(({x, z}) =>
+		x > -margin && z > -margin && x < size + margin && z < size + margin && plan.getAt(x, z) === 'village');
+	const first = await ask(candidates.flatMap(({x, z, nx, nz}) => [x - nx * rule.room, z - nz * rule.room, x + nx * (rule.over - rule.room), z + nz * (rule.over - rule.room)]));
+
+	if (!candidates.some((_, i) => first[i * 2 + 1] - first[i * 2] >= rule.slope * rule.over)) {
+		return null;
+	}
+
 	const segments = new Grid<Way>();
 	const fences = new Grid<Way>();
 	const outlines = new Grid<{points: Point[]; isHouse: boolean}>();
@@ -245,15 +258,6 @@ export default async function getRoadWalls({
 
 		return true;
 	};
-	const ask = async (positions: number[]): Promise<Float64Array> => positions.length === 0 ? new Float64Array(0) :
-		await getHeights(Float64Array.from(positions, v => v * scale));
-	const rows = roads.filter(({descriptor}) => TownClasses.includes(descriptor.roadClass!)).flatMap(({points}) => [1, -1]
-		.flatMap(side => getRows(points, side, widest.get(getKey(points))! + rule.room, size)));
-	const margin = 2 * Step * Even;
-	// First only whether there is a hill: most roads have none
-	const candidates = rows.flatMap(row => row).filter(({x, z}) =>
-		x > -margin && z > -margin && x < size + margin && z < size + margin && plan.getAt(x, z) === 'village');
-	const first = await ask(candidates.flatMap(({x, z, nx, nz}) => [x - nx * rule.room, z - nz * rule.room, x + nx * (rule.over - rule.room), z + nz * (rule.over - rule.room)]));
 	const beside = new Set(candidates.filter((place, i) => first[i * 2 + 1] - first[i * 2] >= rule.slope * rule.over && isFree(place)));
 	const places = Array.from(beside);
 	const ground = await ask(places.flatMap(({x, z, nx, nz}) => Array.from({length: far + 1}, (_, d) => [x + nx * d, z + nz * d]).flat()));
