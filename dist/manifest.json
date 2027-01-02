@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "2b8e6b15e903399d",
+  "build": "d2565233c9db23ac",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -142,7 +142,9 @@
     "loadFineLand",
     "loadLandHeights",
     "mapmoorInfo",
+    "mappedDrainRule",
     "mayStand",
+    "measureLand",
     "moleRule",
     "movePolesOffRoads",
     "moveShore",
@@ -158,6 +160,7 @@
     "readVectorTileLayers",
     "readWallWater",
     "readWaterMap",
+    "roadDrainRule",
     "setSkeletonBuilder",
     "shoreRule",
     "stackArmour",
@@ -176,9 +179,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 674876,
-      "gzip": 241871,
-      "sha256": "cd86e52d16ab1be670fff6bed063252f4413de0c276416182a71253cccd8fff9"
+      "bytes": 679040,
+      "gzip": 243452,
+      "sha256": "82b5ac084ba06698daa8e614d9def8b956caf0b29b384f50a4652d9514557300"
     },
     "loader.js": {
       "bytes": 8946,
@@ -241,9 +244,9 @@
       "sha256": "a20e045bc50c62d74b9910e260107308594958ee856576a6830b3059214db60a"
     },
     "neighbours.d.ts": {
-      "bytes": 13122,
-      "gzip": 4452,
-      "sha256": "ef91279aa38bd94d838354dd31d2345d3f1521bc4726e4ef77b0d9b24b9f5f45"
+      "bytes": 15675,
+      "gzip": 5216,
+      "sha256": "1b8a11511a2fae4308a358c5b663b369b61246dd5cb760311fb316fc80c4fd2c"
     },
     "placement.d.ts": {
       "bytes": 2995,
