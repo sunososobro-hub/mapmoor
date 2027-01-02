@@ -1,9 +1,14 @@
 // The comparison of two cuts of the map (tools/map/compare.mjs) has to see what is wrong with a cut, and only that.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {gunzipSync, gzipSync} from 'node:zlib';
 import {createRequire} from 'node:module';
-import {changesBeyondNumbers, compareArchives, compareTiles, countLayer, differentBeyond, hasKey, hasLayer, holdingMore, readArchive} from '../tools/map/compare.mjs';
+import {changesBeyondNumbers, changesByLayer, compareArchives, compareTiles, countLayer, differentBeyond, hasKey, hasLayer, holdingMore, readArchive} from '../tools/map/compare.mjs';
 import {sizeIn} from '../tools/map/sizes.mjs';
 
 type Pbf = {finish(): Uint8Array; writeVarint(value: number): void};
@@ -186,4 +191,80 @@ test('what a tag and a layer weigh in a tile', () => {
 	assert.equal(layer.things, 1);
 	assert.ok(layer.bytes > 10, String(layer.bytes));
 	assert.deepEqual(sizeIn(raw([road(1)]), [['highways', 'name'], ['gate']]), {bytes: 0, things: 0});
+});
+
+/** The check of map.yml itself, as it is run: passes or not, and what it says */
+function gate(before: [number, Buffer][], after: [number, Buffer][], ...options: string[]): {passes: boolean; report: string} {
+	const folder = mkdtempSync(join(tmpdir(), 'compare-'));
+	try {
+		const files = [before, after].map((tiles, i) => {
+			const file = join(folder, `${i}.pmtiles`);
+			writeFileSync(file, archive(tiles.map(([id, bytes]) => [id, 1, bytes])));
+			return file;
+		});
+		const run = spawnSync(process.execPath, [fileURLToPath(new URL('../tools/map/compare.mjs', import.meta.url)), ...files, ...options], {encoding: 'utf8'});
+		assert.equal(run.stderr, '');
+		return {passes: run.status === 0, report: run.stdout};
+	} finally {
+		rmSync(folder, {recursive: true, force: true});
+	}
+}
+
+/** One tile with several layers */
+const layered = (layers: Record<string, Road[]>): Buffer => gzipSync(Buffer.concat(Object.entries(layers).map(([name, things]) => gunzipSync(tile(things, {name})))));
+const listed = ['--may-differ', 'water:1', '--changed-layer', 'woodType'];
+const wood = (id: number): Road => road(id, {tags: {type: {string_value: 'forest'}}});
+const sea = (id: number, more: Partial<Road> = {}): Road => road(id, {tags: {type: {string_value: 'water'}}, geometry: [9, 2, 2, 10, 4, 20], ...more});
+
+test('a layer in the list of changed rules may differ, and how much is said', () => {
+	const before: [number, Buffer][] = [[1, layered({highways: [road(1)], woodType: [wood(5)]})], [2, layered({woodType: [wood(5)]})], [3, layered({highways: [road(1)]})]];
+	// other wood in one tile, a tile that was there for the wood alone is gone, and another is there for it alone
+	const after: [number, Buffer][] = [[1, layered({highways: [road(1)], woodType: [wood(6), wood(7)]})], [3, layered({highways: [road(1)]})], [4, layered({woodType: [wood(8)]})]];
+	const {passes, report} = gate(before, after, ...listed);
+	assert.ok(passes, report);
+	assert.match(report, /\| `woodType` \| 3 \| 2 \| 3 \|/);
+	assert.match(report, /內容不同的格子：0。/);
+	assert.equal(gate(before, after, '--may-differ', 'water:1').passes, false, 'without the list');
+	assert.equal(gate(before, after, '--may-differ', 'water:1', '--changed-layer', '').passes, false, 'an empty list is none');
+});
+
+test('one thing outside of the list stops the cut, and the layer is named', () => {
+	const before: [number, Buffer][] = [[1, layered({highways: [road(1), road(2)], woodType: [wood(5)]})]];
+	const after: [number, Buffer][] = [[1, layered({highways: [road(1), road(3)], woodType: [wood(6)]})]];
+	const {passes, report} = gate(before, after, ...listed);
+	assert.equal(passes, false);
+	assert.match(report, /\*\*登記以外還不同的圖層\*\*：`highways` 1 格（消失 1、新增 1）/);
+
+	// added buildings and woods that only have other numbers are a difference here, as ever
+	for (const name of ['buildings', 'woodFill']) {
+		const house = (way: number): Road => road(way * 10 + 2, {tags: {osmId: {sint_value: way}}, geometry: road(1).geometry});
+		assert.equal(gate([[1, layered({[name]: [house(4_000_000_007)]})]], [[1, layered({[name]: [house(4_000_000_006)]})]], ...listed).passes, false, name);
+	}
+
+	const own: [number, Buffer] = [1, layered({highways: [road(1)]})];
+	assert.equal(gate([own, [2, layered({highways: [road(1)], woodType: [wood(5)]})]], [own], ...listed).passes, false, 'a tile with more than that is gone');
+	assert.equal(gate([own], [own, [2, layered({highways: [road(1)], woodType: [wood(5)]})]], ...listed).passes, false, 'a tile with more than that is new');
+});
+
+test('water of the coast with other numbers only is no difference with the list; another shape counts up to the limit', () => {
+	const pairs = (things: Road[]): [number, Buffer][] => [1, 2, 3].map(id => [id, layered({highways: [road(1)], water: [things[id - 1]]})]);
+	const before = pairs([sea(180), sea(182), sea(184)]);
+
+	const numbers = gate(before, pairs([sea(120), sea(122), sea(124)]), '--may-differ', 'water:0', '--changed-layer', 'woodType');
+	assert.ok(numbers.passes, numbers.report);
+	assert.match(numbers.report, /海面只差流水編號（不算）：3 格。海面形狀或標籤真的變了：0 格。/);
+	assert.equal(gate(before, pairs([sea(120), sea(122), sea(124)]), '--may-differ', 'water:0').passes, false, 'without the list they count as before');
+
+	const moved = {geometry: [9, 2, 2, 10, 5, 20]};
+	const one = gate(before, pairs([sea(120, moved), sea(122), sea(124)]), ...listed);
+	assert.ok(one.passes, one.report);
+	assert.match(one.report, /海面形狀或標籤真的變了：1 格。/);
+	assert.equal(gate(before, pairs([sea(120, moved), sea(122, moved), sea(124)]), ...listed).passes, false, 'two tiles, at most one');
+	assert.equal(gate(before, pairs([sea(120, {tags: {type: {string_value: 'pond'}}}), sea(122, moved), sea(124)]), ...listed).passes, false, 'another tag counts too');
+	// a pond of OpenStreetMap has a number of its own: another one is a difference
+	const pond = (id: number): Road => road(id, {tags: {type: {string_value: 'water'}, osmId: {sint_value: 9}}});
+	assert.equal(gate(pairs([pond(1), pond(2), pond(3)]), pairs([pond(4), pond(5), pond(6)]), ...listed).passes, false);
+
+	const old = readArchive(archive([[1, 1, layered({water: [sea(180)]})]]));
+	assert.deepEqual(changesByLayer(old, readArchive(archive([[1, 1, layered({water: [sea(120)]})]])), [1], {unnumbered: true}), {});
 });
