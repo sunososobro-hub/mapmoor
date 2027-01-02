@@ -6,7 +6,7 @@ import {close, getArea, getDisc, getPieces, getRings, getStrip, grow, intersect,
 
 export {
 	createBanks, createGroundBuilder, createLaneGraph, createMapObjects, createMapRoadSpace, createPowerlines, createRoadSpace, createRoadSurface,
-	createStreet, keepOffRoads, movePolesOffRoads
+	createRoadWalls, createStreet, getRoadWallDefaults, getVillageDefaults, keepOffRoads, movePolesOffRoads
 } from './tile3d/roadParts.ts';
 export {cutInCell, isCellChanged, useEarthworks} from './earthworks/earthworksCutter.ts';
 export {joinLaneGraphs, packLaneGraph, unpackLaneGraph} from './tile3d/taiwan/laneData.ts';

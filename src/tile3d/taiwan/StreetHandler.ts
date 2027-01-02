@@ -7,6 +7,7 @@ import Tile3DProjectedGeometryBuilder from '../builders/Tile3DProjectedGeometryB
 import {Tile3DRingType} from '../builders/Tile3DRing.ts';
 import WireGroupBuilder from '../builders/WireGroupBuilder.ts';
 import {getOwnMaterial, GroundMaterial, GroundSettings, isPartOfGround, PavementSize, SlabSize} from '../groundMaterials.ts';
+import type {Settlement, SettlementMap} from '../../settlement.ts';
 import {NodeType} from '../../powerline-graph/PowerlineNode.ts';
 import Vec2 from '../../math/Vec2.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
@@ -24,6 +25,7 @@ import {RoadShape} from './roadShape.ts';
 import getRoadside, {RoadsideType} from './roadside.ts';
 import RoadSpace from './roadSpace.ts';
 import getPaving, {Paving} from './sidewalks.ts';
+import StreetPlan, {DefaultVillage, getLuck, type VillageRules} from './streetPlan.ts';
 import {getParkedScooters} from './streetRows.ts';
 import {getStreetTreeInstance, getStreetTrees} from './streetTrees.ts';
 import {getBuildingTest, getDensityMap, TownClasses} from './townDensity.ts';
@@ -52,6 +54,8 @@ const PoleWallClearance = 1.2;
 const PoleMappedClearance = 25;
 /** Wires, only in the test area: between neighbors on the same road, not over a gap where a pole is missing */
 const WireMaxSpan = PoleSpacing * 1.5;
+/** Where the wires hang on a pole of the usual size (WireGroupBuilder) */
+const WireHeight = 9.01;
 /**
  * Scooters parked at the roadside: a place every so often, up to a few side by side, each square to the road in a
  * painted bay. Half their width and length, the size of a bay, and how near a building has to be
@@ -93,6 +97,8 @@ interface Path {
 	/** For cars, of any class */
 	isRoadway: boolean;
 	pathClass?: string;
+	/** What the map itself says: it has a sidewalk */
+	hasSidewalk?: boolean;
 }
 
 function getSegmentDistance(x: number, z: number, [ax, az]: [number, number], [bx, bz]: [number, number]): number {
@@ -134,6 +140,26 @@ export interface StreetSettings {
 	houseWidth: number;
 	/** In the units of the tile: on a steep face that was cut behind a house nothing stands (#120) */
 	isFace?: ((x: number, z: number) => boolean) | null;
+	/** What kind of place this is (#162). Left out: all of it is a town, as it always was */
+	settlement?: SettlementMap | null;
+	village?: Partial<VillageRules>;
+}
+
+/** One of the plain poles of a village: a few have a transformer, half of them lean the other way, and no two are quite as high */
+export function getPlainPole(x: number, z: number, {transformers, poleSize}: VillageRules, rotation: number): {
+	type: 'plainPole' | 'plainPoleTransformer'; rotation: number; scale: number;
+} {
+	return {
+		type: getLuck(x, z, 2) < transformers ? 'plainPoleTransformer' : 'plainPole',
+		rotation: rotation + (getLuck(x, z, 3) < 0.5 ? Math.PI : 0),
+		scale: 1 + (getLuck(x, z, 4) * 2 - 1) * poleSize
+	};
+}
+
+/** Of what stands on the sidewalks of a town so much is left. What people leave lying about is everywhere */
+function getRoadsideShare(type: RoadsideType, settlement: Settlement, {lamps}: VillageRules): number {
+	return settlement === 'town' ? 1 : type === 'transformerBox' || type === 'mailboxPair' ? 0 :
+		type === 'streetLamp' ? settlement === 'village' ? lamps : 0 : 1;
 }
 
 const toWorld = ({x, z, fx, fz}: StreetLot, localX: number, localZ: number): [number, number] =>
@@ -142,7 +168,7 @@ const toWorld = ({x, z, fx, fz}: StreetLot, localX: number, localZ: number): [nu
 export default class StreetHandler implements Handler {
 	private readonly colors: number[];
 	private mercatorScale: number = 1;
-	private poles: {x: number; z: number; rotation: number; y: number; type?: 'flowerPot' | 'tree' | 'shrubbery' | 'trafficLight' | RoadsideType; scale?: number}[] = [];
+	private poles: {x: number; z: number; rotation: number; y: number; type?: 'plainPole' | 'plainPoleTransformer' | 'flowerPot' | 'tree' | 'shrubbery' | 'trafficLight' | RoadsideType; scale?: number}[] = [];
 
 	private wires: [StreetHandler['poles'][number], StreetHandler['poles'][number]][] = [];
 
@@ -166,6 +192,14 @@ export default class StreetHandler implements Handler {
 		this.colors = Array.from({length: settings.scooterColors}, (_, c) => c);
 	}
 
+	/** Null: no place is asked for what it is */
+	private plan: StreetPlan | null = null;
+	private village: VillageRules = DefaultVillage;
+
+	private isTown(x: number, z: number): boolean {
+		return this.plan === null || this.plan.getAt(x, z) === 'town';
+	}
+
 	private isOnFace(x: number, z: number): boolean {
 		return this.settings.isFace?.(x * this.mercatorScale, z * this.mercatorScale) ?? false;
 	}
@@ -185,7 +219,8 @@ export default class StreetHandler implements Handler {
 		const isWanted = (x: number, z: number): boolean => x >= 0 && z >= 0 && x <= size && z <= size &&
 			isNearBuilding(x, z);
 		// Not across the open mouth of a side street, where the edge of the road goes round the corner
-		const isAtEdge = (x: number, z: number): boolean => isWanted(x, z) && !(this.roadShape?.getDepth(x, z) > GutterWidth * 1.5);
+		const isAtEdge = (x: number, z: number): boolean => isWanted(x, z) && this.isTown(x, z) &&
+			!(this.roadShape?.getDepth(x, z) > GutterWidth * 1.5);
 
 		return [
 			...getGutters(paths, isAtEdge).map(line => ({line, width: GutterWidth, repeat: 1, material: <const>'drain_grate'})),
@@ -348,7 +383,7 @@ export default class StreetHandler implements Handler {
 				return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < half;
 			});
 
-		return getRedLines(this.getKerbLines(), isPaved);
+		return getRedLines(this.getKerbLines(), (x, z) => isPaved(x, z) && this.isTown(x, z));
 	}
 
 	private createRedLines(): Tile3DFeature[] {
@@ -386,7 +421,8 @@ export default class StreetHandler implements Handler {
 			buildings,
 			paths.filter(path => path.isFootway && path.pathClass !== 'cycleway' && !roads.has(getKey(path))).map(path => path.points),
 			this.collection.areas.filter(({descriptor}) => descriptor.type === 'pavement')
-				.flatMap(({rings}) => rings.map(({nodes}) => toPoints(nodes)))
+				.flatMap(({rings}) => rings.map(({nodes}) => toPoints(nodes))),
+			({x, z}) => !this.isTown(x, z)
 		);
 	}
 
@@ -432,7 +468,7 @@ export default class StreetHandler implements Handler {
 			}));
 
 			features.push(...new WireGroupBuilder().build(
-				{start, end}, ends[0].y * this.mercatorScale, ends[1].y * this.mercatorScale, this.mercatorScale
+				{start, end}, ...<[number, number]>ends.map(({y, scale = 1}) => (y + WireHeight * (scale - 1)) * this.mercatorScale), this.mercatorScale
 			));
 		}
 
@@ -623,12 +659,15 @@ export default class StreetHandler implements Handler {
 				const dx = (bx - ax) / length;
 				const dz = (bz - az) / length;
 
-				for (; position < length; position += PoleSpacing) {
+				for (let next = 0; position < length; position += next) {
 					const x = ax + dx * position - dz * side * offset;
 					const z = az + dz * position + dx * side * offset;
+					const isTown = this.isTown(x, z);
+
+					next = isTown ? PoleSpacing : this.village.poleSpacing * (1 + (getLuck(x, z, 1) * 2 - 1) * this.village.poleJitter);
 
 					if (fits(x, z)) {
-						const pole = {x, z, rotation: Math.atan2(dx, dz), y: 0};
+						const pole = {x, z, rotation: Math.atan2(dx, dz), y: 0, ...(!isTown && getPlainPole(x, z, this.village, Math.atan2(dx, dz)))};
 
 						if (previous && this.canStringWire(previous, pole, blocked)) {
 							this.wires.push([previous, pole]);
@@ -654,7 +693,7 @@ export default class StreetHandler implements Handler {
 
 		this.paving.medians.forEach(([x, z]) => medians.add([x, z], x, z, x, z));
 
-		const isClear = ({x, z, type}: StreetHandler['poles'][number]): boolean => type !== undefined ||
+		const isClear = ({x, z, type}: StreetHandler['poles'][number]): boolean => type !== undefined && !type.startsWith('plainPole') ||
 			!Array.from(medians.find(x - reach, z - reach, x + reach, z + reach)).some(([mx, mz]) => Math.hypot(mx - x, mz - z) < reach);
 
 		this.poles = this.poles.filter(isClear);
@@ -831,11 +870,23 @@ export default class StreetHandler implements Handler {
 				isFootway: descriptor.pathType === 'footway' || descriptor.pathType === 'cycleway',
 				isRoadway: descriptor.pathType === 'roadway',
 				pathClass: isPartOfGround(descriptor) ? undefined : descriptor.roadClass,
+				hasSidewalk: !!descriptor.side && descriptor.pathType === 'footway',
 				oneway: descriptor.pathType !== 'roadway' ? 0 : descriptor.lanesBackward === 0 ? 1 : descriptor.lanesForward === 0 ? -1 : 0
 			});
 		}
 
 		return paths;
+	}
+
+	private getPlan(paths: Path[], size: number): StreetPlan {
+		// The sidewalk of a road comes as a wider path over the same points
+		const getKey = ({points}: Path): string => [points[0], points[points.length - 1]].flat().map(Math.round).join();
+		const withSidewalk = new Set(paths.filter(({hasSidewalk}) => hasSidewalk).map(getKey));
+
+		return new StreetPlan(
+			paths.filter(({isRoadway}) => isRoadway).map(path => ({...path, hint: {sidewalk: withSidewalk.has(getKey(path)) || null}})),
+			this.settings.settlement, this.mercatorScale, size, this.village
+		);
 	}
 
 	/** Everything but the scooters of shops and harbours, which come after */
@@ -845,6 +896,11 @@ export default class StreetHandler implements Handler {
 		const roads = paths.filter(path => path.roadClass !== null);
 		const roadDensity = getDensityMap(roads, size);
 		const isNearBuilding = getBuildingTest(this.collection.areas, this.mercatorScale);
+
+		if (this.settings.settlement) {
+			this.village = {...DefaultVillage, ...this.settings.village};
+			this.plan = this.getPlan(paths, size);
+		}
 
 		this.drains = this.createDrains(paths, isNearBuilding, size);
 
@@ -869,7 +925,8 @@ export default class StreetHandler implements Handler {
 			size,
 			(x, z) => isNearBuilding(x, z) && roadDensity(x, z) > UrbanDensity,
 			this.getForecourtRule(paths),
-			this.settings.isFace ? (x, z): boolean => this.isOnFace(x, z) : null
+			this.settings.isFace ? (x, z): boolean => this.isOnFace(x, z) : null,
+			this.plan && {isTown: (x, z) => this.isTown(x, z), isVillage: (x, z) => this.plan.getAt(x, z) === 'village', ...this.village}
 		);
 		this.clearMedians();
 		// Before the trees and scooters: those make room for them
@@ -883,7 +940,8 @@ export default class StreetHandler implements Handler {
 			blocked.some(polygon => isInsidePolygon(x, z, polygon)), size);
 		this.poles.push(...lights.map(light => ({...light, y: 0, type: <const>'trafficLight'})));
 		// The scooters come later and keep clear of these
-		this.poles.push(...getRoadside(paths, [...this.paving.walks, ...this.paving.yards, ...this.paving.tiled], blocked, this.poles, size)
+		this.poles.push(...getRoadside(paths, [...this.paving.walks, ...this.paving.yards, ...this.paving.tiled], blocked, this.poles, size,
+			this.plan && ((type, x, z): number => getRoadsideShare(type, this.plan.getAt(x, z), this.village)))
 			.map(thing => ({...thing, y: 0})));
 		this.poles.push(...getStreetTrees(paths, blocked, this.poles, size)
 			// in town only, like the poles: a country road is not lined with them

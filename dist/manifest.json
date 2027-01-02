@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "40bbbf87b744bcc6",
+  "build": "02bc31d67d9f9243",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -54,6 +54,7 @@
     "createPowerlines",
     "createRoadSpace",
     "createRoadSurface",
+    "createRoadWalls",
     "createSeaWalls",
     "createShoreGround",
     "createSnowMap",
@@ -114,6 +115,7 @@
     "getReach",
     "getRoadBridges",
     "getRoadStrips",
+    "getRoadWallDefaults",
     "getSeaWallTypes",
     "getSettlement",
     "getSettlementDefaults",
@@ -127,6 +129,7 @@
     "getSurroundings",
     "getTilesToAsk",
     "getToneSources",
+    "getVillageDefaults",
     "getWaterMap",
     "getYearlyRain",
     "harbourRoadRule",
@@ -179,9 +182,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 679911,
-      "gzip": 243681,
-      "sha256": "b4c4cf6c49965bb1cac11246ee5b9c28eeedd67f4924388d86a6f971c3f8c618"
+      "bytes": 691305,
+      "gzip": 248134,
+      "sha256": "9f1798c716e6f7374d0c7d918f5f9b7f1e3fe267baaa84bfed1b2e5147873511"
     },
     "loader.js": {
       "bytes": 8946,
@@ -204,9 +207,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 21456,
-      "gzip": 7295,
-      "sha256": "088fca937812c81ef815de4a8d31bde5a4f845dd522001ea28cf4c9f70b364e8"
+      "bytes": 25374,
+      "gzip": 8503,
+      "sha256": "e4641252e13adf3a7c805687ae17af5c488dd5c98c477e9232c1b74796bcb148"
     },
     "buildings.d.ts": {
       "bytes": 20082,
