@@ -1,6 +1,7 @@
 import {
 	Approach, ArrowLength, BarLength, BoxRearLine, Exits, getApproach, getCrossing, getExits, getLaneExits, getPlainEnd, isShortLink, StopWidth
 } from './approach.ts';
+import {ClearInset} from './roadEdge.ts';
 import {Arm, Point, RoadNode} from './roadNetwork.ts';
 
 export {getLaneExits, isShortLink, MinLink} from './approach.ts';
@@ -18,6 +19,20 @@ export interface Paint {
 	width: number | null;
 }
 
+/**
+ * A stop line with the box behind it, which reaches over the place of drains and red lines at the edge of the road. Where there are some, it
+ * ends at the white line along the edge instead (#153)
+ */
+export interface StopPaint {
+	/** Its pieces in the list of all paint: the first one, and how many */
+	index: number;
+	count: number;
+	/** What it covers of the edge of the road, on the left and on the right of who waits there. Null on the side of the other lanes */
+	edges: [Point[] | null, Point[]];
+	/** The same pieces, drawn back from the left or the right edge */
+	draw(isLeftTaken: boolean, isRightTaken: boolean): Paint[];
+}
+
 export interface ArmPaint {
 	/** Meters from the node to where the lane lines begin */
 	end: number;
@@ -33,6 +48,8 @@ interface Box {
 }
 
 const BarWidth = 0.4;
+/** From the edge of the road to the end of a stop line */
+const StopInset = 0.2;
 const BarStep = 0.9;
 const BarEdgeGap = 0.3;
 /** Bars go on beyond the lanes where the corner opens, up to this far */
@@ -77,6 +94,14 @@ export function getArrow({left, ahead, right}: Exits): Point[][] {
 	return outlines;
 }
 
+/** The ground a piece of paint takes, as strips. The bars of a crossing take the gaps between them too */
+export function getTakenGround({points, width}: Paint): {line: Point[]; width: number} {
+	const isBar = width === BarWidth && points.length === 2 &&
+		Math.abs(Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]) - BarLength) < 1e-6;
+
+	return {line: points, width: isBar ? BarStep : width};
+}
+
 const getBox = ([ax, az]: Point, [bx, bz]: Point, width: number): Box => {
 	const length = Math.hypot(bx - ax, bz - az);
 
@@ -96,8 +121,9 @@ export default function getJunctionPaint(
 	network: RoadNode[],
 	isPaved: (x: number, z: number) => boolean,
 	size: number
-): {paint: Paint[]; arms: Map<Arm, ArmPaint>} {
+): {paint: Paint[]; arms: Map<Arm, ArmPaint>; stops: StopPaint[]} {
 	const paint: Paint[] = [];
+	const stops: StopPaint[] = [];
 	const arms = new Map<Arm, ArmPaint>();
 	const crossings = new Map<RoadNode, Set<RoadNode>>();
 	/** Of each crossing, so that two of them never lie over each other */
@@ -126,7 +152,7 @@ export default function getJunctionPaint(
 
 	flares.forEach(add => add());
 
-	return {paint, arms};
+	return {paint, arms, stops};
 
 	/** How much of the arm it takes */
 	function paintApproach(arm: Arm, {start, length, at, incoming, outgoing, inner, laneWidth, stop, rear, arrows}: Approach): number {
@@ -171,23 +197,43 @@ export default function getJunctionPaint(
 			return start + BarLength + 0.3;
 		}
 
-		const [from, to] = [outgoing > 0 ? inner + 0.1 : inner + 0.2, half - 0.2];
 		const getLane = (i: number): number => inner + laneWidth * (i + 0.5);
+		const drawStop = (isLeftTaken: boolean, isRightTaken: boolean): Paint[] => {
+			const from = outgoing > 0 ? inner + 0.1 : inner + (isLeftTaken ? ClearInset : StopInset);
+			const to = half - (isRightTaken ? ClearInset : StopInset);
+			const pieces: Paint[] = [{points: [at(stop, from), at(stop, to)], width: StopWidth}];
 
-		paint.push({points: [at(stop, from), at(stop, to)], width: StopWidth});
+			if (rear !== null) {
+				pieces.push({points: [at(rear, from), at(rear, to)], width: BoxRearLine});
+				[from + BoxLine / 2, to - BoxLine / 2].forEach(side => pieces.push({points: [at(stop, side), at(rear, side)], width: BoxLine}));
 
-		if (rear !== null) {
-			paint.push({points: [at(rear, from), at(rear, to)], width: BoxRearLine});
-			[from + BoxLine / 2, to - BoxLine / 2].forEach(side => paint.push({points: [at(stop, side), at(rear, side)], width: BoxLine}));
+				for (let i = 0; i < incoming; i++) {
+					// In the middle of what is left of the lane
+					const shift = (Number(isLeftTaken && i === 0) - Number(isRightTaken && i === incoming - 1)) * (ClearInset - StopInset) / 2;
 
-			for (let i = 0; i < incoming; i++) {
-				for (const {line: stroke, width} of Scooter) {
-					paint.push({
-						points: stroke.map(([u, v]) => at(rear - 0.7 - v * ScooterLength, getLane(i) + u * ScooterWidth)), width
-					});
+					for (const {line: stroke, width} of Scooter) {
+						pieces.push({
+							points: stroke.map(([u, v]) => at(rear - 0.7 - v * ScooterLength, getLane(i) + shift + u * ScooterWidth)), width
+						});
+					}
 				}
 			}
-		}
+
+			return pieces;
+		};
+		const getEdge = (side: number): Point[] => {
+			const [near, far] = [stop - StopWidth / 2, rear === null ? stop + StopWidth / 2 : rear + BoxRearLine / 2];
+			const clear = side - Math.sign(side) * ClearInset;
+
+			return [at(near, clear), at(far, clear), at(far, side), at(near, side)];
+		};
+		const pieces = drawStop(false, false);
+
+		stops.push({
+			index: paint.length, count: pieces.length, draw: drawStop,
+			edges: [outgoing > 0 ? null : getEdge(inner), getEdge(half)]
+		});
+		paint.push(...pieces);
 
 		if (arrows !== null) {
 			getLaneExits(incoming, getExits(arm, getCrossing(arm.node, crossings))).forEach((exits, i) => {

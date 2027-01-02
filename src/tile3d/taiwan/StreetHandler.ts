@@ -17,7 +17,9 @@ import {isInsidePolygon} from './geometry.ts';
 import {getGutters, getManholes, GutterWidth, ManholeSize} from './gutters.ts';
 import getHarbourScooters from './harbourScooters.ts';
 import {getFlowerPots} from './pots.ts';
-import getRedLines, {RedLineWidth} from './redLines.ts';
+import {getTakenGround, Paint} from './junctionPaint.ts';
+import getRedLines from './redLines.ts';
+import {getEdgeLine, leaveOut, Outlines, RedLineGap, RedLineWidth} from './roadEdge.ts';
 import {RoadShape} from './roadShape.ts';
 import getRoadside, {RoadsideType} from './roadside.ts';
 import RoadSpace from './roadSpace.ts';
@@ -68,6 +70,13 @@ const ScooterSpot = 9;
 const ScooterProbability = 0.6;
 const ScooterGroup = 3;
 const ScooterHouseReach = 5;
+/** Pieces of a red line or of the covers of a drain that are shorter than this are left out */
+const MinEdgePiece = 0.5;
+/** Between a red line and white paint across the road: less than stop lines leave (`ClearInset`). And the white line beside it */
+const PaintGap = 0.02;
+const EdgeLineGap = 0.01;
+/** What may be missing of the asphalt between covers and a red line: outlines are kept in whole millimeters, corners a centimeter wider */
+const EdgeTolerance = 0.015;
 /** No two this close share a color */
 const ScooterColorReach = 6;
 /** The same for scooters side by side before the shops of a street, where many more stand */
@@ -98,13 +107,13 @@ function getOutlineDistance(x: number, z: number, polygon: [number, number][]): 
 	return Math.min(...polygon.slice(1).map((b, i) => getSegmentDistance(x, z, polygon[i], b)));
 }
 
-type Outlines = {points: [number, number][]}[][];
+type ShoreOutlines = {points: [number, number][]}[][];
 
 /** The shore on one tile, in the units of the tile: closed outlines, holes among them */
 export interface HarbourShore {
-	water: Outlines;
-	basins: Outlines;
-	ports: Outlines;
+	water: ShoreOutlines;
+	basins: ShoreOutlines;
+	ports: ShoreOutlines;
 }
 
 /** A house along a street: the middle of its front, and the way that faces. Meters */
@@ -150,7 +159,9 @@ export default class StreetHandler implements Handler {
 		private readonly roadShape: Pick<RoadShape, 'getDepth'> = null,
 		private readonly getKerbLines: () => [number, number][][] = (): [number, number][][] => [],
 		/** Water and harbours, for the scooters along them (harbourScooters.ts) */
-		private readonly shore: HarbourShore = null
+		private readonly shore: HarbourShore = null,
+		/** Draws the paint across the road back from what lies along its edge, and tells what is painted (RoadSurfaceHandler) */
+		private readonly clearEdges: (isTaken: (outline: [number, number][]) => boolean) => Paint[] = (): Paint[] => []
 	) {
 		this.colors = Array.from({length: settings.scooterColors}, (_, c) => c);
 	}
@@ -185,7 +196,7 @@ export default class StreetHandler implements Handler {
 	private createDrain({line, width, repeat, material}: StreetHandler['drains'][number]): Tile3DFeature {
 		const builder = new Tile3DProjectedGeometryBuilder(this.settings.ground.materialNumbers);
 
-		builder.setZIndex(ZIndexMap.Drain);
+		builder.setZIndex(material === 'drain_grate' ? ZIndexMap.DrainCover : ZIndexMap.Drain);
 		builder.addRing(Tile3DRingType.Outer, line.map(([x, z]) => new Vec2(x * this.mercatorScale, z * this.mercatorScale)));
 		builder.addPath({
 			width: width * this.mercatorScale,
@@ -229,8 +240,80 @@ export default class StreetHandler implements Handler {
 		return features;
 	}
 
+	private redLines: [number, number][][] = [];
+
+	/**
+	 * Covers, red lines and white paint share the edge of the road (#153): the white stop lines end before the other two, a red line stops at
+	 * white paint, and covers that do not run along the kerb end before they reach a red line
+	 */
+	private layEdges(): void {
+		const isCover = ({material}: StreetHandler['drains'][number]): boolean => material === 'drain_grate';
+		const lines = this.findRedLines();
+		const edge = new Outlines();
+
+		this.drains.filter(isCover).forEach(({line, width}) => edge.addStrip(line, width));
+		lines.forEach(line => edge.addStrip(line, RedLineWidth));
+
+		const white = new Outlines();
+		const paint = this.clearEdges(outline => edge.isCrossed(outline));
+
+		for (const piece of paint) {
+			if (piece.width === null) {
+				white.add(piece.points);
+			} else {
+				const {line, width} = getTakenGround(piece);
+
+				white.addStrip(line, width);
+			}
+		}
+
+		this.drains.filter(({material}) => material === 'road_paint').forEach(({line, width}) => white.addStrip(line, width));
+
+		const edgeLines = this.getEdgeLines();
+
+		this.redLines = lines.flatMap(line => leaveOut(line, (a, b) => {
+			const tests = [
+				white.getTest(a, b, RedLineWidth / 2 + PaintGap), edgeLines.getTest(a, b, RedLineWidth / 2 + EdgeLineGap)
+			].filter(Boolean);
+
+			return tests.length === 0 ? null : (x, z): boolean => tests.some(isTaken => isTaken(x, z));
+		}, MinEdgePiece));
+
+		const red = new Outlines();
+
+		this.redLines.forEach(line => red.addStrip(line, RedLineWidth));
+		this.drains = this.drains.flatMap(drain => isCover(drain) ?
+			leaveOut(drain.line, (a, b) => red.getTest(a, b, drain.width / 2 + RedLineGap - EdgeTolerance), MinEdgePiece).map(line => ({...drain, line})) :
+			[drain]);
+	}
+
+	/** The white lines along the edges of the roads: inside of the red line, but not where lanes are narrow or two roads lie over each other */
+	private getEdgeLines(): Outlines {
+		const lines = new Outlines();
+
+		for (const {descriptor, nodes} of this.collection.polylines) {
+			if (descriptor.pathType !== 'roadway' || !descriptor.isRoadwayMarked || isPartOfGround(descriptor)) {
+				continue;
+			}
+
+			const roadWidth = descriptor.width || 2;
+			const {inset, width} = getEdgeLine(roadWidth, (descriptor.lanesForward ?? 1) + (descriptor.lanesBackward ?? 1));
+
+			for (let i = 1; i < nodes.length; i++) {
+				const [[ax, az], [bx, bz]] = [nodes[i - 1], nodes[i]].map(({x, y}) => [x / this.mercatorScale, y / this.mercatorScale]);
+				const offset = (roadWidth / 2 - inset) / (Math.hypot(bx - ax, bz - az) || 1);
+				const [nx, nz] = [(bz - az) * offset, -(bx - ax) * offset];
+
+				lines.addStrip([[ax + nx, az + nz], [bx + nx, bz + nz]], width);
+				lines.addStrip([[ax - nx, az - nz], [bx - nx, bz - nz]], width);
+			}
+		}
+
+		return lines;
+	}
+
 	/** Where the kerb has paving behind it: generated, or a footway or paved area of the map (redLines.ts) */
-	private createRedLines(): Tile3DFeature[] {
+	private findRedLines(): [number, number][][] {
 		const {mercatorScale: scale} = this;
 		const toPoints = (nodes: {x: number; y: number}[]): [number, number][] => nodes.map(n => [n.x / scale, n.y / scale]);
 		const paved = new Grid<[number, number][]>();
@@ -265,7 +348,13 @@ export default class StreetHandler implements Handler {
 				return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < half;
 			});
 
-		return getRedLines(this.getKerbLines(), isPaved).map(line => {
+		return getRedLines(this.getKerbLines(), isPaved);
+	}
+
+	private createRedLines(): Tile3DFeature[] {
+		const {mercatorScale: scale} = this;
+
+		return this.redLines.map(line => {
 			const builder = new Tile3DProjectedGeometryBuilder(this.settings.ground.materialNumbers);
 
 			builder.setZIndex(ZIndexMap.RoadPaint);
@@ -305,6 +394,7 @@ export default class StreetHandler implements Handler {
 		this.createStreets();
 		this.parkBeforeShops();
 		this.parkAtHarbour();
+		this.layEdges();
 
 		if (this.poles.length === 0 && this.scooters.length === 0) {
 			return null;

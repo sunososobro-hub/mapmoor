@@ -99,6 +99,45 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 
 排法參考 [hxtnv/citygen](https://github.com/hxtnv/citygen)（MIT）的 `layoutLot`，沒有搬它的程式。圖用 `node docs/lanes/drawParking.mjs 輸出.jpg` 重畫。
 
+## 路邊誰在哪裡：水溝蓋、紅線、白線
+
+#153。全部從路緣往路中間算，單位公尺。程式在 `src/tile3d/taiwan/roadEdge.ts`，後一個由前一個推出來，不寫死：
+
+| 東西 | 佔的範圍 | 怎麼來的 |
+|---|---|---|
+| 水溝蓋 | 0～0.45 | `gutters.ts` `GutterWidth` |
+| 紅線 | 0.475～0.595 | `getRedLineInset`：水溝蓋寬＋`RedLineGap` 0.025＋`RedLineWidth` 0.12 的一半。水溝蓋加寬，紅線跟著往內移 |
+| 白色路邊線 | 0.625～0.775 | 遊戲畫的，位置在 `getEdgeLine`：中心 `EdgeLineInset` 0.7、寬 `EdgeLineWidth` 0.15 |
+| 停止線、機車停等區的外緣 | 0.2；旁邊有水溝蓋或紅線時 0.625 | `junctionPaint.ts` `StopInset`、`ClearInset` |
+
+![左改前、右改後：直線、斑馬線、兩個路口圓角（WebGPU）](shots/153/before-after.jpg)
+
+規則：
+
+- **漆不蓋格柵。** 水溝蓋用 `ZIndexMap.DrainCover`（32），在 `RoadPaint`（31）上面；斑馬線的最外一條碰到水溝蓋時，由水溝蓋蓋住。路中間的圓形人孔蓋照舊在 `Drain`（30）。
+- **紅線全台同一個位置**，不管那一段有沒有水溝蓋，所以不會左右跳。
+- 水溝蓋和路緣不平行的地方（路寬變化、彎的內側、路口圓角）會碰到紅線，那一段不鋪水溝蓋。
+- 紅線碰到白漆就斷開：斑馬線整個寬度、機車格、還是碰得到的停止線和箭頭，和車道比較窄或兩條路疊在一起時的白色路邊線。剩不到 0.5 公尺的也不畫。
+- 紅線離路緣比較遠，路緣上 1.5 公分以內的小階、比這段距離短的碎段要先去掉再往內移（`redLines.ts` `moveIn`），不然旁邊會多出一小截。
+- 停止線和停等區只在真的有水溝蓋或紅線的那一側縮進來，別的地方照舊。
+- **順序**：所有部分先問高度，再叫 `getFeatures()`。`createStreet` 在問高度時才知道水溝蓋在哪，那時用 `clearEdges` 告訴 `createRoadSurface`。
+
+遊戲畫白色路邊線要注意：`getRoadUV` 的 U 兩側各內縮 0.15 公尺，而且不管路多寬，一條車道都當 3 公尺。用 U 算「離路邊」要加回 0.15，不然線會偏外、壓到紅線。單線的路寬 4 公尺，線本來就比較裡面。
+
+擋回頭：`test/drains.test.ts` 把四塊真圖磚拼好的地面拿來量，看得到的漆疊在水溝蓋上要是 0。單獨看：`node test/paintOnDrains.mjs [圖磚 …] [--dist=另一份 dist] [--tiles=圖磚資料夾]`。
+
+六塊真圖磚（斗六兩塊、中壢、蘆洲、淡水河邊、台北市區；2027-01-02）：
+
+| | 改前 | 改後 |
+|---|---|---|
+| 紅線漆在水溝蓋上，看得到的 | 9,744 公尺 | 0 |
+| 白漆在水溝蓋上，看得到的 | 41.4 平方公尺 | 0 |
+| 紅線疊在斑馬線、停止線上 | 7.1 平方公尺 | 0 |
+| 紅線全長 | 10,676 公尺 | 10,334 公尺 |
+| 水溝蓋全長（面積除以寬） | 37,622 公尺 | 37,450 公尺 |
+
+紅線少的 3% 都在斑馬線旁，斷開了；經過停止線和停等區時不斷。
+
 ## 牆、圍籬、樹籬的開口
 
 OSM 的圍牆沿著整塊地畫一圈，大門只是牆線上的一個點。照線整段立牆，進出的路就直接撞牆（#156）。
@@ -161,7 +200,7 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 | | `StreetHandler`：路邊的東西。電線桿和電線、人行道和水泥地、紅線、水溝蓋、號誌、路燈、樹、盆栽、雜草、停著的機車 |
 | | `townDensity`：這裡算不算市區 |
 | | `Grid`、`geometry`、`polygons`（clipper-lib）、`region` |
-| | 路面：`roadNetwork`、`networkRoads`、`roadShape`、`approach`（停止線在哪、哪條道往哪走）、`junctionPaint`、`dividers`、`kerbs`、`redLines`、`gutters`、`sidewalks`、`forecourts`、`bayPad` |
+| | 路面：`roadNetwork`、`networkRoads`、`roadShape`、`approach`（停止線在哪、哪條道往哪走）、`junctionPaint`、`dividers`、`kerbs`、`redLines`、`gutters`、`roadEdge`（水溝蓋、紅線、白線各在哪）、`sidewalks`、`forecourts`、`bayPad` |
 | | 車道圖：`laneGraph`、`laneData`（傳送、跟隔壁對上）；停車場：`parkingLot` |
 | | 站在路邊的東西：`roadSpace`、`keepOffRoads`、`trafficLights`、`roadside`、`streetTrees`、`pots`、`weeds`、`harbourScooters`、`banks`、`orchard`。輸出種類代號和座標，用哪個模型由遊戲決定 |
 | `src/tile3d/` | `utils`、`tileGrid`、`typedArrays`、`arrays`（Tin 的 `tile-processing/utils`） |
