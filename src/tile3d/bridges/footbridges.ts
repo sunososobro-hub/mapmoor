@@ -137,6 +137,7 @@ export default function getFootbridges(
 	// a road has the ids of its sidewalks
 	const drivenIds = new Set(driven.map(getId));
 	const own = new Set(rules.own ?? []);
+	const apart = new Set(rules.apart ?? []);
 	const isStairs = ({descriptor}: PathLine): boolean => descriptor.pathClass === 'steps';
 	const ways = new Map(paths
 		.filter(line => FootPaths.includes(line.descriptor.pathType) && !isStairs(line) && layers.has(getId(line)) && !drivenIds.has(getId(line)) && !own.has(getId(line)))
@@ -145,7 +146,8 @@ export default function getFootbridges(
 		.filter(line => line.descriptor.pathType === 'roadway' && (layers.has(getId(line)) || own.has(getId(line))))
 		.map(line => ({nodes: line.nodes, line}));
 	const isInside = createInside(tileSize);
-	let chosen = bridges.filter(bridge => ways.has(getId(bridge)) && bridge.nodes.length > 1 && !isBeside(bridge.nodes, roadBridges, scale));
+	let chosen = bridges.filter(bridge => ways.has(getId(bridge)) && bridge.nodes.length > 1 &&
+		(apart.has(getId(bridge)) || !isBeside(bridge.nodes, roadBridges, scale)));
 
 	chosen = getLong(chosen, tileSize, rules.minLength * scale);
 
