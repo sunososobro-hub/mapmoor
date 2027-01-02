@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "844533ffa6f6a040",
+  "build": "56f50ea5c13fcca9",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -180,9 +180,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 693646,
-      "gzip": 249384,
-      "sha256": "8e8dad77476f82ef43a0df60a564b3e9de35ba1f60154b1868809a748f1ff7d9"
+      "bytes": 693774,
+      "gzip": 249445,
+      "sha256": "d013a86e8c71b55c71b323e0758b9935294b8433a30a63d65d3d6aa86a0f7ad9"
     },
     "loader.js": {
       "bytes": 8946,
@@ -220,9 +220,9 @@
       "sha256": "5a5b4a94b075ef7b864c928d1c0ce80a1c9a1ddaf47cf11da621e7e5f607454b"
     },
     "bridges.d.ts": {
-      "bytes": 9814,
-      "gzip": 3472,
-      "sha256": "d90f1c2b02aae5547ccd09592b3220c32af1e9a2723cf8e2d0f816d767e5fe38"
+      "bytes": 10168,
+      "gzip": 3540,
+      "sha256": "e69807cfb399aa0aae0e88547295d086beebe135673c322159652688d1f43665"
     },
     "forestRoom.d.ts": {
       "bytes": 1668,
