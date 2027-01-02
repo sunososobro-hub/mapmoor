@@ -42,7 +42,6 @@ const index = map.createDeckIndex({segments: edges.decks, scale});      // 加�
 | `under` | 0.02 | 匝道和主線疊在一起時，匝道低這麼多，兩片不會互相穿出來 |
 | `shoulder` | 3 | `isBelow` 往外多算的寬度，路肩下面不長東西 |
 | `main`、`links` | `motorway`、`motorway_link` | 哪些路算 |
-
 | `follow` | 不給 | 給了就照沿線地面走（見下一節），150 剛好 |
 | `highest` | 70 | 有 `follow` 才算：離地最多幾公尺 |
 
