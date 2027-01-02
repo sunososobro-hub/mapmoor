@@ -233,6 +233,8 @@ export function *buildDecksInSteps(
 	const cells: Map<number, number[]> = new Map();
 	const weld = Weld * scale;
 	const ownDecks = own.length ? new DeckIndex(own) : null;
+	/** Ends of roads that one on the ground comes in at: they stay down there, whatever goes over them */
+	const landed = new Set<number>();
 	/** How high the deck of the game's own is that a way ends at; the way then reaches over its edge */
 	const joinOwn = (node: Node, ground: number): number | null => {
 		const deck = ownDecks?.getNearest(node.x, node.z, OwnReach * scale);
@@ -309,6 +311,10 @@ export function *buildDecksInSteps(
 						fromX + (px - fromX) * j / parts, fromZ + (pz - fromZ) * j / parts,
 						isEnd(CutStart, CutEnd), j < parts || isEnd(PieceFlags.LandStart, PieceFlags.LandEnd)
 					);
+
+					if (!foot && isEnd(PieceFlags.LandStart, PieceFlags.LandEnd)) {
+						landed.add(node);
+					}
 
 					if (previous !== -1 && previous !== node && !nodes[previous].links.some(link => link.to === node)) {
 						const length = Math.hypot(nodes[node].x - nodes[previous].x, nodes[node].z - nodes[previous].z);
@@ -390,7 +396,7 @@ export function *buildDecksInSteps(
 		let isJoined = false;
 
 		for (const n of ends) {
-			const top = joinOwn(nodes[n], low.get(n));
+			const top = landed.has(n) ? null : joinOwn(nodes[n], low.get(n));
 
 			if (top !== null) {
 				low.set(n, top);
