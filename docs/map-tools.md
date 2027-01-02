@@ -62,7 +62,7 @@
 | `highways` | `path` | 線 | 所有 `highway=*` 的線 | `ref`、`name`、`sidewalk`、`sidewalk:both`、`sidewalk:left`、`sidewalk:right` |
 | `landUse` | `landUse` | 面 | `landuse=residential`／`commercial`／`retail`／`industrial` | `landuse` |
 | `park` | `park` | 面 | `leisure=park` | — |
-| `worship` | `placeOfWorship` | 面、點 | `amenity=place_of_worship`。很多廟只標一個點，所以點也收 | `religion` |
+| `worship` | `placeOfWorship` | 面、點 | `amenity=place_of_worship`。很多廟只標一個點，所以點也收 | `religion`、`name` |
 | `crossing` | `crossing` | 點 | `highway=crossing` | `crossing`、`crossing:markings` |
 | `gate` | `gate` | 點 | `barrier=gate`／`lift_gate`／`swing_gate`／`sliding_gate`／`entrance` | `barrier` |
 | `retainingWall` | `retainingWall` | 線 | `barrier=retaining_wall`，扣掉已經在 `seaBarrier` 的 | `height`（公尺，小數） |

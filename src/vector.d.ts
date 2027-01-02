@@ -134,7 +134,7 @@ export interface VectorArea {type: 'area'; osmReference: OSMReference; descripto
 /** `landUse`: residential, commercial, retail, industrial */
 export interface LandUseDescriptor {type: 'landUse'; landUse: string}
 export interface ParkDescriptor {type: 'park'}
-export interface WorshipDescriptor {type: 'placeOfWorship'; religion?: string}
+export interface WorshipDescriptor {type: 'placeOfWorship'; religion?: string; name?: string}
 /** `tourism`: hotel, guest_house, hostel, apartment */
 export interface LodgingDescriptor {type: 'lodging'; tourism: string; name?: string; nameEn?: string; brand?: string; brandEn?: string; operator?: string}
 /** The OSM tags `crossing` and `crossing:markings` */

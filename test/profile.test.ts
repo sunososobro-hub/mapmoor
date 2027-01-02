@@ -26,7 +26,7 @@ for (const [method, tags] of Object.entries({
 	processLodging: ['tourism', 'name', 'name:en', 'brand', 'brand:en', 'operator', 'type'],
 	processLandUse: ['type', 'landuse'],
 	processPark: ['type'],
-	processWorship: ['type', 'religion'],
+	processWorship: ['type', 'religion', 'name'],
 	processCrossing: ['type', 'crossing', 'crossing:markings'],
 	processGate: ['type', 'barrier'],
 	processRetainingWall: ['type', 'height']

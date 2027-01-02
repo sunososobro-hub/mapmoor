@@ -33,7 +33,7 @@
 |---|---|---|---|
 | `landUses` | `landUse` | 面 | `landUse` |
 | `parks` | `park` | 面 | — |
-| `worship` | `placeOfWorship` | 面或點 | `religion` |
+| `worship` | `placeOfWorship` | 面或點 | `religion`、`name` |
 | `lodgings` | `lodging` | 點 | `tourism`、`name`、`nameEn`、`brand`、`brandEn`、`operator` |
 | `crossings` | `crossing` | 點 | `crossing`、`crossingMarkings` |
 | `gates` | `gate` | 點 | `barrier` |
