@@ -50,6 +50,12 @@ describe('blocks', () => {
 		assert.deepEqual(Ids.flatMap(id => signsOf(ask(4, 1, Signs, id))), []);
 	});
 
+	test('nor has it one of boards alone, which would hang over the shutter; where the wall goes on above it, it has', () => {
+		const boards = { ...Signs, tops: tops.map(() => 3.56) };
+		assert.deepEqual(Ids.flatMap(id => signsOf(ask(4, 1, boards, id))), []);
+		assert.ok(Ids.flatMap(id => signsOf(ask(5, 1, boards, id))).length > 50);
+	});
+
 	test('on two storeys the one that is too tall gives way to the next, the others stay as they were', () => {
 		let changed = 0;
 
