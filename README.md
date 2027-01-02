@@ -31,6 +31,7 @@ flowchart LR
 - 車道圖：每條車道的中心線、路口裡哪條道能轉去哪：[`docs/geometry.md`](docs/geometry.md) 的「車道圖」
 - 停車場排格：依外框和出入口排出車格、車道、分隔島：[`docs/geometry.md`](docs/geometry.md) 的「停車場排格」
 - 橋：哪些路和步道上橋、橋面多高、人站在哪一層、吊橋：[`docs/bridges.md`](docs/bridges.md)
+- 國道：平順的橋面、護欄走哪裡、路肩和白邊線：[`docs/motorways.md`](docs/motorways.md)
 - 哪裡能放什麼（草、坡面植物、石塊、雜草叢查同一份面分類，和水溝、溝蓋、人孔的占位表），和樹林裡哪裡長得下樹的網格：[`docs/placement.md`](docs/placement.md)
 - 圖上沒標的樹林：用 ESA WorldCover 補，獨立一層，遊戲自己決定要不要用，[`docs/woods.md`](docs/woods.md)
 - 哪裡是哪一型的林（闊葉、針葉、竹林、紅樹林……）、多高種什麼樹：用農業部的林型分布圖，遊戲自己決定要不要用，[`docs/forest-types.md`](docs/forest-types.md)
