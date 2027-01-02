@@ -8,6 +8,7 @@ export * from './neighbours.ts';
 export * from './placement.ts';
 export * from './snow.ts';
 export * from './forestTypes.ts';
+export * from './tones.ts';
 export * from './forestRoom.js';
 export * from './vector.js';
 export * from './earthworks.js';

@@ -39,7 +39,7 @@ const Kinds: Record<string, NeighbourKind> = {
 	sand: 'sand', grass: 'grass', rock: 'grass', construction: 'grass', helipad: 'grass'
 };
 
-const getKind = ({type, harbourKind, harbourType}: VectorArea['descriptor']): NeighbourKind | null =>
+export const getKind = ({type, harbourKind, harbourType}: VectorArea['descriptor']): NeighbourKind | null =>
 	type === 'harbour' ? harbourKind === 'basin' ? 'basin' : harbourType === 'breakwater' ? 'breakwater' : 'port' :
 	Object.prototype.hasOwnProperty.call(Kinds, type) ? Kinds[type] : null;
 

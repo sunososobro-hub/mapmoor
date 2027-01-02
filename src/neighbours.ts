@@ -124,7 +124,26 @@ export interface BlockRule {
 	minSize?: number;
 }
 
-export type Rule = NeighbourRule | GroundRule | BlockRule;
+/** What is said of a scrap: how much of its edge runs along that. `quay`: the concrete `layQuays` has laid by then. 0 to 1, from `full` on 1, times `weight` */
+export type ScrapEvidence = {weight: number; full: number; name?: string; edge: NeighbourKind | 'quay'};
+
+/**
+ * A small piece of bare ground that was left over between what is laid and what the map draws (#152): it goes with the ground most of its edge
+ * runs along. For `layQuays`, as only that knows where the concrete ends. What lies at the edge of a tile is left alone on both sides of it
+ */
+export interface ScrapRule {
+	name: string;
+	kind: 'scrap';
+	/** Square meters */
+	maxSize: number;
+	/** Of a strip as long and as large as it is. Meters */
+	maxWidth: number;
+	evidence: readonly ScrapEvidence[];
+	threshold: number;
+	first: JudgedType;
+}
+
+export type Rule = NeighbourRule | GroundRule | BlockRule | ScrapRule;
 
 /** What `typeLines` adds to the descriptor of a line, and `typeGround` to that of an area */
 export interface Judgement extends JudgedType {
@@ -288,11 +307,27 @@ export const harbourRoadRule: NeighbourRule = {
 	]
 };
 
+/**
+ * Wedges and teeth between the concrete of a quay and a road, and holes in it. A strip along a house is the ground of the house, and one with
+ * the water on its other side is a beach
+ */
+export const quayScrapRule: ScrapRule = {
+	name: 'quayScrap', kind: 'scrap', maxSize: 300, maxWidth: 4,
+	evidence: [
+		{name: 'quay', edge: 'quay', full: 1, weight: 1},
+		{name: 'building', edge: 'building', full: 0.3, weight: -0.5},
+		{name: 'sand', edge: 'sand', full: 0.2, weight: -0.5},
+		{name: 'water', edge: 'water', full: 0.3, weight: -0.25}
+	],
+	// Quay all along one side of a strip is a bit less than half of its edge
+	threshold: 0.4, first: {type: 'wharf', material: 'concrete', partOf: 'quay'}
+};
+
 const allRules: readonly Rule[] = Object.freeze([
-	waterwayRule, pathRule, wharfRoadRule, harbourRule, harbourSideRule, wharfRule, moleRule, apronRule, shoreRule, yardRule, woodsideRule, harbourRoadRule
+	waterwayRule, pathRule, wharfRoadRule, harbourRule, harbourSideRule, wharfRule, moleRule, apronRule, shoreRule, yardRule, woodsideRule, harbourRoadRule, quayScrapRule
 ]);
 
-/** All the rules there are, for lines and for ground. More can come: a game names those it wants. Of two about the same thing the first counts */
+/** All the rules there are, for lines, for ground and for scraps of it (those go to `layQuays`). More can come: a game names those it wants. Of two about the same thing the first counts */
 export function getSurroundingRules(): readonly Rule[] {
 	return allRules;
 }
@@ -304,7 +339,7 @@ export type RuleChanges = Readonly<Record<string, Partial<Record<'threshold' | '
 
 const RuleNumbers = ['threshold', 'window', 'maxWidth', 'squares', 'minSize', 'rough', 'maxSpan', 'maxSize', 'within', 'width', 'waterDepth', 'evidence'];
 
-const getEvidenceName = (one: Evidence | BlockEvidence): string =>
+const getEvidenceName = (one: Evidence | BlockEvidence | ScrapEvidence): string =>
 	one.name ?? ('edge' in one ? one.edge : 'block' in one ? one.block : 'near' in one ? one.near : 'count' in one ? `${one.count}Count` : 'inside' in one ? one.inside : 'pipeUnder' in one ? 'pipe' : one.between);
 
 /** The rules with some of their numbers changed: what a game has in its settings. Throws at a name or a number there is not, so a slip does not go unseen */
@@ -328,7 +363,7 @@ export function adjustRules<T extends Rule>(rules: readonly T[], changes: RuleCh
 			throw new Error(`Rule ${rule.name} has no ${key}`);
 		});
 		Object.entries(others).forEach(([name, values]) => {
-			const one = (rule.evidence as readonly (Evidence | BlockEvidence)[]).find(one => getEvidenceName(one) === name);
+			const one = (rule.evidence as readonly (Evidence | BlockEvidence | ScrapEvidence)[]).find(one => getEvidenceName(one) === name);
 
 			if (!one) {
 				throw new Error(`Rule ${rule.name} has no evidence ${name}`);
@@ -346,7 +381,7 @@ export function adjustRules<T extends Rule>(rules: readonly T[], changes: RuleCh
 		return {
 			...rule, ...rest, ...(rule.kind === 'ground' && within !== undefined && {beside: {...rule.beside, within}}),
 			first: {...rule.first, ...(width !== undefined && {width}), ...(waterDepth !== undefined && {waterDepth})},
-			evidence: (rule.evidence as readonly (Evidence | BlockEvidence)[]).map(one => ({...one, ...others[getEvidenceName(one)]}))
+			evidence: (rule.evidence as readonly (Evidence | BlockEvidence | ScrapEvidence)[]).map(one => ({...one, ...others[getEvidenceName(one)]}))
 		} as T;
 	});
 }
@@ -369,7 +404,7 @@ export function getReach(rule: Rule): number {
 	return getReachOf(rule);
 }
 
-const isForLines = (rule: Rule): rule is NeighbourRule => rule.kind !== 'ground' && rule.kind !== 'block';
+const isForLines = (rule: Rule): rule is NeighbourRule => rule.kind !== 'ground' && rule.kind !== 'block' && rule.kind !== 'scrap';
 const isForBlocks = (rule: Rule): rule is BlockRule => rule.kind === 'block';
 
 /** Which of the eight tiles around are needed, as [x, y] steps of the tile numbers; none when there is nothing to judge near that side */
@@ -380,7 +415,7 @@ export function getTilesToAsk(own: Surroundings, tileY: number, rules: readonly 
 	for (const rule of rules) {
 		if (isForBlocks(rule)) {
 			asked.push(getAskedForBlocks(rule, shapes, getUnitsPerMeter(tileY)));
-		} else if (!isForLines(rule)) {
+		} else if (rule.kind === 'ground') {
 			asked.push(getAskedForGround(rule, shapes, getUnitsPerMeter(tileY)));
 		}
 	}
