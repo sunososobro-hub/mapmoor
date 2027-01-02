@@ -87,6 +87,8 @@ const SteepestPath = 0.3;
 const BesideReach = 12;
 /** Meters from the edge of a deck of the game's own to the end of a path that comes off it, at most */
 const OwnReach = 4;
+/** Meters such a path reaches in over that edge */
+const OwnOverlap = 0.5;
 /** Meters: lower than this such a path begins on the ground */
 const OwnLeast = 1;
 /** Meters between the places a deck is bent at */
@@ -209,11 +211,20 @@ export function *buildDecksInSteps(
 	const cells: Map<number, number[]> = new Map();
 	const weld = Weld * scale;
 	const ownDecks = foot && own.length ? new DeckIndex(own) : null;
-	/** How high the deck of the game's own is that a path ends at */
-	const getOwnTop = ({x, z}: Node, ground: number): number | null => {
-		const top = ownDecks?.getNearest(x, z, OwnReach * scale)?.top ?? null;
+	/** How high the deck of the game's own is that a path ends at; the path then reaches over its edge */
+	const joinOwn = (node: Node, ground: number): number | null => {
+		const deck = ownDecks?.getNearest(node.x, node.z, OwnReach * scale);
 
-		return top !== null && top > ground + OwnLeast * scale ? top : null;
+		if (!deck || deck.top <= ground + OwnLeast * scale) {
+			return null;
+		}
+
+		const more = Math.max(0, deck.gap + OwnOverlap * scale);
+
+		node.x -= deck.outX * more;
+		node.z -= deck.outZ * more;
+
+		return deck.top;
 	};
 
 	/** @param isOwn joined to nothing: where a deck comes down, and between the points of the map, where another may just cross */
@@ -344,7 +355,7 @@ export function *buildDecksInSteps(
 		const low = new Map(ends.map(n => [n, getGround(nodes[n].x, nodes[n].z)]));
 
 		for (const n of ends) {
-			const top = getOwnTop(nodes[n], low.get(n));
+			const top = joinOwn(nodes[n], low.get(n));
 
 			if (top !== null) {
 				low.set(n, top);

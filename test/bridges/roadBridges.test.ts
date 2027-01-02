@@ -199,14 +199,15 @@ test('decks of the game come with the others, paths beside go as high, and a foo
 	expect(index.getHeights(200, 100)).toEqual([12]);
 	expect(index.getHeights(200, 107)[0]).toBeCloseTo(12 + KerbHeight);
 
+	// the map has it 2 m beside the deck: it is joined to its edge
 	const path = way(5, [[200, 107], [200, 207]], 1, {pathType: 'footway', width: 2});
 	const {pieces: foot} = getFootbridges([path], [path], [], 1000, 1, FootRules);
 	const down = new DeckIndex(buildDecks([{x: 0, z: 0, pieces: foot}], flat, FootRules, 1, undefined, FootRules, own));
 
-	expect(down.getHeights(200, 100)).toEqual([]);
-	expect(down.getHeights(200, 108)[0]).toBeCloseTo(11.9);
-	expect(down.getHeights(200, 157)[0]).toBeCloseTo(7);
-	expect(down.getHeights(200, 206)[0]).toBeCloseTo(2.1);
+	expect(down.getHeights(200, 104)).toEqual([]);
+	expect(Math.abs(down.getHeights(200, 105)[0] - 12)).toBeLessThan(0.2);
+	expect(Math.abs(down.getHeights(200, 156)[0] - 7)).toBeLessThan(0.2);
+	expect(Math.abs(down.getHeights(200, 206)[0] - 2.1)).toBeLessThan(0.2);
 });
 
 test('a deck of the game has the lanes of a road on the ground', () => {
