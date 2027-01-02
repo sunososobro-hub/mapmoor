@@ -9,8 +9,10 @@
 |---|---|
 | `createMapObjects({map, scale, ground, hasRoadSurface})` | 地圖上的點（樹、長椅、站牌，轉向最近的路）、線（路、鐵軌、圍籬、牆），和路口要鋪的面。`openBarriers` 選填：牆在路穿過的地方開口（見下面「牆、圍籬、樹籬的開口」） |
 | `createRoadSurface({map, scale, materialNumbers})` | 台灣的路面：轉角、路口、標線、分隔島、路緣 |
-| `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」） |
+| `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」）。`settlement`、`village` 選填：見下面「市區、村落、沒有聚落」 |
+| `createRoadWalls({map, settlement, scale, getHeights, materialNumbers, material, rules, things})` | 村落靠山側的擋土牆（#162），非同步；沒有就是 null |
 | `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
+| `createStairs`、`createStairFinder`、`getStairDefaults` | 戶外階梯一階一階，和站在上面多高（見下面「戶外階梯」） |
 | `createLaneGraph({…, motorways: {around}})`、`getLaneTilesAround(map)` | 加上國道和匝道；要先問哪幾塊隔壁圖磚（見「國道和匝道」） |
 | `packLaneGraph`、`unpackLaneGraph`、`joinLaneGraphs` | 車道圖變成數字陣列傳給別的執行緒；跟隔壁圖磚的車道對上 |
 | `layoutParkingLot({outline, holes, gates, kind, angle, …})` | 停車場排格：每格的位置和朝向、車道、分隔島（見下面「停車場排格」） |
@@ -184,6 +186,66 @@ WebGL2 一樣：[對照圖](shots/153/webgl2.jpg)。
 
 紅線少的 3% 都在斑馬線旁，斷開了；經過停止線和停等區時不斷。
 
+## 市區、村落、沒有聚落（#162）
+
+路邊有什麼，全部問同一個答案：這裡是市區（`town`）、村落（`village`）還是沒有聚落（`none`）。程式在 `src/settlement.ts`，不帶地名。
+
+```js
+const own = getSurroundings(map);                                   // 改動 map 之前，跟 typeLines 用同一份
+const asked = getSettlementTilesToAsk(own, tileY, {rules, getRegion});  // 市區中間是空的
+const settlement = getSettlement({own, tileY, rules, getRegion, around: asked 的那幾塊});
+settlement.getAt(x, z, {sidewalk, landuse});                        // 'town'、'village'、'none'
+createStreet({…, settlement, village});                             // 不給 settlement：全部當市區，輸出完全相同
+createPowerlines({map, scale, settlement, village});
+await createRoadWalls({map, settlement, scale, getHeights, materialNumbers, rules, things});
+```
+
+**依序看，前面有答案就停**（數字都在 `getSettlementDefaults()`，用 `rules` 改）：
+
+| 順序 | 看什麼 | 預設 |
+|---|---|---|
+| 1 | 圖上說這條路有人行道、沒有人行道 | 有 → 市區；沒有 → 村落 |
+| 2 | 圖上的土地用途 | `commercial`、`retail`、`industrial` → 市區。`residential` 不算答案：小村也這樣標 |
+| 3 | 400 公尺內的街道長度和房子佔地 | 每平方公里 12 公里的街、12% 的地蓋了房子算滿；分數是兩者相乘開根號，0.65 起是市區。離市區 150 公尺內也算，所以河邊、公園邊的街照舊 |
+| 4 | 遊戲給的行政區類型（`getRegion`） | 只移動 3 的門檻：區、市 -0.05，鄉 +0.05 |
+| 其他 | 150 公尺內有 5 棟房子 | 是 → 村落，不是 → 沒有聚落 |
+
+- 「有人行道」現在就讀得到（`createStreet` 自己帶）。「沒有人行道」和土地用途等 #155 的新圖磚，先留好接口。
+- **跨圖磚一樣**：每塊只數自己方格內的路和房子，記在全台共用的 70 公尺格子上，最遠看到隔壁一塊。讀不到的鄰居當成空地。
+- **市區不用多讀圖磚**：鄰居只會讓分數變高，所以自己這塊就夠的地方不問；整塊自己就有 0.95 分的，整塊都是市區（`fullTile`）。
+- **不會一段一段跳**：格子之間平順過渡；同一條路上短於 60 公尺又變回來的不算（`village.steady`）。碰到圖磚邊的短段留著，因為隔壁看不到它多長。
+
+實測（2027-01-02，`docs/162/judge.mjs`，47 處各 3 × 3 塊）：23 個市區正中間都是市區，蘆洲、台北 101、台南中西區的路 100% 是市區；路過接縫 2,500 處，兩邊答案全部相同；6,354 段路有 95.8% 從頭到尾一種，1.2% 變兩次以上（多半是村落和沒有聚落之間）。每塊判定平均 1.6 ms（雲端容器，真手機未測）。開了選項之後，蘆洲、台南中西區各 9 塊的路邊逐位元相同；台北 101 是 8／9，差的是象山步道口一條 `service`（`docs/162/streets.mjs`）。
+
+判得不合直覺的：
+- 瑞穗街上、小琉球白沙是市區（街密、房子密，鄉公所那條街本來就可以是）；九份老街、烏來老街、墾丁街是村落（街少、房子佔地小），要改就等圖上的 `landuse` 或人行道標籤。
+- 蘭嶼紅頭圖上幾乎沒有房子，所以是「沒有聚落」。
+
+### 村落和沒有聚落的路邊
+
+![綠島南寮環島公路，左改前、右改後](shots/162/nanliao.jpg)
+
+| 東西 | 市區 | 村落 | 沒有聚落 |
+|---|---|---|---|
+| 地磚人行道 | 照 `sidewalks.ts` | 只有圖上標的 | 同左 |
+| 路邊 | 人行道或 1.4 公尺路肩 | 原本會鋪的地方改成 0.5 公尺水泥（`shoulder`） | 土 |
+| 房子前的水泥 | 12～14 公尺內 | 8 公尺內（`yardReach`），不鋪地磚 | 同左 |
+| 紅線、格柵水溝蓋、路緣石 | 有 | 沒有 | 沒有 |
+| 電線桿 | `utilityPole`，每 30 公尺 | `plainPole`，平均 34 公尺、差兩成；12% 是 `plainPoleTransformer`；高低差 4%，一半轉向另一邊歪 | 同左 |
+| 路燈 | 有鋪面就有 | 一半（`lamps`） | 沒有 |
+| 變電箱、郵筒 | 有 | 沒有 | 沒有 |
+
+圖上標了位置的電線桿位置不動，在村落換成素面的。數字在 `getVillageDefaults()`，用 `village` 改。遊戲要先有 `plainPole`、`plainPoleTransformer` 的模型才傳 `settlement`；電線掛點跟 `utilityPole` 相同。
+
+### 靠山的擋土牆
+
+`createRoadWalls`（`src/tile3d/taiwan/roadWalls.ts`）：村落的路，從路邊往外 10 公尺平均每公尺升 0.3 以上的那一側，離路邊 0.95 公尺立一道直的牆。
+
+- **地形不動**：路邊 3.5 公尺本來就是平的，再斜上去；牆立在斜坡前面，牆頂往後鋪一條長草的平台，接到坡上一樣高的地方，最深 6 公尺。牆高就是那裡的坡高，0.8～3 公尺，再高的由坡接著上去。
+- **不擋**：路口、步道、樓梯、鐵路、水溝、圍牆、鋪面、房子前 12 公尺（要走得到門口）、已經站著東西的地方（`things`）。短於 6 公尺的不做。
+- 回傳 `walls`（格式同 `createSeaWalls`，放進同一批，不多一次繪製）、`faces`（擋路的線）、`ledges`（站得上去的三角形）、`plants`（牆頂的草叢）。三個都要接，不然會看得到卻走得進去。
+- 沒有沿用坡地房子的切面（#120）：那是斜的，最細的格子 2.4 公尺，做不出貼著路邊的直牆。每公尺升 0.9 以上的坡，遊戲照舊畫成水泥護坡，跟牆接在一起。
+
 ## 牆、圍籬、樹籬的開口
 
 OSM 的圍牆沿著整塊地畫一圈，大門只是牆線上的一個點。照線整段立牆，進出的路就直接撞牆（#156）。
@@ -228,6 +290,67 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 
 `test/barrierGaps.test.ts` 擋著：角度、端點、平行、橋、跨圖磚邊界、一條牆多個開口、端面，和本庫所有真圖磚「路的中線不撞牆」。
 
+## 戶外階梯
+
+`highway=steps` 做成一階一階（#174）。不叫 `createStairs` 就跟以前一樣，是一條貼地的步道；叫了也不動別的東西：地形、步道、房子的輸出都不變，只多一塊立體的階梯。
+
+```js
+const {steps, stands} = await map.createStairs({
+  map: {polylines, areas},            // 不含上了橋的線；areas 是有畫的房子
+  scale, ground, getHeights,          // 整地之後的高度（公尺）
+  heightScale,                        // 選填：遊戲問地面高度時一公尺等於幾個單位（跟 scale 不同才要給，山上會差幾公分）
+  lots, houseSize,                    // 選填：零件屋在哪、多大
+  rules: {width: 1.8}                 // 選填：要改的數字
+});
+const find = map.createStairFinder(stands);   // find(x, z)：站在第幾階、多高；旁邊是 null
+```
+
+全台同一套規則，不寫地點。數字都是 `rules` 的參數，預設用 `getStairDefaults()` 看：
+
+| 情況 | 怎麼做 | 參數（預設，公尺） |
+|---|---|---|
+| 階數 | 照實際高低差除以階高，平均分；圖磚有 `stepCount` 就用那個數（算出來的階高太誇張時不用） | `rise` 0.16 |
+| 寬度 | 圖上有標用標的，沒有用預設；兩側各加一條收邊 | `width` 1.8、`curb` 0.18、`curbHeight` 0.08 |
+| 坡陡 | 整段都是階，階深跟著坡走 | `tread` 0.3 |
+| 更陡（路切出來的邊坡） | 階深縮短、階高改用 `steepRise`；再陡就不做，留步道 | `steepTread` 0.2、`leastTread` 0.14、`steepRise` 0.2、`leastOver` 0.45 |
+| 坡緩，一階會長過 0.7 公尺 | 幾階一組，中間是平台 | `longTread` 0.7、`group` 3 |
+| 幾乎沒高低差 | 那一段保持步道；整條都平就整條不做 | `leastSlope` 0.07、`flatLength` 6、`leastClimb` 0.3 |
+| 上上下下 | 在最高、最低處分開做；小於 0.5 公尺的起伏直接跨過去 | `dip` 0.5 |
+| 轉彎 | 中線修成圓角，踏面跟著轉，不會疊在一起 | |
+| 接馬路 | 停在路面外，有人行道的停在人行道外；地面高度接得起來 | `toRoad` 0.3 |
+| 別的步道從中間接進來 | 階梯在那一點回到地面高度 | |
+| 靠著房子 | 變窄，留一條縫；剩不到 0.9 公尺就斷開，不進房子 | `toHouse` 0.04、`leastWidth` 0.9 |
+| 一側是高起來的坡 | 那一側收窄，不然整條要墊到坡上那麼高 | `bank` 0.6 |
+| 材質 | `surface` 標籤 → 離房子 25 公尺內用 `concrete`，其他用 `cobblestone`（石板）；`ground.choices` 指定的優先 | `townReach` 25 |
+
+- **為什麼不動地形**：地面最細的格子 2.4 公尺，比階梯寬，整地會牽到兩旁的房子和路。所以每一階放在寬度內最高的地面上（再高 `lift` 0.03），兩側的收邊往下收進坡裡（到地面下 `foot` 0.5）：地不會從階梯冒出來，低的一側是一道矮擋土牆，不懸空。
+- **看到的和踩到的是同一份**：`stands` 就是畫出來的踏面，人、殭屍、車都問它。要平順由遊戲把腳的高度緩一下。
+- **遠處**：`steps.far` 是空的，只剩底下那條步道的面。
+- **跨圖磚**：在邊界切開，兩邊都在那一點回到地面高度，差不到一階。
+- **地下和室內的不做**：`descriptor.isUnderground`。現在的圖磚沒有 `tunnel`、`indoor`、`level`、`step_count`，讀的那一側已經接好，以後圖磚帶了就生效；隧道本來就不在圖磚裡，捷運站裡的階梯在平地上，照「幾乎沒高低差」留成步道。
+- 扶手沒有做。
+- 找過現成的：沒有套件做「沿著地形長出階梯」，自己寫；接線頭用水溝那支的 `joinLines`。
+- 程式：`src/tile3d/stairs/`。`flights.ts` 只管側面（階在哪、多高），`stairLine.ts` 只管平面（圓角、寬度、在哪斷開），`stairGeometry.ts` 做三角形，`stairs.ts` 組起來，`rules.ts` 是數字。
+
+**掃描**（`NODE_USE_ENV_PROXY=1 node docs/stairs/scan.mjs ../tin-apocalypse`，線上圖磚和真高度，照遊戲的做法蓋，2027-01-02）：
+
+| | 九份 9 塊 | 象山步道 9 塊 | 平地社區（中壢）9 塊 |
+|---|---|---|---|
+| 圖上的階梯 | 117 段 | 160 段 | 13 段 |
+| 做成一階一階 | 103 | 123 | 0 |
+| 維持步道 | 14 | 37 | 13 |
+| 踏面 | 9,299 | 7,814 | 0 |
+| 地高過踏面 5 公分以上 | 0 | 1 | 0 |
+| 側牆底部懸空 | 0 | 0 | 0 |
+| 踏面比底下最高的地高：中位數／95%／最多（公尺） | 0.03／0.57／1.95 | 0.03／0.37／1.02 | |
+| 從頭走到尾（上、下各一趟） | 206 | 246 | |
+| 走不過去（沒有階梯時） | 10（10） | 23（23） | |
+
+- 走不過去的都是圖上的線穿過房子，有沒有階梯都一樣。
+- 墊得最高的那幾處是路切出來、每公尺升 1.4 以上的邊坡，階梯從坡腳前面就開始往上。
+
+`test/stairs.test.ts` 擋著：陡坡、緩坡、平地、上下坡、側坡、太陡、轉彎、接馬路、中間有路接進來、跨圖磚、房子、材質、地下的不畫。
+
 ## 內部
 
 | 位置 | 內容 |
@@ -238,6 +361,7 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 | | `RoadBuilder`（一條路的面）、`SurfaceBuilder`（一塊面）、`FenceBuilder`、`GeometryGroundProjector`（把面切到地面格線上） |
 | | `Tile3DProjectedGeometryBuilder`：路、面、破碎的邊、圍籬、矮牆，切好鋪在地上 |
 | `src/tile3d/barrierGaps.ts` | 牆、圍籬、樹籬在路穿過的地方剪開 |
+| `src/tile3d/stairs/` | 戶外階梯 |
 | `src/tile3d/tilePart.ts` | 「一部分圖磚」：把幾個 handler 的高度問題併成一次問 |
 | `src/tile3d/roadParts.ts` | 對外函式的本體：把下面的組起來，`Vec2` 這類物件不外傳 |
 | `src/tile3d/handlers/` | `VectorPolylineHandler`（路、鐵軌、圍籬、牆）、`VectorNodeHandler`（點）、`PowerlineHandler`（電塔和電線）、`BankHandler`（溪邊的石頭和姑婆芋）。`VectorAreaHandler`（各種面和建物）見 `docs/d3.md` |

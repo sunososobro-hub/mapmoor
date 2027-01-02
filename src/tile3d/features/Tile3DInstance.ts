@@ -15,7 +15,7 @@ export type ShopSignInstanceType = `shopSign${number}`;
 /** A townhouse; the number is one of the game's recipes */
 export type HouseInstanceType = `house${number}`;
 
-export type Tile3DInstanceType = 'tree' | 'adColumn' | 'transmissionTower' | 'utilityPole' | 'wire' | 'hydrant'
+export type Tile3DInstanceType = 'tree' | 'adColumn' | 'transmissionTower' | 'utilityPole' | 'plainPole' | 'plainPoleTransformer' | 'wire' | 'hydrant'
 	| 'trackedCrane' | 'towerCrane' | 'bench' | 'picnicTable' | 'busStop' | 'windTurbine' | 'shrubbery'
 	| 'memorial' | 'statueSmall' | 'statueBig' | 'sculpture' | 'betelPalm' | 'banana' | 'rice' | 'acacia' | 'riverRocks'
 	| 'giantTaro' | 'flowerPot' | 'trafficLight' | 'steelFloorNet' | 'steelFloorSlab' | 'steelFloorFrame' | 'steelTop'

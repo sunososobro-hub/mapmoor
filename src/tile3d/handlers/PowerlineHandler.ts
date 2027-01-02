@@ -13,7 +13,11 @@ export default class PowerlineHandler implements Handler {
 	private mercatorScale: number = 1;
 	private heightMap: Map<string, number> = null;
 
-	public constructor(features: VectorFeatureCollection) {
+	/** @param getPlain the pole that stands there in the place of the usual one, null for that (#162). Map units */
+	public constructor(
+		features: VectorFeatureCollection,
+		private readonly getPlain: ((x: number, z: number) => {type: Tile3DInstanceType; rotation: number} | null) | null = null
+	) {
 		for (const feature of features.nodes) {
 			if (feature.descriptor.type === 'utilityPole') {
 				this.graph.addPowerlineNode(NodeType.Pole, new Vec2(feature.x, feature.y));
@@ -114,7 +118,8 @@ export default class PowerlineHandler implements Handler {
 			return null;
 		}
 
-		const instanceType: Tile3DInstanceType = node.type === NodeType.Tower ? 'transmissionTower' : 'utilityPole';
+		const plain = node.type === NodeType.Tower ? null : this.getPlain?.(node.position.x, node.position.y);
+		const instanceType: Tile3DInstanceType = node.type === NodeType.Tower ? 'transmissionTower' : plain?.type ?? 'utilityPole';
 		const height = this.heightMap.get(`${node.position.x},${node.position.y}`);
 
 		return {
@@ -124,7 +129,7 @@ export default class PowerlineHandler implements Handler {
 			y: height * this.mercatorScale,
 			z: node.position.y,
 			scale: this.mercatorScale,
-			rotation: node.rotation
+			rotation: node.rotation + (plain?.rotation ?? 0)
 		};
 	}
 

@@ -286,7 +286,7 @@ export default class VectorPolylineHandler implements Handler {
 		const params = VectorPolylineHandler.getWallParams(this.descriptor.wallType);
 
 		builder.addExtrudedPath({
-			width: 0.8 * this.mercatorScale,
+			width: (this.descriptor.width ?? 0.8) * this.mercatorScale,
 			height: this.descriptor.height * this.mercatorScale,
 			material: params.material,
 			textureScaleX: params.uvScaleX,

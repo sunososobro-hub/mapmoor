@@ -225,6 +225,7 @@ export default class RoadSurfaceHandler implements Handler {
 		return x >= 0 && z >= 0 && x < this.size && z < this.size;
 	}
 
+<<<<<<< HEAD
 	private edgePaint: {paint: EdgePaint; kerbs: {edge: number; span: Span}[]; sums: number[][]; painted: PaintedEdge[]} | null | undefined;
 
 	/** Null where the map says nothing about painted lines */
@@ -319,6 +320,16 @@ export default class RoadSurfaceHandler implements Handler {
 		materials.forEach((material, i) => mesh.textureIdBuffer.fill(getMaterialNumber(this.materialNumbers, material), i * FaceSize, (i + 1) * FaceSize));
 
 		return mesh;
+=======
+	private isKerbWanted: ((x: number, z: number) => boolean) | null = null;
+
+	/**
+	 * No kerb where this says no (#162): the street knows which stretches go through a village, where the asphalt just ends. So before `getFeatures`.
+	 * Meters
+	 */
+	public keepKerbs(isWanted: (x: number, z: number) => boolean): void {
+		this.isKerbWanted = isWanted;
+>>>>>>> origin/main
 	}
 
 	/** Edges of the big roads and the corners beside them, in town. Not along a side street or a driveway */
@@ -350,8 +361,13 @@ export default class RoadSurfaceHandler implements Handler {
 			}
 		}
 
+<<<<<<< HEAD
 		return point => {
 			if (!this.isInTile(point)) {
+=======
+		return getWantedLines(this.shape.outlines, point => {
+			if (!this.isInTile(point) || this.isKerbWanted?.(...point) === false) {
+>>>>>>> origin/main
 				return false;
 			}
 

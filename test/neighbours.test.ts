@@ -306,6 +306,17 @@ test('each of the tags: a ditch and a drain are of concrete near roads and house
 	assert.deepEqual(await typesOn([stream([[0, 0], [200, 0]], { waterwayType: 'canal', width: 8 }), mainRoad([[-60, 9], [260, 9]])]), [null]);
 });
 
+test('a canal and a wide drain are channels, but where the map draws their water', async () => {
+	const channels = api.getSurroundingRules().filter(({ name }: NeighbourRule) => ['roadDrain', 'mappedDrain', 'channel'].includes(name));
+	const ask = async (more: object, areas: World['areas'] = []) => (await judgeOn({ lines: [stream([[0, 0], [200, 0]], more)], areas }, flat, 0, 0, { rules: channels })).map(({ descriptor: d }) => [d.judged?.type ?? null, d.width]);
+	assert.deepEqual(await ask({ waterwayType: 'canal', width: 8 }), [['channel', 4]]);
+	assert.deepEqual(await ask({ waterwayType: 'canal', width: 6, hasMappedWidth: true }), [['channel', 6]]);
+	assert.deepEqual(await ask({ waterwayType: 'drain', width: 7, hasMappedWidth: true }), [['channel', 7]]);
+	assert.deepEqual(await ask({ waterwayType: 'drain', width: 1 }), [['earthDitch', 1]]);
+	assert.deepEqual(await ask({ waterwayType: 'canal', width: 30, hasMappedWidth: true }), [[null, 30]]);
+	assert.deepEqual(await ask({ waterwayType: 'canal', width: 8 }, [{ id: 9, type: 'water', points: m([[-50, -6], [250, -6], [250, 6], [-50, 6]]) }]), [[null, 8]]);
+});
+
 test('a short rest beside a ditch goes with it, a long one does not', async () => {
 	const ask = async (to: number, stub: number) => types(await judgeOn({
 		lines: [stream([[0, 0], [to, 0]], { waterwayType: 'drain', width: 1 }), mainRoad([[-60, 8], [140, 8]], { roadClass: 'residential' })], areas: []
