@@ -16,6 +16,7 @@
 | `tools/map/cut.sh taiwan`、`cut.sh japan` | 切一份 `map.pmtiles`。`map` 流程的 `area` |
 | `tools/map/profile.py`、`seawalls.py`、`footprints.py` | 多收的圖層、靠海的堤、補房子輪廓 |
 | `tools/map/woods.py`、`woods_report.py`、`woods_test.py` | 圖上沒標的樹林，只有切全台時用（[`woods.md`](woods.md)） |
+| `tools/map/foresttypes.py`、`foresttypes_report.py`、`foresttypes_test.py` | 林型，只有切全台時用。會下載一份 450 MB 的檔，約 7 分鐘（[`forest-types.md`](forest-types.md)） |
 | `tools/map/try.sh`、`try.py`、`seawalls_test.py`、`check.mjs` | 假資料試切（`map-try`）、規則測試、上傳前抽查 |
 | `tools/map/upload.py`、`worker.js` | 上傳、寫入端。`map`、`dem` 流程用 |
 | `tools/map/point.py` | 換指標：測試、上線、退回。`map` 流程用；規則測試在 `point_test.py` |
@@ -46,6 +47,7 @@
 | `seaBarrier` | 16 | 靠海的堤，見下 |
 | `bridge` | 16 | 橋，見下 |
 | `woodFill` | 16 | OpenStreetMap 沒標的樹林，見 [`woods.md`](woods.md) |
+| `woodType` | 16 | 哪裡是哪一型的林（闊葉、針葉、竹林……），見 [`forest-types.md`](forest-types.md) |
 
 ### 靠海的堤（`seaBarrier`）
 

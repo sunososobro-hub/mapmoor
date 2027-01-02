@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cuts one area into map.pmtiles in the folder it is run in. The steps of map.yml and map-japan.yml in tin-apocalypse. Uploads nothing.
 #   tools/map/cut.sh taiwan|japan       needs planetiler.jar here (planetiler.sh), java 21, osmium-tool, jq; pip: duckdb osmium shapely
-# Downloads that are here already are used as they are: water/, cover/, the .osm.pbf of Geofabrik with its .md5, taiwan.poly
+# Downloads that are here already are used as they are: water/, cover/, forest/, the .osm.pbf of Geofabrik with its .md5, taiwan.poly
 set -euo pipefail
 tools=$(cd "$(dirname "$0")" && pwd)
 get() { [ -e "${1##*/}" ] || curl -fsSL --retry 6 --retry-delay 15 --retry-all-errors -O "$1"; }
@@ -63,7 +63,10 @@ if [ "$1" = taiwan ]; then                       # woods OpenStreetMap does not 
   for tile in N21E117 N21E120 N24E117 N24E120; do (cd cover && get "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_${tile}_Map.tif"); done
   sha256sum cover/*.tif
   python3 "$tools/woods.py" merged.osm.pbf taiwan.poly cover water/water_polygons.prj woodfill.shp
-  woods=(-Dtiecuo.woodfill=woodfill.shp)
+  python3 "$tools/foresttypes.py" download forest       # what kind of wood it is
+  python3 "$tools/foresttypes.py" merged.osm.pbf taiwan.poly forest water/water_polygons.prj woodtypes.shp
+  rm -rf forest
+  woods=(-Dtiecuo.woodfill=woodfill.shp -Dtiecuo.woodtypes=woodtypes.shp)
 fi
 
 java -Xmx5g "${walls[@]}" "${woods[@]}" -cp planetiler.jar com.onthegomap.planetiler.examples.StreetsProfile \
