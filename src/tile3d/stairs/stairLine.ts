@@ -132,7 +132,7 @@ export function getStations(
 }
 
 /** Around a narrow place the sides come in slowly. Meters for each meter along */
-const Narrowing = 0.35;
+const Narrowing = 0.2;
 
 export function narrow(stations: Station[]): void {
 	const fit = (station: Station, other: Station): void => {
