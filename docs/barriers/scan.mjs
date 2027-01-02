@@ -40,7 +40,7 @@ export function getCrossings({polylines, bridges = []}, barriers) {
 const count = all => ({through: all.filter(c => !c.isBridge && c.angle >= 10).length, along: all.filter(c => !c.isBridge && c.angle < 10).length, bridges: all.filter(c => c.isBridge).length});
 const sum = {tiles: 0, barriers: 0, cut: 0, before: {through: 0, along: 0, bridges: 0}, after: {through: 0, along: 0, bridges: 0}, ms: 0, edges: 0, overEdges: 0, otherLines: 0, apart: []}, left = new Map();
 
-/** Where the barriers of a tile cross or come near one of its edges: what stands within a strip along it, one letter per 0.25 units */
+/** Where the barriers of a tile cross one of its edges, along that edge */
 function getEdge(lines, side) {
 	const spots = [];
 	for (const {nodes} of lines) for (let i = 1; i < nodes.length; i++) {
