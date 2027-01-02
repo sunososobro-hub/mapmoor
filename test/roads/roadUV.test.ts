@@ -1,4 +1,4 @@
-import {getRoadUV} from '../../src/tile3d/utils.ts';
+import {getRoadUV, MotorwaySeed} from '../../src/tile3d/utils.ts';
 
 // projected.frag reads the lanes back from the whole number of U
 test('road U carries the lanes and keeps the picture', () => {
@@ -20,4 +20,19 @@ test('road U carries the lanes and keeps the picture', () => {
 test('a street without a line in the middle says so', () => {
 	expect(Math.floor(getRoadUV(1, 1, 7).minX / 3)).toBeLessThan(81 * 8);
 	expect(Math.floor(getRoadUV(1, 1, 0, false).minX / 3)).toBeGreaterThanOrEqual(81 * 8);
+});
+
+test('a motorway says so, with its lanes, in a number no other road has and not too big for a float', () => {
+	for (const [forward, backward] of [[1, 0], [3, 0], [5, 0], [1, 1]]) {
+		const {minX, maxX} = getRoadUV(forward, backward, 123456789, true, true);
+		const [code, plain] = [Math.floor(minX / 3), getRoadUV(forward, backward, 0)];
+
+		expect(Math.floor(code / 81)).toBe(MotorwaySeed);
+		expect(Math.floor(maxX / 3)).toBe(code);
+		expect(code % 81).toBe(Math.floor(plain.minX / 3) % 81);
+		expect(maxX - minX).toBeCloseTo(plain.maxX - plain.minX);
+		expect(maxX).toBeLessThan(4096);
+	}
+
+	expect(Math.floor(getRoadUV(8, 8, 7, false).maxX / 3 / 81)).toBeLessThan(MotorwaySeed);
 });
