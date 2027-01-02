@@ -1,6 +1,6 @@
 import {VectorAreaDescriptor} from '../../vector/qualifiers/descriptors.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
-import type {BuildingColors, ShopSignShape} from './gameValues.ts';
+import {type BuildingColors, fitSign, type ShopSignShape} from './gameValues.ts';
 
 // Ground floor fronts of townhouses: rolling shutters on the wall which faces the road. Only in the test area
 // (docs/test-area.md) for now. Sizes are in meters; x and z of points are in map units (meters times the Mercator scale)
@@ -200,8 +200,10 @@ export function getWallSigns(
 	const length = Math.hypot(b[0] - a[0], b[1] - a[1]) / scale;
 	const count = Math.max(1, Math.round(length / houseWidth));
 	const size = Math.min(1, length / count / houseWidth);
-	// Right above the shutters, but not higher than the wall
-	const base = Math.min(Math.max(...panels.map(p => p.top)), wallTop - (signShape.boardTop - signShape.boardBottom) * size) - signShape.boardBottom * size;
+	// Right above the shutters. Without the tops of the models at least the board is not higher than the wall: it comes down over the shutter.
+	// With them a sign stays clear of the shutter, and where the wall ends too soon none hangs: a low shop front is all shutter
+	const over = Math.max(...panels.map(p => p.top));
+	const base = (signShape.tops ? over : Math.min(over, wallTop - (signShape.boardTop - signShape.boardBottom) * size)) - signShape.boardBottom * size;
 	const first = Math.floor(rnd.generate() * signShape.count);
 	const signs: WallSign[] = [];
 
@@ -211,10 +213,15 @@ export function getWallSigns(
 		}
 
 		const t = (k + 0.5) / count;
+		const sign = fitSign(signShape, (first + k * 5) % signShape.count, (wallTop - base) / size);
+
+		if (sign === null) {
+			continue;
+		}
 
 		signs.push({
 			x: a[0] + (b[0] - a[0]) * t, y: base, z: a[1] + (b[1] - a[1]) * t,
-			rotation: Math.atan2(normal[0], normal[1]), scale: size, sign: (first + k * 5) % signShape.count
+			rotation: Math.atan2(normal[0], normal[1]), scale: size, sign
 		});
 	}
 
