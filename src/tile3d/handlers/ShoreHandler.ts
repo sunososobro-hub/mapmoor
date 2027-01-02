@@ -11,6 +11,7 @@ import {getShoreNumber, ShoreMaterialNumbers} from '../shore/materials.ts';
 import {getRiverTriangles, getShoreTriangles, getTownMap, Point, Shores, WaterLine} from '../shore/shores.ts';
 import {getQuayEdges} from '../shore/quays.ts';
 import WaterFlow from '../shore/flow.ts';
+import Coast from '../../earthworks/coast.ts';
 import roundCorners from '../shore/smoothShore.ts';
 import AABB3D from '../../math/AABB3D.ts';
 import Vec2 from '../../math/Vec2.ts';
@@ -19,19 +20,30 @@ import {TileSize} from '../tileGrid.ts';
 
 /** From 600 m on a square of the bank is 2 to 10 m wide instead of 1 to 5 (#948) */
 const FarCoarser = 2;
+/** From this much of a town on a bank is a concrete wall: `getTownMap` */
+const TownWall = 0.5;
 
 interface Sheet {
 	position: number[];
 	distance: number[];
 }
 
+/** `share`: the bank of a road that reaches into the water, see earthworksCutter */
+type CutSheet = Sheet & {share: number[]};
+
 /** Streams, and the edge of all water on the tile with its bank: U is the distance to the water's edge, V how much of a town it is */
 export default class ShoreHandler implements Handler {
 	private mercatorScale: number = 1;
 	private readonly shoreNumber: number;
 
-	/** @param flow null where all water stands still */
-	public constructor(private readonly collection: Pick<VectorFeatureCollection, 'areas' | 'polylines'>, private readonly flow: WaterFlow, private readonly materialNumbers: ShoreMaterialNumbers) {
+	/**
+	 * @param flow null where all water stands still
+	 * @param coast of the same tile: the sea ends in a shore and walls of its own there, and no bank lies on them (#152)
+	 */
+	public constructor(
+		private readonly collection: Pick<VectorFeatureCollection, 'areas' | 'polylines'>, private readonly flow: WaterFlow, private readonly materialNumbers: ShoreMaterialNumbers,
+		private readonly coast: Pick<Coast, 'getSea' | 'isAtWall'> | null = null
+	) {
 		this.shoreNumber = getShoreNumber(materialNumbers, 'shore');
 	}
 
@@ -152,7 +164,7 @@ export default class ShoreHandler implements Handler {
 		farSheet: Sheet,
 		town: (x: number, z: number) => number
 	): Tile3DProjectedGeometry {
-		const cut = cutSheet(sheet);
+		const cut = this.dropBankOfSea(cutSheet(sheet), town);
 		const boundingBox = new AABB3D();
 		const point = new Vec3();
 
@@ -168,12 +180,43 @@ export default class ShoreHandler implements Handler {
 			...this.getSheetBuffers(cut, town),
 			// whole triangles
 			...(cut.distance.length !== farSheet.distance.length && {
-				far: this.getSheetBuffers({...farSheet, share: farSheet.distance.map(() => 0)}, town)
+				far: this.getSheetBuffers(this.dropBankOfSea({...farSheet, share: farSheet.distance.map(() => 0)}, town), town)
 			})
 		};
 	}
 
-	private getSheetBuffers({position, distance, share}: ReturnType<typeof cutSheet>, town: (x: number, z: number) => number): FarGeometry {
+	/**
+	 * `levelSea` takes the water down to the level of the sea, and the bank goes under the quay with it. What lies on the land with all
+	 * its corners stayed up there: pieces of a bank that is gone, on top of the concrete. Without `coast` nothing is dropped
+	 */
+	private dropBankOfSea(sheet: CutSheet, town: (x: number, z: number) => number): CutSheet {
+		const {coast} = this;
+
+		if (!coast) {
+			return sheet;
+		}
+
+		const {position, distance, share} = sheet, kept: CutSheet = {position: [], distance: [], share: []};
+
+		for (let i = 0; i < distance.length; i += 3) {
+			const corners = [i, i + 1, i + 2];
+			const isLeftOver = corners.every(k => distance[k] <= 0) &&
+				corners.every(k => coast.getSea(position[k * 3], position[k * 3 + 2]) > 0) &&
+				corners.some(k => town(position[k * 3], position[k * 3 + 2]) >= TownWall || coast.isAtWall(position[k * 3], position[k * 3 + 2]));
+
+			if (!isLeftOver) {
+				for (const k of corners) {
+					kept.position.push(position[k * 3], position[k * 3 + 1], position[k * 3 + 2]);
+					kept.distance.push(distance[k]);
+					kept.share.push(share[k]);
+				}
+			}
+		}
+
+		return kept;
+	}
+
+	private getSheetBuffers({position, distance, share}: CutSheet, town: (x: number, z: number) => number): FarGeometry {
 		const count = distance.length;
 		const normalBuffer = new Float32Array(count * 3);
 		const uvBuffer = new Float32Array(count * 2);
@@ -197,7 +240,7 @@ export default class ShoreHandler implements Handler {
 }
 
 /** The triangles of water lie in the cells of the land already; where a road changes the land they are cut finer */
-function cutSheet({position, distance}: Sheet): Sheet & {share: number[]} {
+function cutSheet({position, distance}: Sheet): CutSheet {
 	const out: CutGeometry = {position: [], uv: [], share: []};
 
 	for (let i = 0; i < distance.length; i += 3) {
