@@ -206,6 +206,17 @@ export default function getJunctionPaint(
 			if (rear !== null) {
 				pieces.push({points: [at(rear, from), at(rear, to)], width: BoxRearLine});
 				[from + BoxLine / 2, to - BoxLine / 2].forEach(side => pieces.push({points: [at(stop, side), at(rear, side)], width: BoxLine}));
+
+				for (let i = 0; i < incoming; i++) {
+					// In the middle of what is left of the lane
+					const shift = (Number(isLeftTaken && i === 0) - Number(isRightTaken && i === incoming - 1)) * (ClearInset - StopInset) / 2;
+
+					for (const {line: stroke, width} of Scooter) {
+						pieces.push({
+							points: stroke.map(([u, v]) => at(rear - 0.7 - v * ScooterLength, getLane(i) + shift + u * ScooterWidth)), width
+						});
+					}
+				}
 			}
 
 			return pieces;
@@ -223,16 +234,6 @@ export default function getJunctionPaint(
 			edges: [outgoing > 0 ? null : getEdge(inner), getEdge(half)]
 		});
 		paint.push(...pieces);
-
-		if (rear !== null) {
-			for (let i = 0; i < incoming; i++) {
-				for (const {line: stroke, width} of Scooter) {
-					paint.push({
-						points: stroke.map(([u, v]) => at(rear - 0.7 - v * ScooterLength, getLane(i) + u * ScooterWidth)), width
-					});
-				}
-			}
-		}
 
 		if (arrows !== null) {
 			getLaneExits(incoming, getExits(arm, getCrossing(arm.node, crossings))).forEach((exits, i) => {

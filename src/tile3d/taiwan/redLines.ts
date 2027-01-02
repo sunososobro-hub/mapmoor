@@ -1,6 +1,7 @@
 import {getWantedLines, KerbWidth} from './kerbs.ts';
 import {getRedLineInset} from './roadEdge.ts';
 import {Point} from './roadNetwork.ts';
+import {straighten} from './sidewalks.ts';
 
 /**
  * Red lines along the kerb (#508): the map does not say where stopping is forbidden, so it is guessed: where the ground
@@ -9,6 +10,14 @@ import {Point} from './roadNetwork.ts';
 
 /** This far behind the kerb the ground is looked at */
 const Behind = KerbWidth + 0.25;
+/** Steps in the kerb up to this, where the pieces of the road meet, are none for the line beside it */
+const Flatness = 0.015;
+
+const getNormal = ([ax, az]: Point, [bx, bz]: Point): Point => {
+	const length = Math.hypot(bx - ax, bz - az) || 1;
+
+	return [(bz - az) / length, -(bx - ax) / length];
+};
 
 export {RedLineWidth} from './roadEdge.ts';
 
@@ -19,11 +28,6 @@ export {RedLineWidth} from './roadEdge.ts';
 export default function getRedLines(
 	kerbs: Point[][], isPaved: (x: number, z: number) => boolean, inset: number = getRedLineInset()
 ): Point[][] {
-	const getNormal = ([ax, az]: Point, [bx, bz]: Point): Point => {
-		const length = Math.hypot(bx - ax, bz - az) || 1;
-
-		return [(bz - az) / length, -(bx - ax) / length];
-	};
 	const lines: Point[][] = [];
 
 	for (const kerb of kerbs) {
@@ -36,20 +40,43 @@ export default function getRedLines(
 		});
 
 		for (const piece of pieces) {
-			const normals = piece.slice(1).map((b, i) => getNormal(piece[i], b));
-
-			lines.push(piece.map(([x, z], i): Point => {
-				const before = normals[i - 1] ?? normals[0];
-				const after = normals[i] ?? normals[normals.length - 1];
-				const [nx, nz] = [before[0] + after[0], before[1] + after[1]];
-				const scale = 2 / Math.max(1, nx * nx + nz * nz);
-
-				return [x - nx * scale * inset, z - nz * scale * inset];
-			}));
+			lines.push(moveIn(straighten(piece, Flatness), inset));
 		}
 	}
 
 	return lines;
+}
+
+/** The line `inset` to its left. What is too short to have a place there is left out: it would run backwards, as a spur beside the line */
+function moveIn(line: Point[], inset: number): Point[] {
+	const points = line.slice();
+
+	for (;;) {
+		const normals = points.slice(1).map((b, i) => getNormal(points[i], b));
+		const moved = points.map(([x, z], i): Point => {
+			const before = normals[i - 1] ?? normals[0];
+			const after = normals[i] ?? normals[normals.length - 1];
+			const [nx, nz] = [before[0] + after[0], before[1] + after[1]];
+			const scale = 2 / Math.max(1, nx * nx + nz * nz);
+
+			return [x - nx * scale * inset, z - nz * scale * inset];
+		});
+		// Along each segment before, so after as well
+		const wrong = points.slice(1).findIndex(([bx, bz], i) => {
+			const [[ax, az], [cx, cz], [dx, dz]] = [points[i], moved[i], moved[i + 1]];
+
+			return (bx - ax) * (dx - cx) + (bz - az) * (dz - cz) <= 0;
+		});
+
+		if (wrong === -1 || points.length < 3) {
+			return moved;
+		}
+
+		const [[ax, az], [bx, bz]] = [points[wrong], points[wrong + 1]];
+
+		// Its two ends become one; those of the whole line stay
+		points.splice(wrong, 2, wrong === 0 ? [ax, az] : wrong === points.length - 2 ? [bx, bz] : [(ax + bx) / 2, (az + bz) / 2]);
+	}
 }
 
 /** The segment of the line on which the point lies */

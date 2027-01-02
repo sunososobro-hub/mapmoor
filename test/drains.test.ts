@@ -48,6 +48,24 @@ describe('places at the edge of the road', () => {
 		assert.ok(at(0.6) - halfLine > 0.6);
 	});
 
+	test('a step or a short piece of the kerb leaves no spur beside the line', () => {
+		const getTurn = ([a, b, c]: GroundPoint[]): number => {
+			const [ux, uz, vx, vz] = [b![0] - a![0], b![1] - a![1], c![0] - b![0], c![1] - b![1]];
+			return Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)) * 180 / Math.PI;
+		};
+		const kerbs: GroundPoint[][] = [
+			[[0, 0], [20, 0], [20, 0.01], [40, 0.01]],
+			// Round an inner corner, in pieces shorter than the line is off the kerb
+			[[0, 0], [20, 0], [20.1, 0.02], [20.18, 0.08], [20.22, 0.16], [20.24, 0.3], [20.24, 20]]
+		];
+
+		for (const line of redLines.default(kerbs, () => true)) {
+			const turns = line.slice(2).map((_: GroundPoint, i: number) => getTurn(line.slice(i, i + 3)));
+			assert.ok(turns.every((turn: number) => turn <= 90.1), `${turns}`);
+		}
+		assert.equal(redLines.default(kerbs.slice(0, 1), () => true)[0].length, 2);
+	});
+
 	test('covers lie over all paint, manholes do not', () => {
 		assert.ok(zIndex.DrainCover > zIndex.RoadPaint && zIndex.Drain < zIndex.RoadPaint);
 		// Games have the same table
