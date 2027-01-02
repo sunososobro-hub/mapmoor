@@ -46,6 +46,8 @@ const SideReach = 30;
 /** Between the places at which a way is worked out, and how much of it to both sides is taken together */
 const Step = 2;
 const Smooth = 12;
+/** The map has corners where the road has none: a way is one even sweep where that is no further from the line along the map than this */
+const MostOff = 1.2;
 /** A way keeps the points that are further than this from the line between the others */
 const Flat = 0.04;
 
@@ -462,7 +464,12 @@ export function getFreeLine({from, fromLane, to, toLane, inner}: FreeWay, lead: 
 
 	middle.push(...tail.slice(1));
 
-	const along = middle.reduce<number[]>((all, point, i) => [...all, i === 0 ? 0 : all[i - 1] + getDistance(middle[i - 1], point)], []);
+	const along = [0];
+
+	for (let i = 1; i < middle.length; i++) {
+		along.push(along[i - 1] + getDistance(middle[i - 1], middle[i]));
+	}
+
 	const length = along[along.length - 1];
 	const count = Math.max(2, Math.ceil(length / Step));
 	const size = length / count;
@@ -489,18 +496,49 @@ export function getFreeLine({from, fromLane, to, toLane, inner}: FreeWay, lead: 
 
 		return [ax + dx * (at - along[piece - 1]) - dz * aside, az + dz * (at - along[piece - 1]) + dx * aside];
 	});
-	const sums = raw.reduce<Point[]>((all, [x, z]) => [...all, [all[all.length - 1][0] + x, all[all.length - 1][1] + z]], [[0, 0]]);
-	const line = raw.map((_, i): Point => {
-		const around = Math.min(i, count - i, Math.round(Smooth / size));
-		const [a, b] = [sums[i - around], sums[i + around + 1]];
-
-		return [(b[0] - a[0]) / (around * 2 + 1), (b[1] - a[1]) / (around * 2 + 1)];
-	});
+	// Twice, so that no corner is left
+	const line = smooth(smooth(raw, Math.round(Smooth / size)), Math.round(Smooth / size / 2));
 
 	line[0] = start;
 	line[count] = end;
 
-	return clean(flatten(line));
+	const even = getEven(start, [middle[0], middle[1]], end, [middle[middle.length - 2], middle[middle.length - 1]], count);
+
+	return clean(flatten(line.every(([x, z], i) => getClearance([x, z], [
+		{a: even[Math.max(0, i - 1)], b: even[i], half: 0}, {a: even[i], b: even[Math.min(count, i + 1)], half: 0}
+	]) < MostOff) ? even : line));
+}
+
+/** Each point moved to the middle of those around it, fewer of them near the ends */
+function smooth(line: Point[], reach: number): Point[] {
+	const sums: Point[] = [[0, 0]];
+
+	line.forEach(([x, z], i) => sums.push([sums[i][0] + x, sums[i][1] + z]));
+
+	return line.map((_, i): Point => {
+		const around = Math.min(i, line.length - 1 - i, reach);
+		const [a, b] = [sums[i - around], sums[i + around + 1]];
+
+		return [(b[0] - a[0]) / (around * 2 + 1), (b[1] - a[1]) / (around * 2 + 1)];
+	});
+}
+
+/** One even sweep from the one end to the other */
+function getEven(start: Point, first: [Point, Point], end: Point, last: [Point, Point], count: number): Point[] {
+	const handle = getDistance(start, end) * 0.35;
+	const getHandle = ([[ax, az], [bx, bz]]: [Point, Point]): Point => {
+		const length = Math.hypot(bx - ax, bz - az) || 1;
+
+		return [(bx - ax) / length * handle, (bz - az) / length * handle];
+	};
+	const [[ux, uz], [vx, vz]] = [getHandle(first), getHandle(last)];
+
+	return Array.from({length: count + 1}, (_, i): Point => {
+		const t = i / count;
+		const [p, q, r, s] = [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3];
+
+		return [p * start[0] + q * (start[0] + ux) + r * (end[0] - vx) + s * end[0], p * start[1] + q * (start[1] + uz) + r * (end[1] - vz) + s * end[1]];
+	});
 }
 
 /** Without the points that lie on the line between the others */

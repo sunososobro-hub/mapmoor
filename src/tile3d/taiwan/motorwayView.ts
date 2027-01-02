@@ -18,17 +18,56 @@ export interface TileAround {
 
 /** A point cut off in one tile lies on the line in another, but for the grid that tiles are written in */
 const Near = 0.3;
+/** So short a piece may point anywhere */
+const Crumb = 3;
 /** Roads that go on from a ramp are followed over so many pieces */
 const Onward = 4;
 /** Map units: a motorway is taken to go straight on for so long, to find out which tiles it comes to */
 const Ahead = 300;
 
-const getKey = ([x, z]: Point): string => `${Math.round(x * 10)},${Math.round(z * 10)}`;
+/** The same point is up to a centimeter off in the next tile. In a network two are one only when they are written the same */
+const Same = 0.05;
 const isOneWay = ({lanesForward, lanesBackward}: NetworkRoad): boolean => (lanesForward > 0) !== (lanesBackward > 0);
 
 interface Line {
 	road: NetworkRoad;
 	tile: number;
+}
+
+/** Points, each once */
+class Places {
+	private readonly cells: Map<number, Point[]> = new Map();
+
+	public find([x, z]: Point): Point | null {
+		for (let i = -1; i < 2; i++) {
+			for (let j = -1; j < 2; j++) {
+				const found = this.cells.get(Places.getCell(x + i * Same, z + j * Same))?.find(([px, pz]) => Math.hypot(px - x, pz - z) < Same);
+
+				if (found) {
+					return found;
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/** The one that is there already, or this one from now on */
+	public add(point: Point): Point {
+		const found = this.find(point);
+
+		if (!found) {
+			const cell = Places.getCell(...point);
+
+			this.cells.set(cell, [...this.cells.get(cell) ?? [], point]);
+		}
+
+		return found ?? point;
+	}
+
+	private static getCell(x: number, z: number): number {
+		return Math.round(x / Same / 2) * 1e6 + Math.round(z / Same / 2);
+	}
 }
 
 /** Which tiles to ask, as [to the east, to the south]: those its motorways go to. Empty for a tile without any */
@@ -72,24 +111,30 @@ export function getRoadsAround(map: Map2, around: TileAround[], scale: number): 
 	})));
 	const lines: Line[] = own.map(road => ({road, tile: 0}));
 	const added = others.flat().filter(({road}) => isMotorway(road.roadClass));
-	let ends = new Set([...own.filter(({roadClass}) => isMotorway(roadClass)), ...added.map(({road}) => road)].flatMap(({points}) => points.map(getKey)));
 	let rest = others.flat().filter(({road}) => !isMotorway(road.roadClass));
+	let ends = new Places();
 
-	for (let i = 0; i < Onward && ends.size > 0; i++) {
-		const found = rest.filter(({road}) => road.points.some(point => ends.has(getKey(point))));
+	[...own.filter(({roadClass}) => isMotorway(roadClass)), ...added.map(({road}) => road)].forEach(({points}) => points.forEach(point => ends.add(point)));
+
+	for (let i = 0; i < Onward; i++) {
+		const found = rest.filter(({road}) => road.points.some(point => ends.find(point)));
 		const taken = new Set(found);
 
 		added.push(...found);
 		rest = rest.filter(line => !taken.has(line));
+		ends = new Places();
 		// On along those that are one-way, as far as ramps go on into them
-		ends = new Set(found.filter(({road}) => isOneWay(road)).flatMap(({road: {points}}) => [getKey(points[0]), getKey(points[points.length - 1])]));
+		found.filter(({road}) => isOneWay(road)).forEach(({road: {points}}) => [points[0], points[points.length - 1]].forEach(point => ends.add(point)));
 	}
 
 	around.forEach((tile, i) => signals.push(...getSignals(tile.map, scale).map(([x, z]): Point => [x + offsets[i + 1][0], z + offsets[i + 1][1]])
 		.filter(([x, z]) => x < 0 || z < 0 || x >= size || z >= size)));
 	lines.push(...added);
 
-	return {roads: lines.map(line => mend(line)), signals};
+	const places = new Places();
+	const mended = lines.map(line => mend(line));
+
+	return {roads: mended.map(road => ({...road, points: road.points.map(point => places.add(point))})), signals};
 
 	/** With its ends where the map has them, not where its tile was cut */
 	function mend({road, tile}: Line): NetworkRoad {
@@ -100,7 +145,7 @@ export function getRoadsAround(map: Map2, around: TileAround[], scale: number): 
 
 			// From tile to tile
 			for (let i = 0; i < 8 && isOutside(end, from); i++) {
-				const next = getNext(road, from, end, at);
+				const next = getNext(road, from, end, at, isStart);
 
 				if (!next) {
 					break;
@@ -120,8 +165,8 @@ export function getRoadsAround(map: Map2, around: TileAround[], scale: number): 
 		return x < north || z < east || x > north + size || z > east + size;
 	}
 
-	/** Where the piece of road goes on to in another tile, that ends in this one at `end`, coming from `before` */
-	function getNext(road: NetworkRoad, tile: number, end: Point, before: Point): {point: Point; tile: number} | null {
+	/** Where the piece of road goes on to in another tile, that is cut off in this one at `end`, next to `inner`. Its points are in the same order there */
+	function getNext(road: NetworkRoad, tile: number, end: Point, inner: Point, isStart: boolean): {point: Point; tile: number} | null {
 		for (const other of lines) {
 			const {points, roadClass, lanesForward, lanesBackward} = other.road;
 
@@ -139,11 +184,11 @@ export function getRoadsAround(map: Map2, around: TileAround[], scale: number): 
 				const length = Math.hypot(bx - ax, bz - az);
 				const along = ((end[0] - ax) * (bx - ax) + (end[1] - az) * (bz - az)) / length;
 				const aside = Math.abs((end[0] - ax) * (bz - az) - (end[1] - az) * (bx - ax)) / length;
-				const [dx, dz] = [end[0] - before[0], end[1] - before[1]];
-				const cosine = (dx * (bx - ax) + dz * (bz - az)) / (Math.hypot(dx, dz) * length);
+				const [dx, dz] = isStart ? [inner[0] - end[0], inner[1] - end[1]] : [end[0] - inner[0], end[1] - inner[1]];
+				const piece = Math.hypot(dx, dz);
 
-				if (aside < Near && along > Near && along < length - Near && Math.abs(cosine) > 0.98) {
-					return {point: cosine > 0 ? points[i] : points[i - 1], tile: other.tile};
+				if (aside < Near && along > 0.02 && along < length - 0.02 && (piece < Crumb || (dx * (bx - ax) + dz * (bz - az)) / (piece * length) > 0.98)) {
+					return {point: isStart ? points[i - 1] : points[i], tile: other.tile};
 				}
 			}
 		}
