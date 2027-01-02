@@ -24,6 +24,7 @@
 - `getRoadBridges`、`getFootbridges` 要在其他東西改動 `map` 之前問。
 - 涵洞（全長不到 `minLength`）留在地上；跨出圖磚的一律當長橋，兩邊才會答一樣。
 - 高度還不知道的橋先不出現，等 `getGround` 有答案再問一次。
+- `rules.motorways` 選填：國道的橋面整條算平順，見 [`motorways.md`](motorways.md)。不給就跟以前逐位元相同。
 
 ## 遊戲自己帶的橋（tin-apocalypse#1356）
 地標有自己的模型時，地圖那座要讓位，但車和人還是要有橋面。
@@ -34,7 +35,7 @@
 - 都不給，結果跟以前逐位元相同。
 
 ## 內部
-`src/tile3d/bridges/`：`decks.ts`（高度、分段、查詢）、`roadBridges.ts`、`footbridges.ts`（挑哪些）、`hungDecks.ts`（吊橋）。跟 Tin 原版只差：材質改用代號對照表，註解和引用的寫法。
+`src/tile3d/bridges/`：`decks.ts`（高度、分段、查詢）、`roadBridges.ts`、`footbridges.ts`（挑哪些）、`hungDecks.ts`（吊橋）、`smoothDecks.ts`（國道平順，#169）。跟 Tin 原版只差：材質改用代號對照表，註解和引用的寫法。
 
 ## 比對
 兩支都要先在兩份 Tin 裡 `npm ci`。2027-01-01，線上圖磚，Tin `cda3751b` 對接線後：
