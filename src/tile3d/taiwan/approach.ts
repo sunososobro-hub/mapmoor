@@ -168,7 +168,7 @@ export function getApproach(arm: Arm, plan: CrossingPlan | null = null): Approac
 	const bigArms = countBigArms(node);
 	const mapped = plan?.arms.get(arm);
 
-	if (!isEntry(arm) || !mapped && !hasCrossingByRule(arm)) {
+	if (!isEntry(arm) || plan?.inner.has(arm) || !mapped && !hasCrossingByRule(arm)) {
 		return null;
 	}
 

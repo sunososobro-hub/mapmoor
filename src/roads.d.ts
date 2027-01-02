@@ -118,7 +118,7 @@ export interface BarrierGapRules {
 export interface CrossingRules {
 	/** From the middle line of a paved road: a crossing further away is not on it (1.5) */
 	onRoad: number;
-	/** From the edge of a junction to the middle of a crossing that belongs to it. Further on it has a stop line on both sides (20) */
+	/** From the edge of a junction to the middle of a crossing that belongs to it. Further on it has a stop line on both sides (25) */
 	junctionReach: number;
 	/** Two of them on one road, no further apart than this, are one (5) */
 	samePlace: number;

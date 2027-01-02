@@ -2,7 +2,7 @@ import {
 	Approach, ArrowLength, BarLength, BoxRearLine, Exits, getApproach, getBarsLength, getCrossing, getExits, getFreeApproaches, getLaneExits,
 	getPlainEnd, isShortLink, StopWidth
 } from './approach.ts';
-import type {CrossingPlan, FreeCrossing} from './mappedCrossings.ts';
+import type {CrossingPlan} from './mappedCrossings.ts';
 import {ClearInset} from './roadEdge.ts';
 import {Arm, Point, RoadNode} from './roadNetwork.ts';
 
@@ -62,6 +62,8 @@ const BarStep = 0.9;
 const BarEdgeGap = 0.3;
 /** Bars go on beyond the lanes where the corner opens, up to this far */
 const MaxFlare = 3;
+/** Behind a stop line, for one car */
+const CarRoom = 5;
 const BoxLine = 0.15;
 /** The tile next door paints the same, so what crosses the border is whole */
 const Overhang = 40;
@@ -125,6 +127,10 @@ export function doBoxesOverlap(p: Box, q: Box): boolean {
 	});
 }
 
+/** The same for many, most of which are far away */
+const isOverAny = (box: Box, others: Box[]): boolean => others.some(other =>
+	Math.abs(box.x - other.x) + Math.abs(box.z - other.z) < (box.along + box.across + other.along + other.across) * Math.SQRT2 && doBoxesOverlap(box, other));
+
 export default function getJunctionPaint(
 	network: RoadNode[],
 	isPaved: (x: number, z: number) => boolean,
@@ -145,15 +151,7 @@ export default function getJunctionPaint(
 	const mapped = new Map<Arm, number>();
 
 	if (plan) {
-		for (const arm of plan.arms.keys()) {
-			const approach = isNear(arm.node) ? getApproach(arm, plan) : null;
-
-			if (approach) {
-				mapped.set(arm, paintMapped(arm, approach));
-			}
-		}
-
-		plan.free.filter(isNear).forEach(paintFree);
+		paintPlan(plan);
 	}
 
 	for (const node of network) {
@@ -281,8 +279,8 @@ export default function getJunctionPaint(
 		return start + (rear === null ? stop + StopWidth / 2 : rear + BoxRearLine / 2);
 	}
 
-	/** The bars of a crossing the map has, those of them that lie on the road and on no other crossing */
-	function paintBars(half: number, {at, lean}: Approach, flare: number): void {
+	/** The bars of a crossing the map has, those of them that lie on the road and on no other crossing. Whether there are any */
+	function paintBars(half: number, {at, lean}: Approach, flare: number): boolean {
 		const count = Math.floor((half * 2 - BarEdgeGap * 2 - BarWidth) / BarStep) + 1;
 		const own: Box[] = [];
 		const addBar = (side: number): boolean => {
@@ -291,7 +289,7 @@ export default function getJunctionPaint(
 
 			if (
 				![0, 1].every(end => [-1, 1].every(way => isPaved(...at(from + BarLength * end, side + way * BarWidth / 2)))) ||
-				taken.some(box => doBoxesOverlap(box, bar))
+				isOverAny(bar, taken)
 			) {
 				return false;
 			}
@@ -315,40 +313,46 @@ export default function getJunctionPaint(
 		}
 
 		taken.push(...own);
+
+		return own.length > 0;
 	}
 
-	/** Lines across the road behind a crossing the map has, where nothing else is */
-	function paintMappedLines(arm: Arm, approach: Approach): number {
+	/** Lines across the road behind a crossing the map has, where nothing else is. `bars`: of all crossings of the map */
+	function paintMappedLines(arm: Arm, approach: Approach, bars: Box[]): number {
 		const {start, at, stop, rear, inner, lean} = approach;
 		const half = arm.road.halfWidth;
-		const end = (rear ?? stop) + StopWidth / 2;
-		const own = stop === null ? null : getBox(at(stop - StopWidth / 2, (inner + half) / 2), at(end, (inner + half) / 2), half - inner);
+		const getLines = (room: number): Box =>
+			getBox(at(stop - StopWidth / 2, (inner + half) / 2), at((rear ?? stop) + StopWidth / 2 + room, (inner + half) / 2), half - inner);
 
-		if (own === null || taken.some(box => doBoxesOverlap(box, own))) {
+		// Nobody stops between two crossings so close that he would stand on the other one
+		if (stop === null || isOverAny(getLines(CarRoom), bars) || isOverAny(getLines(0), taken)) {
 			return start + getBarsLength(half, lean) + 0.3;
 		}
 
-		taken.push(own);
+		taken.push(getLines(0));
 
 		return paintLines(arm, approach);
 	}
 
-	function paintMapped(arm: Arm, approach: Approach): number {
-		paintBars(arm.road.halfWidth, approach, MaxFlare);
+	function paintPlan({arms: drawn, free}: CrossingPlan): void {
+		const atArms = Array.from(drawn.keys()).filter(({node}) => isNear(node))
+			.map(arm => ({arm, approach: getApproach(arm, plan)})).filter(({approach}) => approach !== null);
 
-		return paintMappedLines(arm, approach);
-	}
+		atArms.forEach(({arm, approach}) => paintBars(arm.road.halfWidth, approach, MaxFlare));
 
-	function paintFree(crossing: FreeCrossing): void {
-		const {arm} = crossing;
-		const [ahead, back] = getFreeApproaches(crossing);
+		// Beside it may be the mouth of a side street, over which nobody walks here. At the very end of a road there is no room for one
+		const between = free.filter(isNear).map(crossing => ({...crossing, ways: getFreeApproaches(crossing)}))
+			.filter(({arm, ways}) => paintBars(arm.road.halfWidth, ways[0], 0));
 
-		// Beside it may be the mouth of a side street, over which nobody walks here
-		paintBars(arm.road.halfWidth, ahead, 0);
+		const bars = taken.slice();
 
-		const length = getBarsLength(arm.road.halfWidth, crossing.lean);
-		const [to, from] = [ahead, back].map(approach => paintMappedLines(arm, approach));
+		atArms.forEach(({arm, approach}) => mapped.set(arm, paintMappedLines(arm, approach, bars)));
 
-		cleared.push({line: [ahead.at(length - from, 0), ahead.at(to, 0)], width: arm.road.halfWidth * 2});
+		for (const {arm, lean, ways: [ahead, back]} of between) {
+			const {halfWidth} = arm.road;
+			const [to, from] = [ahead, back].map(approach => paintMappedLines(arm, approach, bars));
+
+			cleared.push({line: [ahead.at(getBarsLength(halfWidth, lean) - from, 0), ahead.at(to, 0)], width: halfWidth * 2});
+		}
 	}
 }

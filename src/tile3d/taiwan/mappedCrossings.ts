@@ -24,7 +24,7 @@ export interface CrossingRules {
 }
 
 export const DefaultCrossingRules: CrossingRules = {
-	onRoad: 1.5, junctionReach: 20, samePlace: 5, greatestSkew: 30, leastShare: 0.3, unsaidRank: 2
+	onRoad: 1.5, junctionReach: 25, samePlace: 5, greatestSkew: 30, leastShare: 0.3, unsaidRank: 2
 };
 
 /** What the map says of the paint: nothing, where it only says that one crosses there */
@@ -62,6 +62,8 @@ export interface CrossingPlan {
 	arms: Map<Arm, ArmCrossing>;
 	/** These have no crossing though the rules would give them one */
 	bare: Set<Arm>;
+	/** People cross these within the junction, where the road has not yet left the others: a free crossing, and nothing further out */
+	inner: Set<Arm>;
 	free: FreeCrossing[];
 }
 
@@ -126,7 +128,7 @@ const getReverse = (arm: Arm): Arm | undefined => arm.to.arms.find(other => othe
 const getLength = ({node, to}: Arm): number => Math.hypot(to.x - node.x, to.z - node.z);
 
 export default function planCrossings(network: RoadNode[], {places, walks, rules}: CrossingInput): CrossingPlan {
-	const plan: CrossingPlan = {arms: new Map(), bare: new Set(), free: []};
+	const plan: CrossingPlan = {arms: new Map(), bare: new Set(), inner: new Set(), free: []};
 	const roads = new Grid<Arm>();
 	const walkGrid = new Grid<Point[]>();
 	const steepest = Math.tan(rules.greatestSkew * Math.PI / 180) + 1e-9;
@@ -155,7 +157,10 @@ export default function planCrossings(network: RoadNode[], {places, walks, rules
 	for (const place of painted) {
 		const entry = getEntry(place);
 
-		if (entry) {
+		if (entry && (entry.gap <= -MostMove || entry.arm.near >= MaxNear)) {
+			plan.inner.add(entry.arm);
+			addFree(place);
+		} else if (entry) {
 			claims.set(entry.arm, [...claims.get(entry.arm) ?? [], {place, distance: entry.distance}]);
 		} else {
 			addFree(place);
@@ -165,6 +170,11 @@ export default function planCrossings(network: RoadNode[], {places, walks, rules
 	for (const [arm, all] of claims) {
 		const [first, ...others] = all.sort((a, b) => a.distance - b.distance);
 
+		if (plan.inner.has(arm)) {
+			all.forEach(({place}) => addFree(place));
+			continue;
+		}
+
 		plan.arms.set(arm, {distance: first.distance, lean: first.place.lean});
 		others.forEach(({place}) => addFree(place));
 	}
@@ -172,7 +182,7 @@ export default function planCrossings(network: RoadNode[], {places, walks, rules
 	for (const place of found.filter(({said}) => said === 'bare')) {
 		const entry = getEntry(place);
 
-		if (entry && !plan.arms.has(entry.arm)) {
+		if (entry && !plan.arms.has(entry.arm) && !plan.inner.has(entry.arm)) {
 			plan.bare.add(entry.arm);
 		}
 	}
@@ -295,11 +305,10 @@ export default function planCrossings(network: RoadNode[], {places, walks, rules
 	}
 
 	/** The arm of a junction a crossing is at, if it is */
-	function getEntry(place: Place): {arm: Arm; distance: number} | null {
+	function getEntry(place: Place): {arm: Arm; distance: number; gap: number} | null {
 		const [nearest] = getEnds(place, true);
 
-		return nearest && nearest.gap <= rules.junctionReach && nearest.gap > -MostMove && nearest.arm.near < MaxNear && isEntry(nearest.arm) ?
-			nearest : null;
+		return nearest && nearest.gap <= rules.junctionReach && isEntry(nearest.arm) ? nearest : null;
 	}
 
 	function addFree(place: Place): void {
@@ -332,7 +341,7 @@ export default function planCrossings(network: RoadNode[], {places, walks, rules
 
 			const arms = Array.from(group).flatMap(member => member.arms);
 			const drawn = arms.filter(arm => plan.arms.has(arm)).length + (passed.get(group) ?? 0);
-			const others = arms.filter(arm => !plan.arms.has(arm) && !plan.bare.has(arm) && isEntry(arm) && hasCrossingByRule(arm));
+			const others = arms.filter(arm => !plan.arms.has(arm) && !plan.bare.has(arm) && !plan.inner.has(arm) && isEntry(arm) && hasCrossingByRule(arm));
 
 			if (drawn >= (drawn + others.length) * rules.leastShare) {
 				others.forEach(arm => plan.bare.add(arm));
