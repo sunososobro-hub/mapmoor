@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "9bb21b3e9cf2f59b",
+  "build": "543b94038cf45307",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -100,6 +100,7 @@
     "getKeptGround",
     "getLandForm",
     "getLanePaint",
+    "getLaneTilesAround",
     "getNeighbourTileTypes",
     "getOccupant",
     "getOccupantRules",
@@ -142,7 +143,9 @@
     "loadFineLand",
     "loadLandHeights",
     "mapmoorInfo",
+    "mappedDrainRule",
     "mayStand",
+    "measureLand",
     "moleRule",
     "movePolesOffRoads",
     "moveShore",
@@ -158,6 +161,7 @@
     "readVectorTileLayers",
     "readWallWater",
     "readWaterMap",
+    "roadDrainRule",
     "setSkeletonBuilder",
     "shoreRule",
     "stackArmour",
@@ -176,9 +180,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 683905,
-      "gzip": 245496,
-      "sha256": "52a680a32892d44f4356b515e23b1222f4af2f5e24d35954dde61cf3c5bee25a"
+      "bytes": 702662,
+      "gzip": 252981,
+      "sha256": "eca51c0f7df654eb3f1607a867263f12da3e56c93856365c4c42efc9eb177f3e"
     },
     "loader.js": {
       "bytes": 8946,
@@ -201,9 +205,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 23646,
-      "gzip": 8064,
-      "sha256": "73bd6a15e921c768325be439e6a662f3977908eeade3a206e1c5204a9ae6a67f"
+      "bytes": 25005,
+      "gzip": 8463,
+      "sha256": "a7384e04cc035049c2c5dfe2e554f0d181ed331614a03355b5e16e575e883d76"
     },
     "buildings.d.ts": {
       "bytes": 20082,
@@ -241,9 +245,9 @@
       "sha256": "a20e045bc50c62d74b9910e260107308594958ee856576a6830b3059214db60a"
     },
     "neighbours.d.ts": {
-      "bytes": 13122,
-      "gzip": 4452,
-      "sha256": "ef91279aa38bd94d838354dd31d2345d3f1521bc4726e4ef77b0d9b24b9f5f45"
+      "bytes": 15675,
+      "gzip": 5216,
+      "sha256": "1b8a11511a2fae4308a358c5b663b369b61246dd5cb760311fb316fc80c4fd2c"
     },
     "placement.d.ts": {
       "bytes": 2995,

@@ -1,4 +1,4 @@
-import type {BlockRule, Evidence, NeighbourKind, PlaceEvidence} from '../neighbours.ts';
+import type {BlockRule, Clue, Evidence, NeighbourKind, NeighbourRule, PlaceClue} from '../neighbours.ts';
 import {getBlockShare} from './blocks.ts';
 import {getSquare, type Shapes, type Stretch, type Thing, TileIndex, TileSize, Units} from './surroundings.ts';
 
@@ -27,8 +27,9 @@ export function getUnitsPerMeter(tileY: number): number {
 }
 
 /** How far a piece of evidence looks, meters */
-export const getFar = (evidence: Evidence): number =>
-	'near' in evidence || 'between' in evidence ? evidence.none : 'count' in evidence ? evidence.within :
+export const getFar = (evidence: Evidence | Clue): number =>
+	'all' in evidence ? evidence.all.reduce((most, one) => Math.max(most, getFar(one)), 0) :
+	'near' in evidence || 'along' in evidence || 'between' in evidence ? evidence.none : 'count' in evidence || 'straight' in evidence ? evidence.within :
 	'pipeUnder' in evidence ? evidence.none + evidence.within : 0;
 
 /** Units from a place to the square of a tile, which is beside or around it */
@@ -59,7 +60,61 @@ export const getTiles = (own: Shapes, tileY: number, around: readonly NearTile[]
 	dx, dy, shapes, ...getCorner(dx, dy), unitsPerMeter: getUnitsPerMeter(tileY + dy), index: getIndex(shapes)
 }));
 
-const ramp = (distance: number, full: number, none: number): number => Math.min(1, Math.max(0, (none - distance) / (none - full)));
+/** Lines within this angle run the same way: its sine, squared */
+const SameWay = Math.sin(25 * Math.PI / 180) ** 2;
+
+/** The land is measured at the corners of a grid of so many units, about 35 m, the same for all tiles */
+const LandStep = 256;
+/** By the row and the column of the corner, counted from that of the tile that asks */
+export type Land = Map<number, number>;
+const toLandKey = (i: number, j: number): number => (i + 512) * 4096 + j + 512;
+
+const getLandReach = (evidence: Evidence | Clue): number => 'all' in evidence ? Math.max(...evidence.all.map(getLandReach)) : 'flat' in evidence ? evidence.within : 0;
+
+/** Null where no rule has to know of the land */
+export async function getLandPlaces(
+	own: Shapes, tileY: number, rules: readonly NeighbourRule[], getHeights: (positions: Float64Array) => Promise<ArrayLike<number>>
+): Promise<Land | null> {
+	const unitsPerMeter = getUnitsPerMeter(tileY), corners = new Map<number, [number, number]>();
+
+	for (const rule of rules) {
+		const far = Math.max(...rule.evidence.map(getLandReach));
+
+		if (far === 0) {
+			continue;
+		}
+
+		// What is up and down the line has a say, and looks as far again. A tile further south or north has another meter
+		const reach = (far + rule.window) * unitsPerMeter * 1.01 + LandStep / 2;
+
+		for (const {points} of own.lines.filter(({kind, name}) => kind === rule.kind && name !== undefined && rule.judged.includes(name))) {
+			for (let i = 2; i < points.length; i += 2) {
+				const [ax, az, bx, bz] = points.subarray(i - 2, i + 2);
+				const count = Math.ceil(Math.hypot(bx - ax, bz - az) / LandStep) || 1;
+
+				for (let k = 0; k <= count; k++) {
+					const [x, z] = [ax + (bx - ax) * k / count, az + (bz - az) * k / count];
+
+					for (let m = Math.ceil((x - reach) / LandStep); m <= (x + reach) / LandStep; m++) {
+						for (let n = Math.ceil((z - reach) / LandStep); n <= (z + reach) / LandStep; n++) {
+							corners.set(toLandKey(m, n), [m, n]);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if (corners.size === 0) {
+		return null;
+	}
+
+	const heights = await getHeights(Float64Array.from([...corners.values()].flat(), v => v * LandStep * TileSize / Units));
+
+	return new Map([...corners.keys()].map((key, i) => [key, heights[i] ?? NaN]));
+}
+
+export const ramp = (distance: number, full: number, none: number): number => Math.min(1, Math.max(0, (none - distance) / (none - full)));
 
 /** The way to the nearest point of a stretch; with `side`, only of what lies in the half plane away from it. Null if nothing does */
 function getWay(px: number, pz: number, {ax, az, bx, bz}: Stretch, side?: Place): Place | null {
@@ -92,10 +147,12 @@ function getWay(px: number, pz: number, {ax, az, bx, bz}: Stretch, side?: Place)
 export class Places {
 	public readonly tiles: readonly Tile[];
 	private readonly blocks: readonly BlockRule[];
+	private readonly land?: Land;
 
-	public constructor(tiles: readonly Tile[], blocks: readonly BlockRule[] = []) {
+	public constructor(tiles: readonly Tile[], blocks: readonly BlockRule[] = [], land?: Land) {
 		this.tiles = tiles;
 		this.blocks = blocks;
+		this.land = land;
 	}
 
 	/** Tiles with something within reach. Not one more: the next tile would not have it, and may round what both have otherwise */
@@ -104,19 +161,20 @@ export class Places {
 	}
 
 	/** Calls with every stretch within `reach` meters of its edge, and the meters to that; 0 for an area the place is in */
-	private measure(kind: NeighbourKind, [x, z]: Place, reach: number, unitsPerMeter: number, call: (distance: number, thing: Thing) => void): void {
+	private measure(kind: NeighbourKind, [x, z]: Place, reach: number, unitsPerMeter: number, call: (distance: number, thing: Thing, stretch?: Stretch) => void): void {
 		// a wide road is closer than its middle
-		const units = (reach + (kind === 'roadway' || kind === 'street' || kind === 'waterway' ? 15 : 0)) * unitsPerMeter;
+		const units = (reach + (['roadway', 'street', 'mainRoad', 'viaduct', 'waterway'].includes(kind) ? 15 : 0)) * unitsPerMeter;
 
 		for (const tile of this.near(x, z, reach * unitsPerMeter)) {
 			const [px, pz] = [x - tile.x, z - tile.z];
 
 			tile.index.getAround(kind, px, pz).forEach(thing => call(0, thing));
-			tile.index.visit(kind, px, pz, units, ({thing, ax, az, bx, bz}) => {
+			tile.index.visit(kind, px, pz, units, stretch => {
+				const {thing, ax, az, bx, bz} = stretch;
 				const distance = Math.max(0, Math.sqrt(getSquare(px, pz, ax, az, bx, bz)) / unitsPerMeter - thing.half);
 
 				if (distance <= reach) {
-					call(distance, thing);
+					call(distance, thing, stretch);
 				}
 			});
 		}
@@ -131,6 +189,42 @@ export class Places {
 		});
 
 		return nearest;
+	}
+
+	/** 0 to 1, of a line that runs this way there: as `near`, without those that run another way */
+	public weighAlong({along, full, none}: Extract<Clue, {along: NeighbourKind}>, place: Place, [wx, wz]: Place, unitsPerMeter: number): number {
+		let nearest = Infinity;
+
+		this.measure(along, place, none, unitsPerMeter, (distance, _, stretch) => {
+			if (stretch && distance < nearest) {
+				const [dx, dz] = [stretch.bx - stretch.ax, stretch.bz - stretch.az];
+
+				if ((dx * wz - dz * wx) ** 2 <= SameWay * (dx * dx + dz * dz) * (wx * wx + wz * wz)) {
+					nearest = distance;
+				}
+			}
+		});
+
+		return ramp(nearest, full, none);
+	}
+
+	/** 0 to 1, by the highest and the lowest corner around. 0 where one of them is not known */
+	public weighFlat({within, full, none}: Extract<Clue, {flat: 'land'}>, [x, z]: Place, unitsPerMeter: number): number {
+		const reach = within * unitsPerMeter;
+		let low = Infinity, high = -Infinity;
+
+		for (let m = Math.ceil((x - reach) / LandStep); m <= (x + reach) / LandStep; m++) {
+			for (let n = Math.ceil((z - reach) / LandStep); n <= (z + reach) / LandStep; n++) {
+				if (isClose([m * LandStep, n * LandStep], [x, z], reach)) {
+					const height = this.land?.get(toLandKey(m, n)) ?? NaN;
+
+					// NaN stays
+					[low, high] = [Math.min(low, height), Math.max(high, height)];
+				}
+			}
+		}
+
+		return high >= low ? ramp(high - low, full, none) : 0;
 	}
 
 	/** The way to the nearest one, units; none where the place is on it or nothing is within `reach` meters */
@@ -193,7 +287,7 @@ export class Places {
 	}
 
 	/** 0 to 1. Pipes are known to who follows the lines */
-	public weigh(evidence: PlaceEvidence, place: Place, unitsPerMeter: number): number {
+	public weigh(evidence: PlaceClue, place: Place, unitsPerMeter: number): number {
 		if ('near' in evidence) {
 			return ramp(this.getNearest(evidence.near, place, evidence.none, unitsPerMeter), evidence.full, evidence.none);
 		}
