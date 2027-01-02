@@ -3,6 +3,7 @@ import {VectorFeature} from './features/VectorFeature.ts';
 import VectorFeatureCollection from './features/VectorFeatureCollection.ts';
 import VectorTileHandler from './handlers/VectorTileHandler.ts';
 import {VectorTile} from './providers/pbf/VectorTile.ts';
+import {getExtraName} from './extraLayers.ts';
 import OSMReference, {OSMReferenceType} from './features/OSMReference.ts';
 
 export function assertTags(tags?: Tags): Tags {
@@ -35,6 +36,13 @@ export function getCollectionFromVectorFeatures(features: VectorFeature[]): Vect
 
 		if (feature.type === 'polyline' && feature.descriptor.type === 'bridge') {
 			(collection.bridges ??= []).push(feature);
+			continue;
+		}
+
+		const extra = getExtraName(feature.descriptor?.type);
+
+		if (extra) {
+			(<VectorFeature[]><unknown>(collection[extra] ??= [])).push(feature);
 			continue;
 		}
 

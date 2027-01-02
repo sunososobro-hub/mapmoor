@@ -1,5 +1,6 @@
 // Look into a fresh cut before it goes to R2, and compare it with what the server of Streets GL gives for the same tiles.
-//   node tools/map/check.mjs map.pmtiles [japan.json]     the area it should hold, area.json when left out. Writes timestamp.txt; fails when tiles are missing or a whole kind of thing is gone
+//   node tools/map/check.mjs map.pmtiles [japan.json]     the area it should hold, area.json when left out. Writes timestamp.txt; fails when tiles are missing or a whole kind of thing is gone.
+// Of what Streets GL does not have (#155): that the cut of Taiwan has each of them at all
 import {openAsBlob, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {PMTiles, FileSource} from 'pmtiles';
@@ -11,6 +12,12 @@ const {Tile} = require('../../src/vector/providers/pbf/vector_tile.cjs');
 const Original = 'https://tiles.streets.gl/vector';
 const Samples = 12;         // tiles of zoom 16 to compare, spread over the area
 const MinShare = 0.7;       // OpenStreetMap changes between the two cuts, so not the same, but never far less
+
+const OnlyOurs = {
+	highways: ['ref', 'name', 'sidewalk', 'sidewalk:both', 'sidewalk:left', 'sidewalk:right'],
+	landUse: ['landuse'], park: ['type'], worship: ['religion', 'name'], lodging: ['tourism', 'name'],
+	crossing: ['crossing', 'crossing:markings'], gate: ['barrier'], retainingWall: ['height']
+};
 
 const path = process.argv[2];
 const archive = new PMTiles(new FileSource(new File([await openAsBlob(path)], path)));
@@ -76,6 +83,17 @@ for (let i = 0; i < Samples; i++) {
 
 let bad = compared === 0 ? ['nothing to compare with'] : [];
 
+for (const [layer, keys] of Object.entries(OnlyOurs)) {
+	const fields = metadata.vector_layers?.find(({id}) => id === layer)?.fields ?? {};
+	const gone = keys.filter(key => !(key in fields));
+	console.log(`${layer.padEnd(28)} ${gone.length ? `has no ${gone.join(', ')}` : 'has all of its tags'}`);
+
+	// a small area may well have none of a kind
+	if (gone.length && !process.argv[3]?.startsWith('japan')) {
+		bad.push(layer);
+	}
+}
+
 for (const kind of [...new Set([...Object.keys(own), ...Object.keys(original)])].sort()) {
 	const [a, b] = [own[kind] ?? 0, original[kind] ?? 0];
 	console.log(`${kind.padEnd(28)} ours ${String(a).padStart(5)}   theirs ${String(b).padStart(5)}`);
@@ -86,6 +104,6 @@ for (const kind of [...new Set([...Object.keys(own), ...Object.keys(original)])]
 }
 
 if (bad.length) {
-	console.error('Far less than Streets GL has:', bad.join(', '));
+	console.error('Gone, or far less than Streets GL has:', bad.join(', '));
 	process.exit(1);
 }

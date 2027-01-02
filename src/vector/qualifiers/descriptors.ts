@@ -2,6 +2,7 @@ import type {OMBBResult} from '../types.ts';
 import Vec3 from '../../math/Vec3.ts';
 
 export type SeaBarrierKind = 'breakwater' | 'groyne' | 'seawall';
+export type SidewalkSaid = 'yes' | 'no' | 'separate';
 type TreeType = 'genericBroadleaved' | 'genericNeedleleaved' | 'beech' | 'fir' | 'linden' | 'oak';
 
 export interface VectorNodeDescriptor {
@@ -21,6 +22,12 @@ export interface VectorPolylineDescriptor {
 	bridgeStructure?: string;
 	barrierKind?: SeaBarrierKind;
 	material?: string;
+	/** OSM `name` and `ref` of a road, absent when not said. Of the road itself, not of the cycleway and sidewalks made from it */
+	name?: string;
+	ref?: string;
+	/** Whether a road has a sidewalk on that side of its line, absent when the map does not say: `no` is not the same as not said. `separate`: drawn as a line of its own */
+	sidewalkLeft?: SidewalkSaid;
+	sidewalkRight?: SidewalkSaid;
 	pathType?: 'roadway' | 'footway' | 'cycleway' | 'railway' | 'tramway' | 'runway';
 	/** OSM highway value of a footway, as `roadClass` of a roadway */
 	pathClass?: string;
