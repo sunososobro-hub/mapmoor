@@ -19,9 +19,16 @@ export interface SmoothRules {
 	sideBySide?: number;
 	/** Of two decks that are one surface the lesser lies this much lower, so that neither shows through the other */
 	under?: number;
+	/**
+	 * Decks go as high as the ground along them wants it, and not by the straight way between the two ends of the bridge, which may be kilometres
+	 * apart (#201): hills and valleys shorter than about six times this are levelled out. Left out: by the straight way
+	 */
+	follow?: number;
+	/** With `follow`: how far the ground may be below a deck, where a valley is wide enough to go down into. The highest pier of a freeway of Taiwan has 72 */
+	highest?: number;
 }
 
-const Usual: Required<SmoothRules> = {minRadius: 400, leastRadius: 120, steepest: 0.06, reach: 70, sideBySide: 14, under: 0.02};
+const Usual: Required<Omit<SmoothRules, 'follow'>> = {minRadius: 400, leastRadius: 120, steepest: 0.06, reach: 70, sideBySide: 14, under: 0.02, highest: 70};
 
 export interface DeckNode {x: number; z: number; cut: boolean; links: {to: number; length: number; edge: number}[]}
 export interface DeckEdge {a: number; b: number; half: number; layer: number; length: number}
@@ -31,6 +38,8 @@ export interface DeckNet {
 	/** Map units as all here. Null where the ground is not known yet */
 	height: (number | null)[];
 	grounds: (number | null)[];
+	/** How much of `height` is not the way between the ends */
+	rise: number[];
 	/** Way along the deck to where it comes down, and the longest such way in its bridge */
 	apart: number[];
 	longest: number[];
@@ -51,11 +60,17 @@ const Parallel = 0.94;
 const GoesOn = 0.6;
 /** Two decks are one surface while the gap between them is less than this */
 const Touching = 0.5;
+/** With `follow`, meters: so much may be missing between the ground, a deck and the one above it, and it still is a way through */
+const LessRoom = 2;
+/** With `follow`: a deck that would have to come down so many times as steep as usual from above another road is too near to its end for that */
+const Steeper = 4;
 /** Meters outside the end of a deck where the ground says how steep the road comes in */
 const Approach = 16;
 const Rounds = 16;
 /** From this round on what was broken once keeps counting, or two rules that are at odds take turns for ever */
 const Settling = 7;
+/** With `follow`: so many more */
+const LongerWay = 26;
 /** Less than this over a limit is none */
 const Slack = 1e-6;
 const Cell = 40;
@@ -66,8 +81,8 @@ interface Limit {term: Term; least: number; most: number; side: number}
 
 /** Changes `height` of the motorways */
 export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generator<void> {
-	const {nodes, edges, height, grounds, apart, longest, getKind, getGround, scale, clearance, perLayer, slope} = net;
-	const {minRadius, leastRadius, steepest, reach, sideBySide, under} = {...Usual, ...rules};
+	const {nodes, edges, height, grounds, rise, apart, longest, getKind, getGround, scale, clearance, perLayer, slope} = net;
+	const {minRadius, leastRadius, steepest, reach, sideBySide, under, highest, follow} = {...Usual, ...rules};
 	const kinds = edges.map((_, i) => getKind(i));
 	const isOver = nodes.map(({links}, n) => height[n] !== null && links.some(({edge}) => kinds[edge] > 0));
 	/** Nodes whose height is looked for; the others are held: where a deck comes down, and where it meets a road of another kind */
@@ -82,6 +97,12 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 
 	if (!free.length) {
 		return;
+	}
+
+	if (follow) {
+		free.forEach(n => {
+			height[n] = grounds[n] + rise[n];
+		});
 	}
 
 	const meters = (n: number): number => height[n] / scale;
@@ -137,9 +158,13 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 		const toTop = Math.max(0, 1 - (most - way) / slope / (slope * minRadius));
 		const least = Math.min(clearance, way - lost * early) - (most < clearance + lost ? lost * toTop * toTop * (1 - early) : 0);
 
-		add([[n, 1]], meters(n), wide);
+		add([[n, 1]], meters(n), follow ? wide * (reach / follow) ** 4 : wide);
 		limit([[n, 1]], grounds[n] / scale + Math.max(0, least), Infinity, firm);
 		limit([[n, 1]], grounds[n] / scale, Infinity, firm * 1000);
+
+		if (follow) {
+			limit([[n, 1]], -Infinity, grounds[n] / scale + highest, firm);
+		}
 	}
 
 	yield;
@@ -372,10 +397,17 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 				}
 			} else if (gap < 0 && !layers.includes(layer)) {
 				const [top, there] = [meters(n), meters(a) + (meters(b) - meters(a)) * foot.t];
-				const apartNow = mine > layer ? top - there : there - top;
+				// a road that is not for this to move, and too low to go below, though the map says so: over it
+				const isLow = follow && kinds[e] === 0 && there - grounds[n] / scale < clearance + perLayer - LessRoom;
+				const isOn = mine > layer || isLow;
+				// the map says which is above, and as high as they are wanted they need not be it yet. Too near to where it comes down it cannot get there
+				const [upper, below] = isOn ? [n, there] : [foot.t < 0.5 ? a : b, top];
+				const hasRoom = follow && (!isOn && kinds[e] === 0 ||
+					below + perLayer - grounds[upper] / scale <= apart[upper] / scale * steepest * Steeper);
+				const apartNow = hasRoom ? perLayer : isOn ? top - there : there - top;
 
 				if (apartNow > 0) {
-					const sign = mine > layer ? 1 : -1;
+					const sign = isOn ? 1 : -1;
 
 					limit([[n, sign], [a, -sign * (1 - foot.t)], [b, -sign * foot.t]], Math.min(perLayer, apartNow), Infinity, firm * 4);
 				}
@@ -415,12 +447,14 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 	}
 
 	const all = limits.map(({term}) => term).concat(terms);
+	// Over hills and valleys far more is broken on the way to the answer: held too early, a deck stays down where it once touched the ground
+	const [rounds, settling] = follow ? [Rounds + LongerWay, Settling + LongerWay] : [Rounds, Settling];
 	const solver = new Solver(free.length, all);
 	let tops: Float64Array = null;
 
 	yield;
 
-	for (let round = 0; round < Rounds; round++) {
+	for (let round = 0; round < rounds; round++) {
 		const now = terms.slice();
 
 		for (const {term, side} of limits) {
@@ -443,7 +477,7 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 
 			const side = sum < one.least - Slack ? -1 : sum > one.most + Slack ? 1 : 0;
 
-			if (side !== one.side && (side || round < Settling)) {
+			if (side !== one.side && (side || round < settling)) {
 				changes++;
 				one.side = side;
 				one.term.wanted = side < 0 ? one.least : one.most;
