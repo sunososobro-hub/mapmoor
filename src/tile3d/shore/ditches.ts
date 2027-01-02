@@ -338,7 +338,8 @@ export default class Trench {
 		const most = Math.min(batter, ...this.lines.map(({half}) => half * MostBatter));
 		const feet: Area = [];
 
-		for (const ring of getRings(this.inside)) {
+		for (const closed of getRings(this.inside)) {
+			const ring = closed.slice(0, -1);
 			// From each corner to the foot below it, in the middle of the bend
 			const moved = ring.map((b, i): Point => {
 				const a = ring[(i + ring.length - 1) % ring.length], c = ring[(i + 1) % ring.length];
