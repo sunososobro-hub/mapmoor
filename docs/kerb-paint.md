@@ -19,6 +19,10 @@
 
 `papos` 也沒有說明，沒有用。
 
+![左改前、右改後](kerb-paint/before-after.jpg)
+
+<sub>同位置同角度，左改前、右改後。上到下：信義路、基隆路口的轉角；有斑馬線的丁字路口；有黃線的路；有水溝蓋的巷子；沒有水溝蓋的窄巷。遊戲畫面（WebGPU，軟體繪圖，平地；草、霧是載入先後不同），WebGL2 一樣：[對照](kerb-paint/webgl2.jpg)。© OpenStreetMap 貢獻者；臺北市交通管制工程處「臺北市禁停紅黃線路段分布圖」。</sub>
+
 ## 切圖（`tools/map/kerbpaint.py`，只有切全台時用）
 
 圖層 `kerbPaint`，第 16 級，每樣只有一個欄位 `type`：

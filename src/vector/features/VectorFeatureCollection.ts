@@ -2,6 +2,9 @@ import VectorNode from './VectorNode.ts';
 import VectorPolyline from './VectorPolyline.ts';
 import VectorArea from './VectorArea.ts';
 import type {MappedPaint} from '../../kerbPaint.ts';
+import type {
+	CrossingDescriptor, GateDescriptor, LandUseDescriptor, LodgingDescriptor, ParkDescriptor, RetainingWallDescriptor, VectorExtra, WorshipDescriptor
+} from './extras.ts';
 
 export default interface VectorFeatureCollection {
 	nodes: VectorNode[];
@@ -18,4 +21,13 @@ export default interface VectorFeatureCollection {
 	forestTypes?: Uint8Array | null;
 	/** Red and yellow lines a city has mapped (src/kerbPaint.ts). Only where a game asked for them and the tile has them */
 	kerbPaint?: MappedPaint | null;
+	/** What the reader was asked for in `extras`, each only where the tile has any (#155). Apart from the lists above: nothing that draws sees them */
+	landUses?: VectorExtra<VectorArea, LandUseDescriptor>[];
+	parks?: VectorExtra<VectorArea, ParkDescriptor>[];
+	worship?: VectorExtra<VectorNode | VectorArea, WorshipDescriptor>[];
+	/** In the tiles of zoom 14 */
+	lodgings?: VectorExtra<VectorNode, LodgingDescriptor>[];
+	crossings?: VectorExtra<VectorNode, CrossingDescriptor>[];
+	gates?: VectorExtra<VectorNode, GateDescriptor>[];
+	retainingWalls?: VectorExtra<VectorPolyline, RetainingWallDescriptor>[];
 }
