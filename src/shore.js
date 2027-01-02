@@ -34,8 +34,8 @@ export const layQuays = ({map, scale, breakwater, keepBreakwaters}) => lay(map, 
 export const createTileCoast = ({map, own, around, getNatural, scale}) => getCoast(map, own, around, getNatural, scale);
 export const createWaterFlow = ({own, loadAround, getHeights, scale}) => WaterFlow.create(own, loadAround, getHeights, TileSize, scale);
 
-export function createShoreGround({map, flow = null, scale, materialNumbers}) {
-	const handler = new ShoreHandler(map, flow, materialNumbers);
+export function createShoreGround({map, flow = null, scale, materialNumbers, coast = null}) {
+	const handler = new ShoreHandler(map, flow, materialNumbers, coast);
 
 	handler.setMercatorScale(scale);
 

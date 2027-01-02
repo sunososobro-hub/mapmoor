@@ -155,13 +155,16 @@ export declare function createWaterFlow(options: {
 }): Promise<WaterFlow | null>;
 /**
  * Streams, the banks of all water, and the middle of rivers; it asks for no heights. `flow`: null where all water stands still.
- * Ask for the features within `useEarthworks` where the land of the tile is changed
+ * Ask for the features within `useEarthworks` where the land of the tile is changed.
+ * `coast`: of the same tile. Along the sea no concrete bank is laid on the land then, nor any where there is the wall of a quay: `levelSea`
+ * hides the most of such a bank below the quay, and only scraps of it stayed on top (#152). Left out: as before
  */
 export declare function createShoreGround(options: {
 	map: Pick<VectorFeatureCollection, 'areas' | 'polylines'>;
 	flow?: WaterFlow | null;
 	scale: number;
 	materialNumbers: ShoreMaterialNumbers;
+	coast?: Pick<Coast, 'getSea' | 'isAtWall'> | null;
 }): {getRequestedHeightPositions(): null; getFeatures(): ShoreGround[]};
 
 /**
