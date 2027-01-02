@@ -110,6 +110,8 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 
 ![同位置同角度，左改前、右改後](shots/156/gates.jpg)
 
+<sub>遊戲畫面（WebGPU，軟體繪圖）：綠島發電廠 22.66150, 121.47408、斗六一間學校 23.71507, 120.52832、中壢一處廠房 24.96654, 121.24320。零星的草、車、屋頂是載入先後不同。地圖 © OpenStreetMap contributors。</sub>
+
 規則全台通用，不寫地點；下表的數字都是 `openBarriers` 的參數，不給就用括號裡的預設。程式：`src/tile3d/barrierGaps.ts`。只動 `barrier` 的線（`fence`、`wall`、`hedge`）；高度、材質、貼圖不變，海堤（`wall=seawall`）不歸它管，照 `createSeaWalls` 自己的規則。
 
 | 情況 | 怎麼做 |
