@@ -25,7 +25,7 @@ TYPES = {
     '竹林': ('bamboo', 'bamboo'), '竹闊混淆林': ('mixedBamboo', 'mixedBamboo'), '竹針混淆林': ('mixedBamboo', 'mixedBamboo'), '竹針闊混淆林': ('mixedBamboo', 'mixedBamboo'),
     '待成林地': ('', ''), '裸露地': ('', ''), '陰影': ('', ''),
 }
-PLANTED = ('2211', '2212')        # FunctionTy: plantations, for timber and for protection
+PLANTED = ('生產性人工林', '保護性人工林')        # Function: plantations, for timber and for protection. Its numbers (FunctionTy) are missing in four shapes out of ten
 BY_THE_SEA_M = 1000               # a planted broadleaved wood nearer than that to the coast is one against the wind
 
 REACH = 6                         # cells the types go on beyond the edge of the survey: its woods and those of the map do not end in the same place
@@ -91,7 +91,7 @@ def read_survey(folder):
     """(shapes in degrees, numbers of KINDS, those that are planted and broadleaved)"""
     import pyogrio.raw, pyproj
     path, = Path(folder).glob('*.shp')
-    meta, _, shapes, (names, functions) = pyogrio.raw.read(path, columns=['TypeName', 'FunctionTy'], force_2d=True)
+    meta, _, shapes, (names, functions) = pyogrio.raw.read(path, columns=['TypeName', 'Function'], force_2d=True)
     unknown = sorted({str(name) for name in names} - set(TYPES))
     if unknown:
         sys.exit(f'FAIL the survey has types nobody has thought of: {unknown}')
