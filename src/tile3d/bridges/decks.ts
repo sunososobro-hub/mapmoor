@@ -177,8 +177,8 @@ interface Node {x: number; z: number; cut: boolean; links: {to: number; length: 
  * @param scale meters of the map per real meter
  * @param isLoaded whether the tile over this place is here: a deck that is cut there and does not go on in it comes down at its edge
  * @param foot the footbridges instead of the roads, by their own rules
- * @param own decks the game brings itself: they come with the others, paths beside them go as high, and a footbridge that ends at one
- * comes straight down from it
+ * @param own decks the game brings itself: they come with the others, paths beside them go as high, and a bridge that ends at one goes on
+ * from there: a footbridge straight down, a road to where its other ends are
  */
 export function buildDecks(...options: Parameters<typeof buildDecksInSteps>): BridgeSegment[] {
 	const steps = buildDecksInSteps(...options);
@@ -212,8 +212,8 @@ export function *buildDecksInSteps(
 	const step = foot ? foot.step : Step;
 	const cells: Map<number, number[]> = new Map();
 	const weld = Weld * scale;
-	const ownDecks = foot && own.length ? new DeckIndex(own) : null;
-	/** How high the deck of the game's own is that a path ends at; the path then reaches over its edge */
+	const ownDecks = own.length ? new DeckIndex(own) : null;
+	/** How high the deck of the game's own is that a way ends at; the way then reaches over its edge */
 	const joinOwn = (node: Node, ground: number): number | null => {
 		const deck = ownDecks?.getNearest(node.x, node.z, OwnReach * scale);
 
@@ -356,13 +356,19 @@ export function *buildDecksInSteps(
 
 		const low = new Map(ends.map(n => [n, getGround(nodes[n].x, nodes[n].z)]));
 
+		let isJoined = false;
+
 		for (const n of ends) {
 			const top = joinOwn(nodes[n], low.get(n));
 
 			if (top !== null) {
 				low.set(n, top);
-				[clearance, perLayer] = [0, 0];
+				isJoined = true;
 			}
+		}
+
+		if (isJoined && foot) {
+			[clearance, perLayer] = [0, 0];
 		}
 
 		const levels = getLevels(nodes, component, low);
@@ -390,7 +396,10 @@ export function *buildDecksInSteps(
 		}
 
 		component.forEach((n, i) => {
-			height[n] = Math.max(ground[i], levels?.get(n) ?? ground[i]) + rise[n];
+			const level = Math.max(ground[i], levels?.get(n) ?? ground[i]);
+
+			// a road that comes down from a deck of the game's own is up already: it only rises where it would be lower than any other bridge
+			height[n] = isJoined && !foot ? Math.max(level, ground[i] + rise[n]) : level + rise[n];
 			grounds[n] = ground[i];
 		});
 	}
