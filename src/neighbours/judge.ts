@@ -1,6 +1,6 @@
 import type {VectorNode, VectorPolyline} from '../vector.js';
-import type {BlockRule, Evidence, JudgedType, Judgement, NeighbourKind, NeighbourRule, Rule, ScrapRule} from '../neighbours.ts';
-import {getCorner, getFar, getTiles, getUnitsPerMeter, isClose, type NearTile, type Place, Places, type Tile} from './places.ts';
+import type {BlockRule, Clue, Evidence, JudgedType, Judgement, NeighbourKind, NeighbourRule, Rule, ScrapRule} from '../neighbours.ts';
+import {getCorner, getFar, getTiles, getUnitsPerMeter, isClose, type Land, type NearTile, type Place, Places, ramp, type Tile} from './places.ts';
 import {getSquare, type Line, type Shapes, Units} from './surroundings.ts';
 
 /** Lines are cut where they cross a grid of so many units, about 18 m: the grid is the same for all tiles, wherever a line was cut out */
@@ -27,6 +27,8 @@ interface Piece {
 	/** The first and the last piece of the whole line, where it ends in this tile */
 	isEnd: [boolean, boolean];
 	score?: number;
+	/** With what is up and down the line */
+	smooth?: number;
 }
 
 interface Joint {
@@ -47,7 +49,7 @@ export const getReachOf = (rule: Rule): number => {
 
 	const far = (rule.evidence as readonly Evidence[]).reduce((most, one) => Math.max(most, getFar(one)), 0);
 
-	return rule.kind === 'ground' ? Math.max(far + (rule.rough ?? 0), rule.beside.within) : far + rule.window;
+	return rule.kind === 'ground' ? Math.max(far + (rule.rough ?? 0), rule.beside.within) : far + rule.window + (rule.stub ?? 0);
 };
 
 /** x from and to, z from and to. Units */
@@ -246,7 +248,8 @@ class Judge {
 			}
 		}
 
-		const pipe = this.rule.evidence.find((one): one is Extract<Evidence, {pipeUnder: NeighbourKind}> => 'pipeUnder' in one);
+		const pipe = this.rule.evidence.flatMap((one): (Evidence | Clue)[] => 'all' in one ? [...one.all] : [one])
+			.find((one): one is Extract<Evidence, {pipeUnder: NeighbourKind}> => 'pipeUnder' in one);
 
 		for (const piece of this.pieces) {
 			for (const end of [0, 1] as const) {
@@ -295,7 +298,36 @@ class Judge {
 		}));
 	}
 
-	private weigh(evidence: Evidence, {middle, tile}: Piece): number {
+	/** 0 to 1 */
+	private weigh(evidence: Evidence | Clue, piece: Piece): number {
+		const {middle, tile, ends: [a, b]} = piece;
+
+		if ('all' in evidence) {
+			let least = 1;
+
+			for (const one of evidence.all) {
+				least = Math.min(least, this.weigh(one, piece));
+
+				if (least === 0) {
+					break;
+				}
+			}
+
+			return least;
+		}
+
+		if ('along' in evidence) {
+			return this.places.weighAlong(evidence, middle, [b[0] - a[0], b[1] - a[1]], tile.unitsPerMeter);
+		}
+
+		if ('flat' in evidence) {
+			return this.places.weighFlat(evidence, middle, tile.unitsPerMeter);
+		}
+
+		if ('straight' in evidence) {
+			return ramp(this.getTurn(piece, evidence.within * tile.unitsPerMeter), evidence.full, evidence.none);
+		}
+
 		if (!('pipeUnder' in evidence)) {
 			return this.places.weigh(evidence, middle, tile.unitsPerMeter);
 		}
@@ -303,6 +335,35 @@ class Judge {
 		const nearest = this.pipes.reduce((least, {place}) => Math.min(least, Math.hypot(place[0] - middle[0], place[1] - middle[1])), Infinity);
 
 		return Math.max(0, 1 - nearest / tile.unitsPerMeter / evidence.none);
+	}
+
+	/** How many degrees the line runs off its way at this piece, on the average of so many units up and down it, up to where it forks */
+	private getTurn(piece: Piece, within: number): number {
+		const getWay = ({ends: [a, b]}: Piece): number => Math.atan2(b[1] - a[1], b[0] - a[0]);
+		const toDegrees = 180 / Math.PI;
+		// One that winds within a piece is longer than the way between its ends
+		const getWinding = ({ends: [a, b], length}: Piece): number => Math.acos(Math.min(1, Math.hypot(b[0] - a[0], b[1] - a[1]) / length)) * toDegrees;
+		const own = getWay(piece);
+		let length = piece.length, sum = getWinding(piece) * length;
+
+		for (const side of [0, 1] as const) {
+			let at = piece, end: 0 | 1 = side, way = 0;
+			const seen = new Set([piece]);
+
+			while (way < within && at.joined[end].length === 1 && !seen.has(at.joined[end][0].piece)) {
+				const {piece: next, end: entry} = at.joined[end][0];
+				// Whichever way round each of them is drawn
+				const off = Math.abs(getWay(next) - own) % Math.PI;
+
+				seen.add(next);
+				sum += Math.max(Math.min(off, Math.PI - off) * toDegrees, getWinding(next)) * next.length;
+				length += next.length;
+				way += next.length;
+				[at, end] = [next, entry === 0 ? 1 : 0];
+			}
+		}
+
+		return sum / length;
 	}
 
 	/** By what lies around this place alone */
@@ -315,6 +376,10 @@ class Judge {
 
 	/** With what is said up and down the line, over its ends to the lines it is joined to; 0 to 1 */
 	private getSmoothScore(piece: Piece): number {
+		return piece.smooth ??= this.getSmooth(piece);
+	}
+
+	private getSmooth(piece: Piece): number {
 		const window = Math.round(this.rule.window * piece.tile.unitsPerMeter);
 		/** Twice the way from the middle of the piece to the middle of each other: whole numbers, in any order the same sum */
 		const ways = new Map<Piece, number>([[piece, 0]]);
@@ -381,12 +446,54 @@ class Judge {
 		return score >= threshold ? (score - threshold) / (1 - threshold) : (threshold - score) / threshold;
 	}
 
+	private isFirst(piece: Piece): boolean {
+		return this.getSmoothScore(piece) >= this.rule.threshold;
+	}
+
+	/** Of the second type, but all there is of it between two stretches of the first, or one of them and a loose end */
+	private isStub(piece: Piece): boolean {
+		const most = (this.rule.stub ?? 0) * piece.tile.unitsPerMeter;
+		let length = piece.length;
+
+		/** What it ends at on that side */
+		const getEnd = (side: 0 | 1): 'first' | 'loose' | null => {
+			let at = piece, end = side;
+
+			while (length <= most && at.joined[end].length === 1) {
+				const {piece: next, end: entry, length: pipe} = at.joined[end][0];
+
+				if (this.isFirst(next)) {
+					return 'first';
+				}
+
+				// What comes out of the pipe is another stretch
+				if (pipe > 0) {
+					return 'loose';
+				}
+
+				length += next.length;
+				[at, end] = [next, entry === 0 ? 1 : 0];
+			}
+
+			return at.joined[end].length === 0 && at.isEnd[end] ? 'loose' : null;
+		};
+
+		if (length > most) {
+			return false;
+		}
+
+		const ends = [getEnd(0), getEnd(1)];
+
+		return length <= most && ends.includes('first') && !ends.includes(null);
+	}
+
 	/** Runs of the same type along each line of the tile that asks */
 	public getRuns(line: Line): Run[] {
 		const runs: Run[] = [];
 
 		for (const piece of this.byLine.get(line) ?? []) {
-			const score = this.getSmoothScore(piece);
+			const smooth = this.getSmoothScore(piece);
+			const score = smooth < this.rule.threshold && this.isStub(piece) ? this.rule.threshold : smooth;
 			const {type} = this.getType(score);
 			const sure = this.getSureness(score) * piece.length;
 			const last = runs[runs.length - 1];
@@ -447,7 +554,7 @@ function split(line: VectorPolyline, runs: Run[], rule: string): VectorPolyline[
 
 export function judge(
 	polylines: VectorPolyline[], own: Shapes, tileY: number, around: readonly NearTile[], rules: readonly NeighbourRule[], isChosen: (line: VectorPolyline) => boolean,
-	blocks: readonly BlockRule[] = []
+	blocks: readonly BlockRule[] = [], land?: Land
 ): VectorPolyline[] {
 	const about = rules.map(rule => ({rule, lines: own.lines.filter(line => isJudged(rule, line) && !isChosen(polylines[line.index]))})).filter(({lines}) => lines.length > 0);
 
@@ -455,7 +562,7 @@ export function judge(
 		return polylines;
 	}
 
-	const places = new Places(getTiles(own, tileY, around), blocks);
+	const places = new Places(getTiles(own, tileY, around), blocks, land);
 	const parts = new Map<number, VectorPolyline[]>();
 
 	for (const {rule, lines} of about) {
