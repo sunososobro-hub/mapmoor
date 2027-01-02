@@ -211,6 +211,11 @@ test('a road goes on from a deck of the game as high as that is, down to the gro
 
 	expect(Math.abs(index.getHeights(698, 104)[0] - 2)).toBeLessThan(0.3);
 	expect(Math.abs(index.getHeights(599, 80)[0] - 2)).toBeLessThan(0.3);
+	// a road on the ground that comes in below the deck: the bridge begins down there
+	const street = way(3, [[250, 104], [300, 104]]);
+	const below = getRoadBridges([road], [road, street], [], 1000, 1, Rules, Numbers).pieces;
+
+	expect(Math.abs(new DeckIndex(buildDecks([{x: 0, z: 0, pieces: below}], flat, Rules, 1, undefined, null, own)).getHeights(301, 104)[0] - 2)).toBeLessThan(0.3);
 	// without the deck it is a bridge as any other
 	expect(Math.abs(new DeckIndex(buildDecks([{x: 0, z: 0, pieces}], flat, Rules, 1)).getHeights(301, 104)[0] - 2)).toBeLessThan(0.3);
 });
