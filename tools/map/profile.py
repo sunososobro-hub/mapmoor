@@ -158,7 +158,8 @@ SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, Fea
 
     var feature = (sourceFeature.isPoint() ? features.point("worship") : features.polygon("worship"))
       .setAttr("type", "placeOfWorship")
-      .setAttr("religion", sourceFeature.getTag("religion"));
+      .setAttr("religion", sourceFeature.getTag("religion"))
+      .setAttr("name", sourceFeature.getTag("name"));      // what it is when nobody gave its religion (#173)
 
     setCommonFeatureParams(feature, sourceFeature);
   }

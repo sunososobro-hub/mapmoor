@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "43ac4707bcb6a355",
+  "build": "7a17cb427523adc1",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -180,9 +180,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 703538,
-      "gzip": 253450,
-      "sha256": "01bffa2f4b163f92c94f849ccb96593e9057d6de5364c685057bfffe360634e7"
+      "bytes": 703681,
+      "gzip": 253483,
+      "sha256": "23cc1d1d958b27834c5fc8906c5a1f1bbabf46fbf3307498e7ec2c29be9eae46"
     },
     "loader.js": {
       "bytes": 8946,
@@ -190,9 +190,9 @@
       "sha256": "ef9071afaa8f68de112e9bd549b626ed8ae9afeaebb0f7bd2f139d5cce7b1757"
     },
     "vector.d.ts": {
-      "bytes": 12317,
-      "gzip": 4082,
-      "sha256": "5522fb1358f1164c88ad152134f12f771b627d9ef2abdaa5cbd7f9de8db02629"
+      "bytes": 12332,
+      "gzip": 4084,
+      "sha256": "d77a35bad249007fc5de586e60c953bcde5f7fbcb8122146f904e7f90609a6dd"
     },
     "earthworks.d.ts": {
       "bytes": 9173,
@@ -205,9 +205,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 24658,
-      "gzip": 8319,
-      "sha256": "547568efc6b765a6470c75d6f61c334c1f9d12cbb08ec39a9b9dd44674e9275e"
+      "bytes": 24624,
+      "gzip": 8301,
+      "sha256": "1111b11793a442f1be70707a6f2a10b3a15f4d0d4b1e49484f7984b31dc17c40"
     },
     "buildings.d.ts": {
       "bytes": 20082,
@@ -220,9 +220,9 @@
       "sha256": "5a5b4a94b075ef7b864c928d1c0ce80a1c9a1ddaf47cf11da621e7e5f607454b"
     },
     "bridges.d.ts": {
-      "bytes": 9814,
-      "gzip": 3472,
-      "sha256": "d90f1c2b02aae5547ccd09592b3220c32af1e9a2723cf8e2d0f816d767e5fe38"
+      "bytes": 10168,
+      "gzip": 3540,
+      "sha256": "e69807cfb399aa0aae0e88547295d086beebe135673c322159652688d1f43665"
     },
     "forestRoom.d.ts": {
       "bytes": 1668,

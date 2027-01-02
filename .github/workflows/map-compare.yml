@@ -67,6 +67,7 @@ jobs:
       - name: How much bigger
         if: always()
         run: |
+          [ -e new-1/map.pmtiles ] || exit 0         # a cut failed, and says so itself
           . new/tools/map/new.sh
           node --max-old-space-size=8000 new/tools/map/sizes.mjs old-1/map.pmtiles new-1/map.pmtiles "${NEW_GROUPS[@]}" --out "$GITHUB_STEP_SUMMARY"
       - name: The check before an upload passes
