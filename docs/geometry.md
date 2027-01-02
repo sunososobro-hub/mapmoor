@@ -110,6 +110,8 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 | 白色路邊線 | 0.625～0.775 | 遊戲畫的，位置在 `getEdgeLine`：中心 `EdgeLineInset` 0.7、寬 `EdgeLineWidth` 0.15 |
 | 停止線、機車停等區的外緣 | 0.2；旁邊有水溝蓋或紅線時 0.625 | `junctionPaint.ts` `StopInset`、`ClearInset` |
 
+![左改前、右改後：直線、斑馬線、兩個路口圓角（WebGPU）](shots/153/before-after.jpg)
+
 規則：
 
 - **漆不蓋格柵。** 水溝蓋用 `ZIndexMap.DrainCover`（32），在 `RoadPaint`（31）上面；斑馬線的最外一條碰到水溝蓋時，由水溝蓋蓋住。路中間的圓形人孔蓋照舊在 `Drain`（30）。
