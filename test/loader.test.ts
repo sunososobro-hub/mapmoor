@@ -133,6 +133,66 @@ test('a worker that says nothing does not hold the page for ever', async () => {
 	port!.close();
 });
 
+/** A worker that answers only after `ms`, as one on a busy computer */
+const slow = (ms: number): (text: string) => Promise<unknown> => async text => {
+	await new Promise(r => setTimeout(r, ms));
+	return evaluate(text);
+};
+
+test('waitForWorkers: a slow worker is waited for, however long the other limits are', async () => {
+	const s = scope(), got = receiveMapmoor({scope: s, evaluate: slow(300)});
+	const page = await load(good, {workers: [s], waitForWorkers: true});
+	const worker = await got;
+	assert.deepEqual([page.source, worker.build], ['local', page.build]);
+	assert.match(page.onlineError!, /online release: no answer/);
+	const late = scope(), added = receiveMapmoor({scope: late, evaluate: slow(150)});
+	await page.addWorker(late);
+	assert.equal((await added).build, page.build);
+});
+
+test('without waitForWorkers the same slow worker fails, as it always did', async () => {
+	const s = scope(), got = receiveMapmoor({scope: s, evaluate: slow(300)});
+	const refused = assert.rejects(got, /local copy: no answer/);
+	await assert.rejects(load(good, {workers: [s]}), /local copy: no answer in 80 ms/);
+	await refused;
+});
+
+test('waitForWorkers: a worker whose script broke is not waited for', async () => {
+	const s = scope();
+	setTimeout(() => s.dispatchEvent(new Event('error')), 20);
+	await assert.rejects(load(good, {workers: [s], waitForWorkers: true}), /mapmoor: worker: broke/);
+});
+
+test('a retry goes through online and local again, with the same workers', async () => {
+	let tries = 0;
+	const s = scope(), got = receiveMapmoor({scope: s, evaluate});
+	const page = await load({'': 'down'}, {workers: [s], retryWaitsMs: [10, 10], local: () => ++tries < 2 ? 'nonsense(' : Local});
+	assert.deepEqual([page.source, page.build, tries], ['local', 'c'.repeat(16), 2]);
+	assert.equal((await got).build, page.build);
+});
+
+test('newWorkers: a worker whose script broke is replaced for the retry, and the online release is tried first again', async () => {
+	const dead = scope(), fresh = scope();
+	const stopped = assert.rejects(receiveMapmoor({scope: dead, evaluate: () => new Promise(() => { /* never */ })}), /worker: broke/);
+	setTimeout(() => dead.dispatchEvent(new Event('error')), 20);
+	let got: Promise<unknown>;
+	const page = await load(good, {workers: [dead], waitForWorkers: true, timeoutMs: 40, retryWaitsMs: [10], newWorkers: () => {
+		got = receiveMapmoor({scope: fresh, evaluate});
+		return [fresh];
+	}});
+	assert.deepEqual([page.source, page.commit], ['online', Online.commit]);
+	await Promise.all([got!, stopped]);
+});
+
+test('retries end: after the last one the workers are stopped and it is an error', async () => {
+	let tries = 0;
+	const s = scope(), got = receiveMapmoor({scope: s, evaluate});
+	const refused = assert.rejects(got, /mapmoor:/);
+	await assert.rejects(load({'': 'down'}, {workers: [s], retryWaitsMs: [5, 5, 5], local: () => { tries++; return 'nonsense('; }}), /mapmoor:/);
+	assert.equal(tries, 4);
+	await refused;
+});
+
 test('a worker added later gets the same release, or is refused', async () => {
 	const page = await load(good), late = scope(), odd = scope();
 	const got = receiveMapmoor({scope: late, evaluate});
