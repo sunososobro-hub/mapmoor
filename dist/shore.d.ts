@@ -2,6 +2,7 @@
 // make a meter. `map` is a tile with its nodes moved to such places, as in roads.d.ts. Tiles are of zoom 16.
 import type {Coast, GetHeight, GetHeights, GroundPoint} from './earthworks.js';
 import type {Box, FarGround, GroundMaterialNumbers} from './roads.js';
+import type {Rule} from './neighbours.js';
 import type {VectorArea, VectorFeatureCollection, VectorPolyline} from './vector.js';
 
 /** The game's number for each material in `textureIdBuffer`, 0 to 255. Its table of all materials will do; one that is missing throws */
@@ -137,6 +138,8 @@ export declare function layQuays(options: {
 	breakwater?: 'rock' | 'quay';
 	/** The concrete on top of breakwaters stays a piece of its own, `isBreakwater`, with the material `breakwater_concrete` (#119) */
 	keepBreakwaters?: boolean;
+	/** Those of `getSurroundingRules` for scraps (`quayScrap`) are gone by, others are not looked at: what is bare between a quay and a road becomes a part of the quay (#152). Left out: it stays bare */
+	rules?: readonly Rule[];
 }): VectorArea[];
 /** null where the tile has no sea. `around`: the eight tiles around, moved to where they lie. `getNatural`: the untouched land, in map units */
 export declare function createTileCoast(options: {

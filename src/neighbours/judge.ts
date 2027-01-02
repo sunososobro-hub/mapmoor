@@ -1,5 +1,5 @@
 import type {VectorNode, VectorPolyline} from '../vector.js';
-import type {BlockRule, Evidence, JudgedType, Judgement, NeighbourKind, NeighbourRule, Rule} from '../neighbours.ts';
+import type {BlockRule, Evidence, JudgedType, Judgement, NeighbourKind, NeighbourRule, Rule, ScrapRule} from '../neighbours.ts';
 import {getCorner, getFar, getTiles, getUnitsPerMeter, isClose, type NearTile, type Place, Places, type Tile} from './places.ts';
 import {getSquare, type Line, type Shapes, Units} from './surroundings.ts';
 
@@ -40,7 +40,12 @@ export const getReachOf = (rule: Rule): number => {
 		return rule.maxSpan;
 	}
 
-	const far = rule.evidence.reduce((most, one) => Math.max(most, getFar(one)), 0);
+	// It goes by its own tile alone
+	if (rule.kind === 'scrap') {
+		return 0;
+	}
+
+	const far = (rule.evidence as readonly Evidence[]).reduce((most, one) => Math.max(most, getFar(one)), 0);
 
 	return rule.kind === 'ground' ? Math.max(far + (rule.rough ?? 0), rule.beside.within) : far + rule.window;
 };
@@ -79,11 +84,11 @@ export const getBoxesOf = (kinds: readonly NeighbourKind[], {lines, areas}: Shap
 ];
 
 /** Where a rule can have something to say: around what it needs on any of the tiles. Null for everywhere */
-export const getNeeded = ({needs}: Rule, tiles: readonly Tile[]): Box[] | null =>
+export const getNeeded = ({needs}: Exclude<Rule, ScrapRule>, tiles: readonly Tile[]): Box[] | null =>
 	needs ? tiles.flatMap(tile => getBoxesOf(needs, tile.shapes).map(box => moveBox(box, tile))) : null;
 
 /** What a tile has that makes a rule look at those around; null for everything */
-export function getReasons({needs, hints = []}: Rule, own: Shapes): Box[] | null {
+export function getReasons({needs, hints = []}: Exclude<Rule, ScrapRule>, own: Shapes): Box[] | null {
 	if (!needs) {
 		return null;
 	}
