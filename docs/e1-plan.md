@@ -131,7 +131,7 @@
 
 ### 第 5 步：觀察後收掉 Tin 的舊工具
 
-動到：Tin `main`（走 PR，合完併回 `dev`）、Worker。
+動到：Tin `main`（走 PR）、Worker。
 
 - 觀察至少 3 天，而且 mapmoor 完整更新過一次資料。期間 Tin 的退回一直可用。
 - 刪 Tin 已搬走的工具，以及 `map`、`map-japan`、`dem` 三支流程。`harbourTags.test.ts` 的檢查搬到 mapmoor。`docs/map-data.md` 的製圖部分搬過來，Tin 留連結。
