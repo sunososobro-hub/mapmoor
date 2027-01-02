@@ -126,10 +126,15 @@ describe('barriers', () => {
 		]);
 
 		for (const z of [150, 250, 550, 850, 950]) {
-			const isUp = z === 550, [middle, ...more] = isAt(barriers, [500, z]);
+			const isUp = z === 550;
 
-			assert.equal(more.length, 0, 'not twice');
-			assert.deepEqual([middle!.kind, middle!.isMedian, middle!.isShared], [isUp ? 'bridge' : 'median', true, true]);
+			// 4 m apart: on the ground one in the middle; nothing stands between two decks, so each has its own
+			for (const [x, kind, isShared] of isUp ? [[498.3, 'bridge', false], [501.7, 'bridge', false]] as const : [[500, 'median', true]] as const) {
+				const [middle, ...more] = isAt(barriers, [x, z]);
+
+				assert.equal(more.length, 0, 'not twice');
+				assert.deepEqual([middle!.kind, middle!.isMedian, middle!.isShared], [kind, true, isShared]);
+			}
 
 			for (const x of [507.5 + 7.8, 492.5 - 7.8]) {
 				const [side, ...others] = isAt(barriers, [x, z]);
@@ -138,7 +143,20 @@ describe('barriers', () => {
 			}
 		}
 
-		assert.ok(Math.abs(barriers.filter(b => b.isShared).reduce((sum, b) => sum + lengthOf(b.points), 0) - 900) < 1);
+		// and where one becomes two there is no gap
+		for (const { points } of barriers.filter(b => b.isShared)) {
+			for (const end of [points[0]!, points.at(-1)!].filter(([, , z]) => z > 110 && z < 990)) {
+				assert.ok(barriers.filter(b => !b.isShared && nearest(b.points, [end[0], end[2]]) < 0.1).length >= 2, `a gap at ${end[2]}`);
+			}
+		}
+	});
+
+	test('two decks that nearly touch have one barrier, and go on until they meet below it', () => {
+		const { barriers, decks } = make([way(1, [[494, 100], [494, 1000]], 'motorway', 3, 1), way(2, [[506, 1000], [506, 100]], 'motorway', 3, 1)]);
+		const [middle, ...more] = isAt(barriers, [500, 504]), index = api.createDeckIndex({ segments: decks });
+
+		assert.deepEqual([middle!.kind, middle!.isMedian, middle!.isShared, more.length], ['bridge', true, true, 0]);
+		[499.6, 500.4].forEach(x => assert.ok(index.getHeights(x, 504).length > 0, `nothing below it at ${x}`));
 	});
 
 	test('on the right side of the road: 3 m of shoulder outside, 1 m inside, and the other way round where they drive on the left', () => {

@@ -24,6 +24,8 @@ export interface MotorwayRules {
 	/** Two carriageways whose pavements are no further apart than this have one barrier between them: of opposite ways, 6, of the same way, 1.5 */
 	oneMedian?: number;
 	oneBetween?: number;
+	/** The same of two decks, whichever way they go, 1.5: they are made wider until they meet below it, for nothing stands between two bridges */
+	oneOnBridge?: number;
 	/** The inner edge belongs to the middle of the motorway while the other way is no further off than this, 30 */
 	medianReach?: number;
 	/** Where a ramp leaves or joins, the barriers end where the roadways are this near to each other, 3 */

@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "33f489cae31857cd",
+  "build": "78c9b197ef8ebdb8",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -181,9 +181,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 697962,
-      "gzip": 251436,
-      "sha256": "638a76c897a5e818ad5d50951f5aed8b8a980c9cabdf7e631697138e0356e2ed"
+      "bytes": 698237,
+      "gzip": 251557,
+      "sha256": "8b40235a4376da612e5dcd96260aff1f1d8ac10c3328209fbaafe1abba4b7985"
     },
     "loader.js": {
       "bytes": 8946,
@@ -226,9 +226,9 @@
       "sha256": "4eb96011c7134c3ced8ddb3ade324d64809931086d5d6cc1b1131df5c0df4245"
     },
     "motorways.d.ts": {
-      "bytes": 5324,
-      "gzip": 2055,
-      "sha256": "588339189546b2bc0164c22497f24b86af7c576e0740818f6f7a431eda024fe1"
+      "bytes": 5491,
+      "gzip": 2111,
+      "sha256": "7642c89088c678ee7725442fc418515748fee12375490d3659889994894b14a4"
     },
     "forestRoom.d.ts": {
       "bytes": 1668,

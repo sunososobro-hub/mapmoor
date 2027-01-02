@@ -249,6 +249,9 @@ export default function *getMotorwayEdges(
 				// the same place, of the next piece
 				if (i === 0 && last) {
 					last.rooms = [Math.min(last.rooms[0], rooms[0]), Math.min(last.rooms[1], rooms[1])];
+					// a bridge begins and ends on the ground, whichever way the road goes
+					last.isBridge &&= (flags & MotorwayFlags.Bridge) > 0;
+					last.layer = Math.min(last.layer, layer);
 
 					return;
 				}
@@ -511,7 +514,7 @@ export default function *getMotorwayEdges(
 				const [a, b] = [near.strand.places[near.i], near.strand.places[near.i + 1]];
 				const there = between(a.paved[near.side], b.paved[near.side], near.t) - near.half;
 				const free = near.gap - (place.paved[side] - place.half) - there;
-				const limit = (near.isAgainst ? rules.oneMedian : rules.oneBetween) * scale;
+				const limit = (place.isBridge || (near.t < 0.5 ? a : b).isBridge ? rules.oneOnBridge : near.isAgainst ? rules.oneMedian : rules.oneBetween) * scale;
 				// where the two come together their barriers do too: how far apart they still are
 				const share = Math.min(1, Math.max(0, (free - limit) / (limit * (Together - 1))));
 				const apart = (free - barrier * 2) * share;
@@ -560,6 +563,9 @@ export default function *getMotorwayEdges(
 
 		return [px, isBridge ? y : getGround(px, pz) ?? y, pz];
 	};
+	/** From the middle of the road to where its pavement ends: two decks with one barrier go on until they meet below it */
+	const getEdge = ({isBridge, paved, sides}: Place, side: number): number =>
+		isBridge && (sides[side].state === 'shared' || sides[side].state === 'other') ? Math.max(paved[side], sides[side].out) : paved[side];
 	const barriers: Barrier[] = [];
 	const shoulders: Shoulder[] = [];
 
@@ -606,13 +612,15 @@ export default function *getMotorwayEdges(
 						}
 					}
 
-					const [from, to] = [low.sides[side].state, high.sides[side].state];
+					// it may change twice on the way, and only the last counts
+					const there = getKind(high, side) === next ? high : b;
+					const [from, to] = [low.sides[side].state, there.sides[side].state];
 					const isJoining = from === 'own' && (to === 'shared' || to === 'other');
 					const isParting = to === 'own' && (from === 'shared' || from === 'other');
 
 					// two become one without a gap between them, and without a corner: slantwise from the place before
 					if (isJoining) {
-						put(high);
+						put(there);
 					} else if (kind && low !== a) {
 						put(low);
 					}
@@ -630,8 +638,8 @@ export default function *getMotorwayEdges(
 							run.push(end);
 						}
 
-						if (high !== b && getKind(high, side) === kind) {
-							put(high);
+						if (there !== b) {
+							put(there);
 						}
 					}
 				} else if (!a) {
@@ -654,10 +662,11 @@ export default function *getMotorwayEdges(
 			};
 
 			for (const place of strand.places) {
-				const {y, half, lines, paved, isBridge, isOneWay} = place;
-				const has = y !== null && paved[side] - Math.min(half, lines[side]) > 0.05 * scale;
+				const {y, half, lines, isBridge, isOneWay} = place;
+				const paved = getEdge(place, side);
+				const has = y !== null && paved - Math.min(half, lines[side]) > 0.05 * scale;
 				const type = isOneWay && side !== outer ? 'inner' : 'outer';
-				const points = has ? [toPoint(place, side, half), toPoint(place, side, lines[side]), toPoint(place, side, paved[side])] : [];
+				const points = has ? [toPoint(place, side, half), toPoint(place, side, lines[side]), toPoint(place, side, paved)] : [];
 				const addTo = (to: Shoulder): void => {
 					to.road.push(points[0]);
 					to.line.push(points[1]);
@@ -697,7 +706,7 @@ export default function *getMotorwayEdges(
 
 			if ((a.isBridge || b.isBridge) && dx * ux + dz * uz > 0 && away < best) {
 				best = away;
-				paved = [0, 1].map(side => Math.max(0, between(a.paved[side], b.paved[side], t) - half)) as [number, number];
+				paved = [0, 1].map(side => Math.max(0, between(getEdge(a, side), getEdge(b, side), t) - half)) as [number, number];
 			}
 		}
 
