@@ -77,6 +77,8 @@ export interface VectorAreaDescriptor {
 	material?: string;
 	/** Of `ground`: over so many meters its edge breaks up into what lies beside it. Left out: as that material always does */
 	fringe?: number;
+	/** Of `ground`: the trodden strip along a path in a park (`createParks`). It lies on the other ground there, under all the map draws */
+	isPathside?: boolean;
 	/** What it is by its neighbours (`typeGround`) */
 	judged?: {rule: string; type: string; confidence: number; width?: number; waterDepth?: number; material?: string; partOf?: 'quay'; isAsMapped?: boolean};
 	/** Meters, of a sea barrier */

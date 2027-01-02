@@ -1,4 +1,5 @@
-// Without `motorways` in the rules the bridges are to the last bit what an earlier build makes of them (#169), on the live map:
+// Without `motorways` in the rules the bridges are to the last bit what an earlier build makes of them (#169), and with them but without `follow`
+// so are the smooth decks (#201), on the live map:
 //   NODE_USE_ENV_PROXY=1 node docs/motorways/same.mjs <dist/mapmoor.js of then> [lat,lon ...]
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -30,6 +31,8 @@ for (const [lat, lon] of Places) {
 			add([1, -1].map(side => [code.getDeckEdge(s, side), code.getDeckWalk(s, side), code.getParapetSpans(index, s, side, scale)]));
 			for (const k of [0, 0.4, 0.9, 1.3]) { const [x, z] = [s.ax + (s.bx - s.ax) * k - (s.bz - s.az) * k, s.az + (s.bz - s.az) * k + (s.bx - s.ax) * k]; add([index.getHeights(x, z), index.getAlong(x, z, k), index.getNearest(x, z, 9), index.isCovered(x, z, s, 0.3, s.ay, 3)]); }
 		}
+		const smooth = {...Rules, motorways: {}}, pieces = tiles.map(({x, z, map, scale}) => ({x, z, pieces: code.getRoadBridges({map, size: Size, scale, rules: smooth, materialNumbers: Numbers}).pieces}));
+		add(code.buildBridgeDecks({tiles: pieces, getGround: ground, scale, rules: smooth}));
 		Object.assign(count, {decks: decks.length, foot: foot.length});
 		return hash.digest('hex');
 	});

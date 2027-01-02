@@ -1,8 +1,8 @@
 // Looks for faults of the decks, barriers and shoulders of motorways all over Taiwan, on the live map (#169):
-//   NODE_USE_ENV_PROXY=1 node docs/motorways/scan.mjs [lat,lon ...] [--list]
+//   NODE_USE_ENV_PROXY=1 node docs/motorways/scan.mjs [lat,lon ...] [--list] [--follow=150]
 import {api, getGrounds, getTiles, make, Size, toMap} from './data.mjs';
 
-const isListed = process.argv.includes('--list'), asked = process.argv.slice(2).filter(a => !a.startsWith('--'));
+const isListed = process.argv.includes('--list'), follow = +(process.argv.find(a => a.startsWith('--follow='))?.slice(9) ?? 0), asked = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const Places = asked.length ? asked.map(a => [a, ...a.split(',').map(Number)]) : [
 	['圓山', 25.0748, 121.5264], ['汐止系統', 25.0665, 121.6485], ['南港系統', 25.0385, 121.6225], ['五股', 25.0795, 121.4455], ['鶯歌系統', 24.9583, 121.3243],
 	['機場系統', 25.0335, 121.2916], ['楊梅', 24.9078, 121.1631], ['湖口', 24.8766, 121.0487], ['新竹系統', 24.7630, 121.0385], ['頭份', 24.6845, 120.9160],
@@ -13,7 +13,7 @@ const { motorway, motorwayLink } = api.getBridgeMarks(), Motorways = motorway | 
 const isInside = (rings, x, z) => rings.reduce((inside, {nodes}) => { for (let i = 0, j = nodes.length - 1; i < nodes.length; j = i++) { const [a, b] = [nodes[i], nodes[j]]; if (a.y > z !== b.y > z && x < (b.x - a.x) * (z - a.y) / (b.y - a.y) + a.x) inside = !inside; } return inside; }, false);
 
 for (const [name, lat, lon] of Places) {
-	const tiles = await getTiles(lat, lon, 2), ground = await getGrounds(lat, lon), {scale} = tiles[0], middle = toMap(lat, lon), {before, after, edges} = make(tiles, ground), faults = {};
+	const tiles = await getTiles(lat, lon, 2), ground = await getGrounds(lat, lon), {scale} = tiles[0], middle = toMap(lat, lon), {before, after, edges} = make(tiles, ground, follow ? {follow} : {}), faults = {};
 	const fault = (kind, [x, , z]) => { (faults[kind] ??= []).push(`${((x - middle.x) / scale).toFixed(0)},${((z - middle.z) / scale).toFixed(0)}`); };
 	const isMotorway = l => l.descriptor.pathType === 'roadway' && /^motorway/.test(l.descriptor.roadClass ?? '');
 

@@ -57,7 +57,7 @@ export interface BridgeSegment {
 	bx: number; by: number; bz: number;
 	/** Half of the width; of a road without its sidewalks */
 	half: number;
-	/** Meters of the map above the straight way between the ends, at a and b */
+	/** Meters of the map above the straight way between the ends, at a and b; of a motorway with `follow` above the ground */
 	riseA: number;
 	riseB: number;
 	/** Height of the ground below a and b */
@@ -445,11 +445,11 @@ export function *buildDecksInSteps(
 		const before = [...height];
 
 		yield* smoothDecks({
-			nodes, edges, height, grounds, apart, longest, getGround, scale, clearance: rules.clearance, perLayer: rules.perLayer, slope: rules.slope,
+			nodes, edges, height, grounds, rise, apart, longest, getGround, scale, clearance: rules.clearance, perLayer: rules.perLayer, slope: rules.slope,
 			getKind: edge => edges[edge].flags & PieceFlags.Motorway ? 2 : edges[edge].flags & PieceFlags.MotorwayLink ? 1 : 0
 		}, rules.motorways);
 		height.forEach((h, n) => {
-			rise[n] += h === before[n] ? 0 : h - before[n];
+			rise[n] = h === before[n] ? rise[n] : rules.motorways.follow ? h - grounds[n] : rise[n] + (h - before[n]);
 		});
 	}
 

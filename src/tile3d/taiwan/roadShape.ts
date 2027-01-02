@@ -3,6 +3,7 @@ import {Area, close, getArea, getDisc, getPieces, getRings, getStrip, grow, inte
 import getRoadNetwork, {
 	Arm, getArmPath, getNextNode, getRank, NetworkRoad, Point, RoadNode
 } from './roadNetwork.ts';
+import planCrossings, {CrossingInput} from './mappedCrossings.ts';
 import getJunctionPaint, {ArmPaint, isShortLink, Paint, StopPaint} from './junctionPaint.ts';
 
 /**
@@ -34,6 +35,8 @@ export interface RoadShapeInput {
 	middles: Point[][];
 	/** Side of the tile; the roads reach some way out of it on all sides, so that neighbors agree */
 	size: number;
+	/** What the map says of crossings. Without it they are made up by rule */
+	crossings?: CrossingInput | null;
 }
 
 export interface Piece {
@@ -218,7 +221,7 @@ function getCorners({x, z, arms, rank, isFull}: RoadNode, roads: Grid<NetworkRoa
 	return grow(outlines.length === 0 ? corners : subtract(corners, grow(getArea(outlines), WallGap, false)), 0.01, false);
 }
 
-export default function getRoadShape({roads, walls, signals, middles, size}: RoadShapeInput): RoadShape {
+export default function getRoadShape({roads, walls, signals, middles, size, crossings = null}: RoadShapeInput): RoadShape {
 	const network = getRoadNetwork(roads, signals);
 	const getStrips = (wanted: NetworkRoad[]): Area => wanted.flatMap(({points, halfWidth}) => getStrip(points, halfWidth * 2));
 	const middleArea = getArea(middles);
@@ -237,10 +240,10 @@ export default function getRoadShape({roads, walls, signals, middles, size}: Roa
 	const paved = unite(getStrips(joined), middleArea, getArea(getTapers(network)), corners);
 	const getDepth = createDepthTest(paved);
 
-	const paint = getJunctionPaint(network, (x, z) => getDepth(x, z) > 0, size);
+	const paint = getJunctionPaint(network, (x, z) => getDepth(x, z) > 0, size, crossings && planCrossings(network, crossings));
 	const cleared = unite(network.filter(({arms, rank}) => arms.length > 2 && rank > 1).flatMap(({arms}) =>
 		arms.filter(arm => arm.rank > 1).flatMap(arm => getBareStrip(arm, paint.arms.get(arm)))
-	));
+	), paint.cleared.flatMap(({line, width}) => getStrip(line, width + 0.1)));
 	const bare = intersect(unite(grow(unite(corners), 0.2, false), cleared, middleArea), paved);
 	// Motorways cross on their own level, or join by a ramp: no edge there either
 	const motorways = getStrips(roads.filter(({roadClass}) => getRank(roadClass) === 0));
