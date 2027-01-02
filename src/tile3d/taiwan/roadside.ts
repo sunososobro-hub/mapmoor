@@ -68,7 +68,9 @@ function getChance(x: number, z: number, salt: number): number {
 
 /** `paved` and `walls` are closed outlines, `taken` what already stands. The middle of the bay counts for a parked scooter */
 export default function getRoadside(
-	roads: RoadsideRoad[], paved: Point[][], walls: Point[][], taken: {x: number; z: number}[], size: number
+	roads: RoadsideRoad[], paved: Point[][], walls: Point[][], taken: {x: number; z: number}[], size: number,
+	/** Of the places a kind would take there, so many stay. Left out: all */
+	getShare: ((type: RoadsideType, x: number, z: number) => number) | null = null
 ): RoadsideThing[] {
 	const ground = new Grid<Point[]>();
 	const segments = new Grid<{a: Point; b: Point; reach: number}>();
@@ -125,6 +127,7 @@ export default function getRoadside(
 
 					if (
 						!fits || getChance(x, z, salt) >= share ||
+						getShare && getChance(x, z, salt + 23) >= getShare(type, x, z) ||
 						Array.from(standing.find(x - clearance, z - clearance, x + clearance, z + clearance))
 							.some(other => Math.hypot(other.x - x, other.z - z) < clearance)
 					) {
