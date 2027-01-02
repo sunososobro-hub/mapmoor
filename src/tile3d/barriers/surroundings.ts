@@ -22,8 +22,8 @@ interface Line {
 
 /** Where the map does not say how wide a roadway is */
 const UsualWidth = 6;
-/** So far to both sides along the barrier one looks for a house, for the corners between two samples */
-const Beside = 0.4;
+/** So far to both sides along the barrier one looks for a house: farther than the next place that asks, for the corners in between */
+const Beside = 1.2;
 /** Between a barrier and a house or water */
 const Gap = 0.05;
 const Solid = ['building', 'buildingPart', 'water'];
@@ -186,6 +186,15 @@ export default class Surroundings {
 		}
 
 		return nearest;
+	}
+
+	/** False where nothing from one place to the other can stand on the asphalt */
+	public hasRoadAt(a: Point, b: Point, half: number): boolean {
+		const box = [Math.min(a[0], b[0]) - half, Math.min(a[1], b[1]) - half, Math.max(a[0], b[0]) + half, Math.max(a[1], b[1]) + half] as const;
+		const isIn = ([ax, az]: Point, [bx, bz]: Point, across: number): boolean => Math.min(ax, bx) - across <= box[2] && Math.max(ax, bx) + across >= box[0] &&
+			Math.min(az, bz) - across <= box[3] && Math.max(az, bz) + across >= box[1];
+
+		return this.corners.find(...box).size > 0 || Array.from(this.roads.find(...box)).some(road => isIn(road.a, road.b, road.half));
 	}
 
 	/** Whether something as wide as twice `half` stands on the asphalt here. A road ends square */

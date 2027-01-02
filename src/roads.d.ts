@@ -119,7 +119,7 @@ export interface BarrierGapRules {
 export interface BarrierRoomRules {
 	/** From the edge of the asphalt to the face of the barrier (1) */
 	room: number;
-	/** A barrier goes no farther aside than this (4). What would have to is in `BarrierRoomReport.over` */
+	/** A barrier goes no farther aside than this (4.5). What would have to is in `BarrierRoomReport.over` */
 	most: number;
 	/** So far aside for each meter along where it leaves its line on the map, and comes back to it (0.1) */
 	bend: number;

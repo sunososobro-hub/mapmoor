@@ -32,7 +32,7 @@ async function read(x, y) {
 export function measure(barriers, {polylines, bridges = []}, scale) {
 	const over = new Set(bridges.map(b => b.osmReference?.id)), cells = new Map(), sum = {all: 0, on: 0, near: 0, onAlong: 0, nearAlong: 0}, spots = [];
 	for (const {descriptor: d, nodes, osmReference} of polylines) if (d.pathType === 'roadway' && !over.has(osmReference?.id)) for (let i = 1; i < nodes.length; i++) {
-		const [a, b] = [nodes[i - 1], nodes[i]].map(n => [n.x / scale, n.y / scale]), half = (d.width || 6) / 2, road = {a, b, half, id: osmReference?.id};
+		const [a, b] = [nodes[i - 1], nodes[i]].map(n => [n.x / scale, n.y / scale]), half = (d.width || 6) / 2, road = {a, b, half, id: osmReference?.id, isFirst: i === 1, isLast: i === nodes.length - 1};
 		for (let m = Math.floor((Math.min(a[0], b[0]) - half - 3) / 20); m <= (Math.max(a[0], b[0]) + half + 3) / 20; m++)
 			for (let n = Math.floor((Math.min(a[1], b[1]) - half - 3) / 20); n <= (Math.max(a[1], b[1]) + half + 3) / 20; n++) cells.set(`${m}/${n}`, [...cells.get(`${m}/${n}`) ?? [], road]);
 	}
@@ -44,7 +44,9 @@ export function measure(barriers, {polylines, bridges = []}, scale) {
 			let best = {gap: Infinity};
 			for (const road of cells.get(`${Math.floor(x / 20)}/${Math.floor(z / 20)}`) ?? []) {
 				const [dx, dz] = [road.b[0] - road.a[0], road.b[1] - road.a[1]], l = Math.hypot(dx, dz) || 1;
-				const s = Math.min(1, Math.max(0, ((x - road.a[0]) * dx + (z - road.a[1]) * dz) / l / l));
+				const along = ((x - road.a[0]) * dx + (z - road.a[1]) * dz) / l / l, s = Math.min(1, Math.max(0, along));
+				// it ends square
+				if (along < 0 && road.isFirst || along > 1 && road.isLast) continue;
 				const gap = Math.hypot(road.a[0] + dx * s - x, road.a[1] + dz * s - z) - road.half - (d.type === 'wall' ? (d.width ?? 0.8) / 2 : 0);
 				if (gap < best.gap) best = {gap, road: road.id, isAlong: Math.abs(dx * (b[1] - a[1]) - dz * (b[0] - a[0])) < Math.sin(Math.PI / 9) * l * long};
 			}
@@ -67,7 +69,7 @@ const getEdge = (lines, k, to, scale) => lines.flatMap(({nodes}) => nodes.slice(
 	return Math.min(...far.map(Math.abs)) < 1e-3 && Math.abs(far[0] - far[1]) > 1e-3 ? [(Math.abs(far[0]) < 1e-3 ? a : b)[other] / scale] : far[0] * far[1] < 0 ? [(a[other] + (b[other] - a[other]) * far[0] / (far[0] - far[1])) / scale] : [];
 })).filter(s => s > 0 && s < Size / scale).sort((p, q) => p - q);
 
-const total = {tiles: 0, before: {}, after: {}, moved: 0, thinned: 0, gone: 0, over: [], ms: 0, edges: 0, apart: []}, edges = new Map();
+const total = {tiles: 0, before: {}, after: {}, moved: 0, thinned: 0, gone: 0, over: [], ms: 0, edges: 0, widest: 0, apart: []}, edges = new Map();
 const add = (to, from) => Object.entries(from).forEach(([k, v]) => to[k] = (to[k] ?? 0) + v);
 
 for (const file of readdirSync(folder).filter(f => f.endsWith('.pbf'))) {
@@ -94,6 +96,7 @@ for (const file of readdirSync(folder).filter(f => f.endsWith('.pbf'))) {
 }
 for (const {out, own} of edges.values()) if (out && own) {
 	total.edges += own.spots.length;
-	if (out.spots.length !== own.spots.length || out.spots.some((s, i) => Math.abs(s - own.spots[i]) > 0.02)) total.apart.push(`${out.file} ${own.file}: ${out.spots.map(s => s.toFixed(2))} | ${own.spots.map(s => s.toFixed(2))}`);
+	if (out.spots.length === own.spots.length) total.widest = Math.max(total.widest, ...out.spots.map((s, i) => Math.abs(s - own.spots[i])));
+	else total.apart.push(`${out.file} ${own.file}: ${out.spots.map(s => s.toFixed(2))} | ${own.spots.map(s => s.toFixed(2))}`);
 }
 console.log(JSON.stringify(total, (k, v) => typeof v === 'number' ? Math.round(v * 100) / 100 : v, 1));

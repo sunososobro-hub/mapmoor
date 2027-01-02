@@ -5,6 +5,7 @@ import getChains, {type Chain, getLength, getWay} from './barriers/chains.ts';
 import getOffsets, {type Pin, type Sample} from './barriers/offsets.ts';
 import Surroundings from './barriers/surroundings.ts';
 import {getArea, getPieces, intersect, unite as uniteAreas} from './taiwan/polygons.ts';
+import {straighten as simplify} from './taiwan/sidewalks.ts';
 import {TileSize} from './tileGrid.ts';
 
 // Walls, fences and hedges keep off the roads beside them (#195). On the map both are lines, and how wide a road is was mostly guessed from
@@ -35,7 +36,7 @@ export interface BarrierRoomRules {
 }
 
 export const DefaultBarrierRoom: BarrierRoomRules = {
-	room: 1, most: 4, bend: 0.1, thinnest: 0.2, leastPiece: 1, sameWay: 45, corner: 30, roadCorners: [], isLowBridge: () => false, isMovable: () => true
+	room: 1, most: 4.5, bend: 0.1, thinnest: 0.2, leastPiece: 1, sameWay: 45, corner: 30, roadCorners: [], isLowBridge: () => false, isMovable: () => true
 };
 
 export interface BarrierRoomReport {
@@ -73,11 +74,11 @@ const UnderRoad = 0.3;
 /** A wall gets thinner only where it misses more than this */
 const LeastMissing = 0.05;
 /** Between two thin stretches of a wall it does not get thick again for less than this */
-const ThinJoint = 4;
+const ThinJoint = 10;
 /** A corner at a junction is cut off this far from the round edge of the road at least, and by no more than `MostCut` along both sides */
 const CornerRoom = 0.3;
 const MostCut = 8;
-const FineStep = 0.25;
+const FineStep = 0.5;
 
 /** One place along a barrier, on its line as mapped */
 interface Place extends Sample {
@@ -210,8 +211,6 @@ class Mover {
 					track.spans.push([i, span]);
 				}
 			}
-
-			place.limits = this.around.getLimits(p, u, n, {reach: this.reach, half});
 		});
 
 		for (const {sum, spans} of tracks) {
@@ -223,6 +222,13 @@ class Mover {
 				} else {
 					wanted[0] = Math.max(wanted[0], to);
 				}
+			}
+		}
+
+		// What holds it back matters only where something moves it
+		if (places.some(({isFree, wanted: [low, high]}) => !isFree && (low > 0 || high < 0))) {
+			for (const place of places) {
+				place.limits = this.around.getLimits(place.p, place.u, place.n, {reach: this.reach, half: place.half});
 			}
 		}
 	}
@@ -393,7 +399,7 @@ class Mover {
 				continue;
 			}
 
-			for (let k = i + 1; k < places.length && places[k].piece === places[i].piece && places[k].at - places[end].at < ThinJoint; k++) {
+			for (let k = i + 1; k < places.length && places[k].half === places[i].half && places[k].at - places[end].at < ThinJoint; k++) {
 				end = places[k].width < places[k].half * 2 ? k : end;
 			}
 
@@ -440,8 +446,8 @@ class Mover {
 				continue;
 			}
 
-			for (let i = 1; i < strip.length; i++) {
-				this.ground.push([strip[i - 1][0], strip[i][0], strip[i][1], strip[i - 1][1]]);
+			if (strip.length > 1) {
+				this.ground.push([...simplify(strip.map(([edge]) => edge), Flat), ...simplify(strip.map(([, line]) => line), Flat).reverse()]);
 			}
 
 			strip.length = 0;
@@ -649,12 +655,13 @@ class Mover {
 
 	/** What may stand of a barrier that has its gaps already: not on a road, and only on this tile, since the next one goes on from its edge */
 	public trim(line: VectorPolyline, scale: number): VectorPolyline[] {
-		const half = line.descriptor.type === 'fence' ? 0 : (line.descriptor.width ?? UsualWall) / 2 - 0.02;
+		const half = line.descriptor.type === 'fence' ? 0 : (line.descriptor.width ?? UsualWall) / 2 - 0.002;
 		const points = line.nodes.map(({x, y}): Point => [x / scale, y / scale]);
 		const starts = getStarts(points);
 		const total = starts[starts.length - 1];
 		const at = (place: number): Point => walk(points, starts, place).p;
 		const isOn = (place: number): boolean => this.around.isOnRoad(at(place), half);
+		const isNear = points.slice(1).map((b, i) => this.around.hasRoadAt(points[i], b, half));
 		const find = (off: number, on: number): number => {
 			for (let i = 0; i < 7; i++) {
 				const middle = (off + on) / 2;
@@ -666,7 +673,7 @@ class Mover {
 		};
 		const count = Math.max(1, Math.ceil(total / FineStep));
 		const places = Array.from({length: count + 1}, (_, i) => total * i / count);
-		const on = places.map(isOn);
+		const on = places.map(place => isNear[walk(points, starts, place).piece] && isOn(place));
 		const kept: Interval[] = [];
 		let from = on[0] ? null : 0;
 

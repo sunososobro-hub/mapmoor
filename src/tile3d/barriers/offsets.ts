@@ -49,6 +49,27 @@ function drape(values: number[], samples: Sample[], slope: number, loop: number 
 	return out;
 }
 
+/** In a gate: on the line from one post to the other, so that both stand where the barrier beside them does */
+function getBetween(samples: Sample[], offsets: number[], i: number): number {
+	let [from, to] = [i, i];
+
+	while (from >= 0 && samples[from].isFree) {
+		from--;
+	}
+
+	while (to < samples.length && samples[to].isFree) {
+		to++;
+	}
+
+	if (from < 0 || to === samples.length) {
+		return offsets[from < 0 ? to : from] ?? 0;
+	}
+
+	const [a, b] = [samples[from].at, samples[to].at];
+
+	return offsets[from] + (offsets[to] - offsets[from]) * (samples[i].at - a) / (b - a);
+}
+
 /**
  * The offset at each sample
  * @param bend meters aside for each meter along, where the barrier leaves its line
@@ -73,8 +94,10 @@ export default function getOffsets(
 	const forth = drape(samples.map(({isFree, limits}) => isFree ? -most : -Math.min(most, limits[1])), samples, yieldBend, loop);
 	const back = drape(samples.map(({isFree, limits}) => isFree ? -most : Math.max(-most, limits[0])), samples, yieldBend, loop);
 
-	return samples.map(({at}, i) => {
-		const offset = clamp(clamp(up[i] - down[i], ...wanted[i]), back[i], -forth[i]);
+	const asked = samples.map((_, i) => clamp(clamp(up[i] - down[i], ...wanted[i]), back[i], -forth[i]));
+
+	return samples.map(({at, isFree}, i) => {
+		const offset = isFree ? getBetween(samples, asked, i) : asked[i];
 
 		return pins.reduce((v, {from, to, offset: pinned}) => {
 			const turns = loop === null ? [0] : [-loop, 0, loop];
