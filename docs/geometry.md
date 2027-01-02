@@ -12,6 +12,7 @@
 | `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」） |
 | `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
 | `createStairs`、`createStairFinder`、`getStairDefaults` | 戶外階梯一階一階，和站在上面多高（見下面「戶外階梯」） |
+| `createLaneGraph({…, motorways: {around}})`、`getLaneTilesAround(map)` | 加上國道和匝道；要先問哪幾塊隔壁圖磚（見「國道和匝道」） |
 | `packLaneGraph`、`unpackLaneGraph`、`joinLaneGraphs` | 車道圖變成數字陣列傳給別的執行緒；跟隔壁圖磚的車道對上 |
 | `layoutParkingLot({outline, holes, gates, kind, angle, …})` | 停車場排格：每格的位置和朝向、車道、分隔島（見下面「停車場排格」） |
 | `createPowerlines({map, scale})`、`createBanks({map, scale})` | 地圖上的電塔和電線；溪邊的石頭和姑婆芋 |
@@ -48,7 +49,7 @@ const way = graph.connectors[lane.next[0]];                     // 從 lane 接�
   - 死路在路底迴轉（`turn: 'back'`）。一般路口不迴轉，除非沒有別的路可走。
   - 箭頭指的方向沒有路能合法開進去時，那條道跟著旁邊的車道走。四塊測試圖磚裡查了 41 個箭頭，有 1 個這樣（台北 54894/28055）。
   - 有箭頭的道，不會轉進箭頭沒說的巷道出入口。
-- 不含高速公路和它的匝道（路網本來就不收），也不含沒鋪柏油或水泥的路。
+- 不含高速公路和它的匝道，除非開 `motorways`（見下面「國道和匝道」）。也不含沒鋪柏油或水泥的路。
 
 **圖磚邊界**：每個路口只屬於一塊圖磚。車道在邊界切開，`isCutAtEnd`、`isCutAtStart` 是真的那一端就在隔壁接著走：
 
@@ -58,6 +59,43 @@ for (const [from, to] of map.joinLaneGraphs(here, there, offset)) { /* here.lane
 ```
 
 反方向要對調再問一次。路口緊貼邊界時，車道會越過邊界幾公尺到路口為止。
+
+### 國道和匝道
+
+![匝道離開主線、匯入主線、貼著平面路口，疊在路面上](shots/168/ramps.jpg)
+
+#168。預設不開，不開時輸出跟以前逐位元相同。
+
+```js
+const around = await Promise.all(map.getLaneTilesAround(tile).map(async ([dx, dy]) => ({dx, dy, map: await readRoads(x + dx, y + dy)})));
+const graph = map.createLaneGraph({map: tile, scale, motorways: {around}});
+```
+
+- `around`：隔壁圖磚，`dx` 往東、`dy` 往南，節點轉到**它自己**西南角起算的座標（跟 `map` 一樣）。只用到 `nodes` 的號誌和 `polylines` 的車道路。沒有國道的圖磚 `getLaneTilesAround` 回傳空陣列，不用多讀。
+- **為什麼要隔壁**：圖上匝道從主線正中間畫出去，兩條路疊在一起的長度中位數 47 公尺，長的超過 200 公尺；圖磚只多帶 52 公尺。有隔壁時兩邊算出同一個答案。`motorways: true` 也能用，但只看 25 公尺，靠近邊界的匝道會跟主線疊一段。
+- 其他參數：`reach`（兩條路最多跟多遠，250 公尺）、`overlap`（路緣還可以疊多少，0.5 公尺）。
+
+多出來的欄位，只有開了才有：
+
+| 在哪 | 欄位 | 意思 |
+|---|---|---|
+| `lanes` | `motorway` | `'main'` 國道主線、`'ramp'` 匝道。別的路沒有 |
+| `lanes`、`connectors` | `givesWay` | 要讓別人先走：匝道匯入的那條，或前面沒有了的車道。車道上有，表示它的每條去路都要讓 |
+| `lanes`、`connectors` | `leaves` | 離開主線。車道上有，表示走到底可以選擇離開 |
+
+規則（程式在 `src/tile3d/taiwan/ramps.ts`）：
+
+- **主線的車道照直走**。最靠匝道那一側的車道可以離開，匝道也只接到那一條。匝道在左邊就是最左那條。
+- **加減車道**：匝道有自己的一條（2 道加 1 道變 3 道）就不用讓；車道變少時，多的那條併進旁邊並且 `givesWay`；變多時新的從旁邊分出來。每條車道前後都有接。
+- **連線的範圍**是從分岔前 12 公尺，到兩條路分開為止，所以分開後的車道不會互相壓到。匯入相反：匝道的車道停在還沒碰到主線的地方，車可以在那裡等。這種連線可以長到 200 多公尺。
+- 兩個分岔靠得太近、中間放不下 8 公尺車道的，算同一個路口。連線可以既 `givesWay` 又 `leaves`（匝道進來馬上又出去）。
+- 匝道接平面道路：單行、方向差不到 60 度、附近沒有號誌的是匯入；其他照一般路口，有號誌就有 `hasSignals`。
+- 上下交叉、圖上沒有共用節點的不相連。圖上把服務道路畫到主線中間的，也不相連。
+- 標線（`createRoadSurface`）還是不認得匝道：有匝道的路口，原本畫好的停止線照用；新長出來的路口沒有標線。匝道緊貼停止線的地方，車道終點跟畫的停止線會差一點（全台 11,187 條裡 46 條）。
+
+全台 2,189 塊有國道的圖磚都算過（2027-01-02 的圖）：跨圖磚的 15,169 個切口有 2 個沒接上，是同一處離路口 1 公尺的折角；車道斷頭都是圖上自己斷的（隧道不在圖磚裡）。要接對角的圖磚：17 個切口的下一段在斜對面那一格。測試用其中 20 個交流道，由北到南平均抽（`node docs/lanes/interchanges.mjs` 重抓）。
+
+時間（雲端容器，真手機未測）：開了之後每塊中位數 2.9 毫秒、九成五在 11 毫秒內、最多 55；不開 1.7。讀隔壁圖磚另計。圖用 `node docs/lanes/drawRamps.mjs 輸出.jpg` 重畫。
 
 **傳給別的執行緒**：`const data = map.packLaneGraph(graph); postMessage(data, [data.buffer]);`，另一邊 `map.unpackLaneGraph(data)`。一塊圖磚 38 到 66 KB，位置誤差小於 0.1 公釐。
 
@@ -127,6 +165,8 @@ WebGL2 一樣：[對照圖](shots/153/webgl2.jpg)。
 - 停止線和停等區只在真的有水溝蓋或紅線的那一側縮進來，別的地方照舊。
 - **順序**：所有部分先問高度，再叫 `getFeatures()`。`createStreet` 在問高度時才知道水溝蓋在哪，那時用 `clearEdges` 告訴 `createRoadSurface`。
 
+國道標記（tin-apocalypse#1443）：`createMapObjects`、`getRoadBridges` 加 `markMotorways: true`，`motorway`、`motorway_link`（平面、橋面、匝道）的 U 就是負的，別的路都是正的。照原本的算法讀，`floor(floor(U / 3) / 81)` 平常是 0～15（種子 0～7，沒有中線再加 8），國道是 −1（沒有中線是 −2）；車道數照舊讀得出來（餘數要取正的）。路的位置、材質代號、`V` 都不變；不開選項時輸出逐位元相同。國道沒有自己的種子。用負數是因為 U 越大，浮點數小數點後剩的位數越少：試過放在 16，U 到 3,900，近看白線邊緣就變鋸齒。
+
 遊戲畫白色路邊線要注意：`getRoadUV` 的 U 兩側各內縮 0.15 公尺，而且不管路多寬，一條車道都當 3 公尺。用 U 算「離路邊」要加回 0.15，不然線會偏外、壓到紅線。單線的路寬 4 公尺，線本來就比較裡面。
 
 擋回頭：`test/drains.test.ts` 把四塊真圖磚拼好的地面拿來量，看得到的漆疊在水溝蓋上要是 0。單獨看：`node test/paintOnDrains.mjs [圖磚 …] [--dist=另一份 dist] [--tiles=圖磚資料夾]`。
@@ -195,6 +235,7 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 const {steps, stands} = await map.createStairs({
   map: {polylines, areas},            // 不含上了橋的線；areas 是有畫的房子
   scale, ground, getHeights,          // 整地之後的高度（公尺）
+  heightScale,                        // 選填：遊戲問地面高度時一公尺等於幾個單位（跟 scale 不同才要給，山上會差幾公分）
   lots, houseSize,                    // 選填：零件屋在哪、多大
   rules: {width: 1.8}                 // 選填：要改的數字
 });
@@ -219,7 +260,7 @@ const find = map.createStairFinder(stands);   // find(x, z)：站在第幾階、
 | 一側是高起來的坡 | 那一側收窄，不然整條要墊到坡上那麼高 | `bank` 0.6 |
 | 材質 | `surface` 標籤 → 離房子 25 公尺內用 `concrete`，其他用 `cobblestone`（石板）；`ground.choices` 指定的優先 | `townReach` 25 |
 
-- **為什麼不動地形**：地面最細的格子 2.4 公尺，比階梯寬，整地會牽到兩旁的房子和路。所以每一階放在寬度內最高的地面上（再高 `lift` 0.03），兩側的收邊往下收進坡裡（到地面下 `foot` 0.3）：地不會從階梯冒出來，低的一側是一道矮擋土牆，不懸空。
+- **為什麼不動地形**：地面最細的格子 2.4 公尺，比階梯寬，整地會牽到兩旁的房子和路。所以每一階放在寬度內最高的地面上（再高 `lift` 0.03），兩側的收邊往下收進坡裡（到地面下 `foot` 0.5）：地不會從階梯冒出來，低的一側是一道矮擋土牆，不懸空。
 - **看到的和踩到的是同一份**：`stands` 就是畫出來的踏面，人、殭屍、車都問它。要平順由遊戲把腳的高度緩一下。
 - **遠處**：`steps.far` 是空的，只剩底下那條步道的面。
 - **跨圖磚**：在邊界切開，兩邊都在那一點回到地面高度，差不到一階。
@@ -228,7 +269,22 @@ const find = map.createStairFinder(stands);   // find(x, z)：站在第幾階、
 - 找過現成的：沒有套件做「沿著地形長出階梯」，自己寫；接線頭用水溝那支的 `joinLines`。
 - 程式：`src/tile3d/stairs/`。`flights.ts` 只管側面（階在哪、多高），`stairLine.ts` 只管平面（圓角、寬度、在哪斷開），`stairGeometry.ts` 做三角形，`stairs.ts` 組起來，`rules.ts` 是數字。
 
-SCAN
+**掃描**（`NODE_USE_ENV_PROXY=1 node docs/stairs/scan.mjs ../tin-apocalypse`，線上圖磚和真高度，照遊戲的做法蓋，2027-01-02）：
+
+| | 九份 9 塊 | 象山步道 9 塊 | 平地社區（中壢）9 塊 |
+|---|---|---|---|
+| 圖上的階梯 | 117 段 | 160 段 | 13 段 |
+| 做成一階一階 | 103 | 123 | 0 |
+| 維持步道 | 14 | 37 | 13 |
+| 踏面 | 9,299 | 7,814 | 0 |
+| 地高過踏面 5 公分以上 | 0 | 1 | 0 |
+| 側牆底部懸空 | 0 | 0 | 0 |
+| 踏面比底下最高的地高：中位數／95%／最多（公尺） | 0.03／0.57／1.95 | 0.03／0.37／1.02 | |
+| 從頭走到尾（上、下各一趟） | 206 | 246 | |
+| 走不過去（沒有階梯時） | 10（10） | 23（23） | |
+
+- 走不過去的都是圖上的線穿過房子，有沒有階梯都一樣。
+- 墊得最高的那幾處是路切出來、每公尺升 1.4 以上的邊坡，階梯從坡腳前面就開始往上。
 
 `test/stairs.test.ts` 擋著：陡坡、緩坡、平地、上下坡、側坡、太陡、轉彎、接馬路、中間有路接進來、跨圖磚、房子、材質、地下的不畫。
 

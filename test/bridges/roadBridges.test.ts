@@ -189,6 +189,44 @@ test('a way whose deck the game brings is up without a piece, on a bridge of the
 	expect(getFootbridges([bridge, walk], lines, [], 1000, 1, {...FootRules, own: [1, 2, 4]}).pieces.length).toBe(0);
 });
 
+test('a road goes on from a deck of the game as high as that is, down to the ground at its ramps', () => {
+	const own = [{ax: 100, ay: 17, az: 100, bx: 300, by: 17, bz: 100, half: 12, riseA: 15, riseB: 15, groundA: 2, groundB: 2, flags: 0}];
+	const road = way(1, [[300, 104], [700, 104]]);
+	const ramp = way(2, [[300, 96], [380, 96], [600, 80]]);
+	const {pieces} = getRoadBridges([road, ramp], [road, ramp], [], 1000, 1, Rules, Numbers);
+	const segments = buildDecks([{x: 0, z: 0, pieces}], flat, Rules, 1, undefined, null, own);
+	const index = new DeckIndex(segments);
+
+	for (const [z, end] of [[104, 700], [96, 380]]) {
+		expect(Math.abs(index.getHeights(301, z)[0] - 17)).toBeLessThan(0.2);
+
+		for (let x = 302, last = 17.1; x < end; x += 4) {
+			const [top] = index.getHeights(x, z);
+
+			// never up again on the way
+			expect(top).toBeLessThan(last + 0.01);
+			last = top;
+		}
+	}
+
+	expect(Math.abs(index.getHeights(698, 104)[0] - 2)).toBeLessThan(0.3);
+	expect(Math.abs(index.getHeights(599, 80)[0] - 2)).toBeLessThan(0.3);
+	// without the deck it is a bridge as any other
+	expect(Math.abs(new DeckIndex(buildDecks([{x: 0, z: 0, pieces}], flat, Rules, 1)).getHeights(301, 104)[0] - 2)).toBeLessThan(0.3);
+});
+
+test('a path named `apart` is a footbridge beside the road, not its sidewalk', () => {
+	const road = way(1, [[100, 100], [300, 100]]);
+	const path = way(2, [[100, 106], [300, 106]], 1, {pathType: 'cycleway', width: 2});
+	const ask = (apart?: number[]): number[] => [
+		getRoadBridges([road, path], [road, path], [], 1000, 1, {...Rules, apart}, Numbers),
+		getFootbridges([road, path], [road, path], [], 1000, 1, {...FootRules, apart})
+	].map(({isRaised}) => isRaised(path) ? 1 : 0);
+
+	expect(ask()).toEqual([1, 0]);
+	expect(ask([2])).toEqual([0, 1]);
+});
+
 test('decks of the game come with the others, paths beside go as high, and a footbridge comes straight down from one', () => {
 	const own = [{ax: 100, ay: 12, az: 100, bx: 300, by: 12, bz: 100, half: 5, riseA: 10, riseB: 10, groundA: 2, groundB: 2, flags: 0}];
 	const beside = way(4, [[100, 106.5], [300, 106.5]], 1, {pathType: 'footway', width: 2});

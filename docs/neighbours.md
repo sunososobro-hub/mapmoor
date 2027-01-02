@@ -1,4 +1,4 @@
-# 看鄰居判定這是什麼（#43、#78、#87、#152）
+# 看鄰居判定這是什麼（#43、#78、#87、#152、#171）
 
 只看自己的 OSM 標籤常會畫錯：聚落裡標 `stream` 的其實是水泥水溝，山上標 `path` 的不是鋪路磚，堤上的 `service` 不是柏油路。一張規則表看四周有什麼，決定四種東西是什麼：
 - **線**（`typeLines`）：沿著線往兩頭看，同一條線可以分段。
@@ -16,7 +16,8 @@ const own = getSurroundings(map);
 const around = await Promise.all(getTilesToAsk(own, tileY, rules).map(async ([dx, dy]) => ({
   dx, dy, surroundings: getSurroundings(await read(x + dx, y + dy, getNeighbourTileTypes()))   // getFeaturesOfTypes
 })));
-const polylines = typeLines(map, tileY, around, {own, rules, choices});
+const land = await measureLand(own, tileY, rules, getHeights);   // 有規則看地勢才需要；getHeights 收圖磚座標的 x、z，回公尺
+const polylines = typeLines(map, tileY, around, {own, rules, choices, land});
 const ground = typeGround(map, tileY, around, {own, rules});
 const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale, rules});   // rules：只用 `scrap` 那種；不傳就不併
 ```
@@ -32,6 +33,8 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 | 規則 | 對象 | 判成 | 不動的 |
 |---|---|---|---|
 | `waterway` | `waterway=stream` | `ditch`（寬 1.2、水深 0.2 公尺）／`stream` | `river`、`canal`、`ditch`、`drain`、寬過 4 公尺 |
+| `roadDrain` | 同 `waterway`，多看主要道路和高架（#171）；兩條擇一 | 同 `waterway` | 同 `waterway` |
+| `mappedDrain` | 圖上標 `ditch`、`drain` 的（#171） | 靠近路或房子：`ditch`（寬 1.2、水深 0.2 公尺，圖上有寬度照圖上的）／田中間、樹林裡：`earthDitch` | 寬過 4 公尺 |
 | `path` | `highway=path` | `paved`／`trail`（材質 `soil`） | 有 `surface` 的、`footway`、`pedestrian`、`steps` |
 | `wharfRoad` | `highway=service`、`track` | 堤上、碼頭、港區、貼著防波堤的：`wharf`（併入碼頭水泥） | 有 `surface` 的、停車場裡的、其他路 |
 | `harbour` | 整塊：碰到港池、或多半是港區的塊，到街道、步道、牆、圖上標示的面為止 | `wharf`（整塊併入碼頭水泥） | 寬過 400 公尺或大過 8 公頃的、四周多半是樹林、農田、沙灘的 |
@@ -53,10 +56,15 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 - `block`（只有線）：在那條整塊規則判成的塊裡；切開塊的路看兩邊。那條規則要一起傳進來。
 - `edge`（只有整塊）：塊的邊有多少是它（港池、樹林、房子……）。`inside: 'port'`：塊裡多少是港區。到 `full` 就算滿分。
 - `pipeUnder`（只有線）：線在路邊斷掉，表示接涵管。**圖磚沒有地下的東西**，涵管只能這樣推；兩個斷頭相距 40 公尺內當成同一條繼續看。
+- `along`（只有線）：像 `near`，但只算跟它同方向的（差 25 度內），或正好蓋在上面的。橫過去的路不算。
+- `straight`（只有線）：前後各 `within` 公尺平均轉幾度，到分岔為止。`full` 度以內滿分，`none` 度以上 0 分。
+- `flat`（只有線）：方圓 `within` 公尺最高和最低差幾公尺。高度要先用 `measureLand` 問，沒問或不知道就當成不平。
+- `all`：裡面幾項要同時成立，取最低的那項。遊戲改裡面的數字寫 `<名字>.<裡面的名字>`，例如 `viaduct.flat`。
 - 線上每個地方的分數再跟前後 `window` 公尺的加權平均，過接頭、過涵管都算。標了 `ditch`／`drain` 的照標籤，但會影響接著它的小溪。
 - 山裡的路常沿著溪走、也常跨溪，所以只有路和涵管不會變水溝。
+- `stub`（公尺，預設 0）：夾在兩段第一種中間，或一頭是第一種、一頭是線的盡頭（含涵管口）的剩餘，不超過這個長度就併過去，免得溝頭剩一小截天然溪。
 
-鄰居的種類見 `NeighbourKind`；#78 加了 `street`（`service`、`track` 以外的車道）、`basin`（港池）、`port`（港區陸地）、`breakwater`。
+鄰居的種類見 `NeighbourKind`；#171 加了 `mainRoad`（`tertiary` 以上的車道）、`viaduct`（在橋上的路和鐵路）；#78 加了 `street`（`service`、`track` 以外的車道）、`basin`（港池）、`port`（港區陸地）、`breakwater`。
 
 ## 整塊判定（#87）
 ![綠島南寮，左改前、右改後](shots/87/harbour.jpg)
@@ -130,6 +138,30 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 - 綠島：`way/494700756` 從山上下來是溪，末段 100 公尺在房子之間（離 2～29 公尺）是水溝；涵管 `1271736896` 過馬路後，`way/1271736895` 前 17 公尺是水溝，之後開闊地到海是溪。
 - 烏來、武陵的山溪全部是溪；豐原市區的圳（`canal`）不動。
 - 9 個地方 81 塊圖磚：接縫 27 處，沒有一處剛好在接縫換類型。每塊多：讀一塊鄰居 1.6 ms、判定 3.7 ms（最久 20 ms；雲端容器，真手機未測）。
+
+## 沒有房子的路邊、標成溝渠的（#171）
+路邊的排水溝附近常常沒有房子，`waterway` 的分數都靠房子，所以判成天然溪；圖上標 `ditch`、`drain` 的又完全不判。兩條新規則補上，預設不開，遊戲自己挑：
+
+- `roadDrain`：在 `waterway` 之外，沿著 `tertiary` 以上的路（路邊起 20 公尺內滿分、50 公尺外 0 分）或在高架下、線形直、四周 60 公尺內高低差 4 公尺以內，三項同時成立就是水溝。山路沿溪走的過不了「平」和「直」。
+- `mappedDrain`：標籤已經說是溝，只分水泥和土。
+
+`docs/n1/drains.mjs` 比對真圖磚，每處 5 × 5 塊（公尺；2027-01-02）：
+
+| 地方 | `stream` | `ditch` | `drain` |
+|---|---|---|---|
+| 竹南 | 8 條改 3：水溝 948、溪 1659 → 水溝 1373、溪 1234 | 5 條改 5：不判 → 水溝 1481、土溝 642 | 6 條改 6：不判 → 土溝 474、水溝 2003 |
+| 宜蘭壯圍 | 沒有 | 1 條改 1：不判 → 水溝 80、土溝 40 | 64 條改 64：不判 → 水溝 25665、土溝 2680 |
+| 中壢 | 6 條，不變 | 2 條改 2：不判 → 水溝 208、土溝 58 | 4 條改 4：不判 → 水溝 924、土溝 536 |
+| 豐原 | 13 條，不變 | 3 條改 3：不判 → 水溝 3119 | 3 條改 3：不判 → 水溝 993、土溝 132 |
+| 台北信義 | 11 條，不變 | 2 條改 2：不判 → 水溝 934 | 3 條改 3：不判 → 水溝 1033 |
+| 烏來 | 19 條，不變 | 沒有 | 沒有 |
+| 武陵 | 6 條，不變 | 沒有 | 沒有 |
+| 九份 | 39 條，不變 | 8 條改 6：不判 → 土溝 974、水溝 38 | 沒有 |
+| 綠島 | 19 條改 1：水溝 478、溪 7442 → 水溝 497、溪 7423 | 沒有 | 2 條改 2：不判 → 土溝 874、水溝 82 |
+| 金門 | 3 條改 1：溪 869、水溝 124 → 溪 555、水溝 438 | 2 條改 2：不判 → 水溝 170、土溝 103 | 沒有 |
+
+- 竹南 `way/978662004`（`stream`，最近的房子 75 公尺以上、離省道路邊 5～30 公尺）整條 164 公尺從溪變水泥溝；旁邊的 `way/978662000`（`ditch`，離路 20 公尺以上）是土溝。
+- 平地的溪真的貼著省道、又直又平時會改判（花東縱谷 7 × 7 塊裡 0.8 公里）；圖上沒有別的線索分得出來，遊戲可以用 `choices` 指定單一條。
 
 ## 碼頭和海邊的實測（#78，2027-01-01）
 ![綠島南寮的堤道，左改前、右改後](shots/78/mole.jpg)

@@ -29,6 +29,8 @@ export interface StairsOptions {
 	ground: GroundSettings;
 	/** Meters, on the land as it is changed */
 	getHeights: GetHeights;
+	/** Map units in a meter of height where the game asks how high the land is, if it is not `scale` */
+	heightScale?: number;
 	/** Where houses made of parts stand, and what one measures */
 	lots?: MappedLot[];
 	houseSize?: PartHouseSize;
@@ -86,7 +88,7 @@ const isInside = (x: number, z: number, outline: Edge[]): boolean => outline.red
 
 const toKey = ([x, z]: Point): string => `${Math.round(x * 20)},${Math.round(z * 20)}`;
 
-export default async function createStairs({map: {polylines, areas}, scale, ground, getHeights, lots = [], houseSize, rules: changes = {}}: StairsOptions): Promise<Stairs> {
+export default async function createStairs({map: {polylines, areas}, scale, ground, getHeights, heightScale = scale, lots = [], houseSize, rules: changes = {}}: StairsOptions): Promise<Stairs> {
 	const rules: StairRules = {...DefaultStairRules, ...changes};
 	const toMeters = (nodes: {x: number; y: number}[]): Point[] => nodes.map(({x, y}): Point => [x / scale, y / scale]);
 	const size = TileSize / scale;
@@ -217,7 +219,7 @@ export default async function createStairs({map: {polylines, areas}, scale, grou
 	const land = asked.length > 0 ? await getHeights(new Float64Array(asked)) : new Float64Array();
 	const out = new Map<StairMaterial, Corners>();
 	const stands: number[] = [];
-	const built: Station[][] = [];
+	const built: {stations: Station[]; box: number[]}[] = [];
 	let at = 0;
 
 	for (const {stations, stops, material, stepCount} of runs) {
@@ -234,16 +236,22 @@ export default async function createStairs({map: {polylines, areas}, scale, grou
 		}
 
 		if (flights.length > 0) {
-			built.push(stations);
+			const [xs, zs] = [stations.map(({x}) => x), stations.map(({z}) => z)];
+
+			built.push({stations, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]});
 		}
 	}
 
 	const mapped = ways.filter(({points}) => points.some(isOnTile));
-	const count = mapped.filter(({points}) => built.some(stations => stations.some(({x, z}) => getEdges(points, false).some(edge => getDistance(x, z, edge) < 0.05)))).length;
+	const count = mapped.filter(({points}) => {
+		const edges = getEdges(points, false);
+
+		return built.some(({stations, box}) => isNearBox(box, points, 0.1) && stations.some(({x, z}) => edges.some(edge => getDistance(x, z, edge) < 0.05)));
+	}).length;
 
 	return {
 		steps: await toGeometry([...out].filter(([, {x}]) => x.length > 0), scale, ground, getHeights),
-		stands: new Float32Array(stands).map(value => value * scale), built: count, left: mapped.length - count
+		stands: new Float32Array(stands).map((value, i) => value * (i % 9 === 8 ? heightScale : scale)), built: count, left: mapped.length - count
 	};
 }
 
@@ -298,11 +306,16 @@ async function toGeometry(
 		return null;
 	}
 
-	// Most corners are shared: each place is asked for once
-	const places = new Map<string, number>();
+	// Most corners are shared: each place is asked for once, those that count from the land not at all
+	const places = new Map<number, number>();
 	const asked: number[] = [];
-	const which = parts.flatMap(([, {x, z}]) => x.map((value, i) => {
-		const key = `${value.toFixed(4)},${z[i].toFixed(4)}`;
+	const which = parts.flatMap(([, {x, z, isFoot}]) => x.map((value, i) => {
+		if (isFoot[i]) {
+			return -1;
+		}
+
+		// To half a millimeter
+		const key = Math.round(value * 2000) * 2 ** 22 + Math.round(z[i] * 2000);
 
 		if (!places.has(key)) {
 			places.set(key, places.size);
@@ -314,22 +327,30 @@ async function toGeometry(
 	const land = await getHeights(new Float64Array(asked));
 	const count = which.length;
 	const geometry = {positionBuffer: new Float32Array(count * 3), normalBuffer: new Float32Array(count * 3), uvBuffer: new Float32Array(count * 2), textureIdBuffer: new Uint8Array(count)};
+	const {positionBuffer, normalBuffer, uvBuffer, textureIdBuffer} = geometry;
 	const box = new AABB3D();
 	let at = 0;
 
-	for (const [material, {x, z, y, isFoot, normal, uv}] of parts) {
-		const number = getMaterialNumber(materialNumbers, material);
+	for (const [material, {x, z, y, normal, uv}] of parts) {
+		normalBuffer.set(normal, at * 3);
+		uvBuffer.set(uv.map(value => value / PictureSizes[material]), at * 2);
+		textureIdBuffer.fill(getMaterialNumber(materialNumbers, material), at, at + x.length);
 
 		for (let i = 0; i < x.length; i++, at++) {
-			const corner = [x[i], isFoot[i] ? y[i] : y[i] - land[which[at]], z[i]].map(value => value * scale);
-
-			box.includePoint(new Vec3(corner[0], corner[1], corner[2]));
-			geometry.positionBuffer.set(corner, at * 3);
-			geometry.normalBuffer.set(normal.slice(i * 3, i * 3 + 3), at * 3);
-			geometry.uvBuffer.set([uv[i * 2] / PictureSizes[material], uv[i * 2 + 1] / PictureSizes[material]], at * 2);
-			geometry.textureIdBuffer[at] = number;
+			positionBuffer[at * 3] = x[i] * scale;
+			positionBuffer[at * 3 + 1] = (which[at] === -1 ? y[i] : y[i] - land[which[at]]) * scale;
+			positionBuffer[at * 3 + 2] = z[i] * scale;
 		}
 	}
+
+	const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+
+	positionBuffer.forEach((value, i) => {
+		low[i % 3] = Math.min(low[i % 3], value);
+		high[i % 3] = Math.max(high[i % 3], value);
+	});
+	box.includePoint(new Vec3(low[0], low[1], low[2]));
+	box.includePoint(new Vec3(high[0], high[1], high[2]));
 
 	return {
 		type: 'hugging', boundingBox: box, ...geometry,

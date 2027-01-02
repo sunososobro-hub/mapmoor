@@ -186,6 +186,10 @@ test('nothing below the ground or inside: the notes of the map are read', async 
 test('in the distance there is nothing of them, and a game sets its own numbers', async () => {
 	const { steps: piece } = await build([steps([[100, 200], [120, 200]])], climbing(0.4));
 	assert.equal(piece!.far!.positionBuffer.length, 0);
+	const land = climbing(0.4), options = { map: { polylines: [steps([[100, 200], [120, 200]])], areas: [] }, scale, ground: { materialNumbers }, getHeights: async (p: Float64Array) => Float64Array.from({ length: p.length / 2 }, (_, i) => land(p[i * 2]! / scale, 0)) };
+	const [usual, other]: Stairs[] = [await api.createStairs(options), await api.createStairs({ ...options, heightScale: scale * 1.001 })];
+	assert.deepEqual(other!.steps, usual!.steps);
+	usual!.stands.forEach((value, i) => assert.ok(Math.abs(other!.stands[i]! - value * (i % 9 === 8 ? 1.001 : 1)) < 1e-3));
 	const few = await build([steps([[100, 200], [120, 200]])], climbing(0.4), [], { rise: 0.2, width: 3 });
 	assert.equal(levels(few).length, 40);
 });

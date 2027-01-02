@@ -9,8 +9,8 @@ export {getRailSpan} from './tile3d/bridges/footbridges.ts';
 export {default as getHungDecks} from './tile3d/bridges/hungDecks.ts';
 export {getLanePaint, isInWater} from './tile3d/bridges/roadBridges.ts';
 
-export const getRoadBridges = ({map, size, scale, rules, materialNumbers}) =>
-	chooseRoadBridges(map.bridges ?? [], map.polylines, map.areas, size, scale, rules, materialNumbers);
+export const getRoadBridges = ({map, size, scale, rules, materialNumbers, markMotorways = false}) =>
+	chooseRoadBridges(map.bridges ?? [], map.polylines, map.areas, size, scale, rules, materialNumbers, markMotorways);
 export const getFootbridges = ({map, size, scale, rules}) => chooseFootbridges(map.bridges ?? [], map.polylines, map.areas, size, scale, rules);
 export const buildBridgeDecks = ({tiles, getGround, rules, scale, isLoaded, foot, own}) => buildDecks(tiles, getGround, rules, scale, isLoaded, foot, own);
 export const buildBridgeDecksInSteps = ({tiles, getGround, rules, scale, isLoaded, foot, own}) => buildDecksInSteps(tiles, getGround, rules, scale, isLoaded, foot, own);
