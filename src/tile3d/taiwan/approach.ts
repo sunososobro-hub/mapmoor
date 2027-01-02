@@ -150,7 +150,7 @@ export const getPlainEnd = (arm: Arm): number => arm.near + PlainGap[Math.min(ar
 
 /** Whether traffic comes to a junction on this arm, and does not just go on through it */
 export const isEntry = (arm: Arm): boolean =>
-	arm.node.arms.length > 2 && arm.rank > 1 && (arm.node.isFull || arm.rank !== arm.node.rank) && !isShortLink(arm);
+	!arm.node.isFree && arm.node.arms.length > 2 && arm.rank > 1 && (arm.node.isFull || arm.rank !== arm.node.rank) && !isShortLink(arm);
 
 /** Of such an arm: whether it has a crossing where the map does not say */
 export const hasCrossingByRule = ({node, rank, near}: Arm): boolean =>
@@ -168,14 +168,7 @@ export function getApproach(arm: Arm, plan: CrossingPlan | null = null): Approac
 	const bigArms = countBigArms(node);
 	const mapped = plan?.arms.get(arm);
 
-<<<<<<< HEAD
 	if (!isEntry(arm) || plan?.inner.has(arm) || !mapped && !hasCrossingByRule(arm)) {
-=======
-	if (
-		node.isFree || node.arms.length < 3 || arm.rank < 2 || !node.isFull && arm.rank === node.rank || isShortLink(arm) ||
-		arm.near >= MaxNear || !(node.hasSignals || node.rank === 3 && (arm.rank < 3 || bigArms > 2))
-	) {
->>>>>>> origin/main
 		return null;
 	}
 

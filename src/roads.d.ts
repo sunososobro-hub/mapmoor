@@ -393,19 +393,12 @@ export declare function createStreet(options: StreetOptions): TilePart<GroundPie
 
 /**
  * The lanes of the hard-paved roads and the ways from one to another, as the arrows and lines of `createRoadSurface` tell them. Without
-<<<<<<< HEAD
- * motorways. Nothing is worked out before it is asked for. `drivesLeft`: traffic on the left. `mappedCrossings`: as the road surface was
- * given it. Lanes end at the stop lines of junctions; they run on through a crossing between two junctions
+ * motorways, unless they are asked for. Nothing is worked out before it is asked for. `drivesLeft`: traffic on the left. `mappedCrossings`:
+ * as the road surface was given it. Lanes end at the stop lines of junctions; they run on through a crossing between two junctions
  */
 export declare function createLaneGraph(options: {
-	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines' | 'crossings'>; scale: number; drivesLeft?: boolean;
+	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines' | 'crossings'>; scale: number; drivesLeft?: boolean; motorways?: boolean | MotorwayLanes;
 	mappedCrossings?: boolean | Partial<CrossingRules>;
-=======
- * motorways, unless they are asked for. Nothing is worked out before it is asked for. `drivesLeft`: traffic on the left
- */
-export declare function createLaneGraph(options: {
-	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>; scale: number; drivesLeft?: boolean; motorways?: boolean | MotorwayLanes;
->>>>>>> origin/main
 }): LaneGraph;
 /** Motorways and ramps in the lane graph. Sizes in meters */
 export interface MotorwayLanes {

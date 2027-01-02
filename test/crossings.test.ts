@@ -135,8 +135,11 @@ describe('junctions', () => {
 		const map = getMap({ roads: Cross, signals, crossings: [[278, 300], ...AllFour.slice(1)] });
 		const ends = (graph: any): number[] => graph.lanes.filter((l: any) => l.hasStopLine && l.points[0][0] < 200).map((l: any) => l.points[l.points.length - 1][0]);
 
-		for (const drivesLeft of [false, true]) {
-			const found = ends(api.createLaneGraph({ map, scale: 1, mappedCrossings: true, drivesLeft }));
+		// A motorway far from it: the lanes are then made of other roads than the paint
+		const motorway = road([[100, 520], [500, 520]], { roadClass: 'motorway', lanesBackward: 0 }), withMotorway = { ...map, polylines: [...map.polylines, motorway] };
+
+		for (const options of [{ map }, { map, drivesLeft: true }, { map: withMotorway, motorways: true }]) {
+			const found = ends(api.createLaneGraph({ scale: 1, mappedCrossings: true, ...options }));
 			assert.ok(found.length === 2 && found.every(x => Math.abs(x - 275.3) < 0.01), `${found}`);
 		}
 	});
