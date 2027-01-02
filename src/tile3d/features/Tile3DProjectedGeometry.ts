@@ -15,8 +15,6 @@ export const ZIndexMap = {
 	River: 0.5,
 	/** Under all the map draws on land */
 	Quay: 0.7,
-	/** On the ground of a park, along its paths */
-	Pathside: 0.8,
 	Grass: 1,
 	Sand: 2,
 	Rock: 3,
