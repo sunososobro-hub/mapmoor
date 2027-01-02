@@ -240,7 +240,7 @@ map.createRoadSurface({map: tile, scale, materialNumbers, mappedCrossings: {leas
 | 線條疊在別條上、伸出路面 | 0、0 |
 | 看得到的白漆壓在水溝蓋上（有標的 10 塊） | 0 |
 | 同一個地方錯開半塊圖磚切兩次 | 3,750 條斑馬線條和停止線全部一樣 |
-| `createRoadSurface` 一塊的時間 | 262.9 → 264.3 毫秒（雲端容器，真手機未測） |
+| `createRoadSurface` 一塊的時間 | 256.3 → 260.0 毫秒（雲端容器，真手機未測） |
 
 重跑：`node docs/crossings/scan.mjs <放 x_y.pbf 的資料夾>`；畫圖：`node docs/crossings/draw.mjs`（用法在檔頭）；水溝蓋：`node test/paintOnDrains.mjs 圖磚 --tiles=資料夾 --crossings`。
 
