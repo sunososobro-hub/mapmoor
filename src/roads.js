@@ -8,7 +8,7 @@ import {close, getArea, getDisc, getPieces, getRings, getStrip, grow, intersect,
 
 export {
 	createBanks, createGroundBuilder, createLaneGraph, createMapObjects, createMapRoadSpace, createPowerlines, createRoadSpace, createRoadSurface,
-	createRoadWalls, createStreet, getRoadWallDefaults, getVillageDefaults, keepOffRoads, movePolesOffRoads
+	createRoadWalls, createStreet, getBarrierRoomDefaults, getRoadWallDefaults, getVillageDefaults, keepOffRoads, movePolesOffRoads
 } from './tile3d/roadParts.ts';
 export {default as createStairFinder} from './tile3d/stairs/stairFinder.ts';
 export {cutInCell, isCellChanged, useEarthworks} from './earthworks/earthworksCutter.ts';

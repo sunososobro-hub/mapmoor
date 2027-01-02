@@ -16,7 +16,10 @@ import Tile3DMultipolygon, {OMBBResult} from './builders/Tile3DMultipolygon.ts';
 import Tile3DProjectedGeometryBuilder from './builders/Tile3DProjectedGeometryBuilder.ts';
 import Tile3DRing, {Tile3DRingType} from './builders/Tile3DRing.ts';
 import openBarriersIn, {type BarrierGapRules} from './barrierGaps.ts';
-import {isPartOfGround, type GroundMaterialNumbers, type GroundSettings} from './groundMaterials.ts';
+import clearBarriersIn, {type BarrierRoom, type BarrierRoomReport, type BarrierRoomRules, DefaultBarrierRoom} from './barrierRoom.ts';
+import type Tile3DFeature from './features/Tile3DFeature.ts';
+import {ZIndexMap} from './features/Tile3DProjectedGeometry.ts';
+import {isPartOfGround, type GroundMaterialNumbers, type GroundSettings, SlabSize} from './groundMaterials.ts';
 import BankHandler from './handlers/BankHandler.ts';
 import PowerlineHandler from './handlers/PowerlineHandler.ts';
 import VectorNodeHandler from './handlers/VectorNodeHandler.ts';
@@ -66,6 +69,7 @@ export interface MapObjectsOptions {
 	hasRoadSurface?: boolean;
 	hasSeaWalls?: boolean;
 	openBarriers?: boolean | Partial<BarrierGapRules>;
+	clearBarriers?: boolean | Partial<BarrierRoomRules>;
 	markMotorways?: boolean;
 }
 
@@ -88,15 +92,18 @@ function isMostlyOn({nodes}: VectorPolyline, areas: VectorArea[]): boolean {
 
 export function createMapObjects({
 	map: {nodes, polylines, areas = [], bridges = []}, scale, ground, hasRoadSurface = false, hasSeaWalls = false, openBarriers = false,
-	markMotorways = false
+	clearBarriers = false, markMotorways = false
 }: MapObjectsOptions): {
 	points: TilePart;
 	lines: TilePart;
 	junctions: {material: Junction; points: Point[]}[];
+	barrierRoom?: BarrierRoomReport;
 } {
 	const points = nodes.map(node => new VectorNodeHandler(node));
 	const breakwaters = areas.filter(({descriptor}) => descriptor.isBreakwater);
-	const open = openBarriers ? openBarriersIn(polylines, bridges, scale, openBarriers === true ? {} : openBarriers) : polylines;
+	const openIn = (all: VectorPolyline[]): VectorPolyline[] => openBarriers ? openBarriersIn(all, bridges, scale, openBarriers === true ? {} : openBarriers) : all;
+	const room = clearBarriers ? clearBarriersIn({polylines, areas, bridges, scale, rules: clearBarriers === true ? {} : clearBarriers, open: openIn}) : null;
+	const open = room ? room.polylines : openIn(polylines);
 	const lines = open.filter(({descriptor}) => !(hasSeaWalls && descriptor.isSeaWall)).map(line =>
 		new VectorPolylineHandler(line, ground, isPartOfGround(line.descriptor) && isMostlyOn(line, breakwaters), markMotorways));
 	const graph = new RoadGraph();
@@ -134,8 +141,35 @@ export function createMapObjects({
 		}
 	}
 
-	return {points: join(points), lines: join(lines), junctions};
+	const drawn = join(lines);
+
+	if (!room) {
+		return {points: join(points), lines: drawn, junctions};
+	}
+
+	return {
+		points: join(points), junctions, barrierRoom: room.report,
+		lines: {...drawn, getFeatures: () => [...drawn.getFeatures(), ...paveBesideBarriers(room.ground, scale, ground.materialNumbers)]}
+	};
 }
+
+/** The same concrete as the shoulder of a street, over the fields and gardens of the map and under every road, path and sidewalk (#195) */
+const BesideBarrier = ZIndexMap.ShrubberySoil + 0.5;
+
+const paveBesideBarriers = (pieces: BarrierRoom['ground'], scale: number, materialNumbers: GroundMaterialNumbers): Tile3DFeature[] =>
+	pieces.flatMap(({outer, holes}) => {
+		const builder = new Tile3DProjectedGeometryBuilder(materialNumbers);
+		const toRing = (points: Point[]): Vec2[] => [...points, points[0]].map(([x, z]) => new Vec2(x * scale, z * scale));
+
+		builder.setZIndex(BesideBarrier);
+		builder.addRing(Tile3DRingType.Outer, toRing(outer));
+		holes.forEach(hole => builder.addRing(Tile3DRingType.Inner, toRing(hole)));
+		builder.addPolygon({height: 0, material: 'concrete', uvScale: SlabSize * scale, addUsageMask: true});
+
+		return [builder.getGeometry(), builder.getTerrainMaskGeometry()];
+	});
+
+export const getBarrierRoomDefaults = (): BarrierRoomRules => ({...DefaultBarrierRoom});
 
 export const createPowerlines = ({map, scale, settlement = null, village}: {
 	map: VectorFeatureCollection; scale: number; settlement?: SettlementMap | null; village?: Partial<VillageRules>;
