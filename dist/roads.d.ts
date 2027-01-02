@@ -141,6 +141,8 @@ export interface RoadSurface extends TilePart<GroundPiece | StandingPiece | Grou
 	 * paint there is then. `createStreet` calls it when it is asked for heights: ask all parts for heights before any for features. Meters
 	 */
 	clearEdges(isTaken: (outline: GroundPoint[]) => boolean): {points: GroundPoint[]; width: number | null}[];
+	/** No kerb where `isWanted` says no. `createStreet` calls it with a `settlement`, for the stretches that are no town. Meters */
+	keepKerbs(isWanted: (x: number, z: number) => boolean): void;
 }
 
 /** A house at a street: the middle of its front and the way that faces, in meters */
@@ -166,7 +168,7 @@ export interface StreetOptions {
 	houseWidth: number;
 	lots?: StreetLot[];
 	/** Nothing stands on it. With `clearEdges` its stop lines make room for the drains, and the red lines stop at its paint */
-	roadSurface?: Pick<RoadSurface, 'shape' | 'getKerbLines'> & Partial<Pick<RoadSurface, 'clearEdges'>> | null;
+	roadSurface?: Pick<RoadSurface, 'shape' | 'getKerbLines'> & Partial<Pick<RoadSurface, 'clearEdges' | 'keepKerbs'>> | null;
 	/** Water and harbours, for the scooters along them; in the units of the tile */
 	shore?: {water: Outlines; basins: Outlines; ports: Outlines} | null;
 	/** Of the units of the tile: nothing is stood there. `isFace` of the earthworks keeps poles, pots and scooters off the faces cut behind houses (#120) */

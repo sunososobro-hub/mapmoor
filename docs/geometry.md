@@ -181,7 +181,7 @@ await createRoadWalls({map, settlement, scale, getHeights, materialNumbers, rule
 | 地磚人行道 | 照 `sidewalks.ts` | 只有圖上標的 | 同左 |
 | 路邊 | 人行道或 1.4 公尺路肩 | 原本會鋪的地方改成 0.5 公尺水泥（`shoulder`） | 土 |
 | 房子前的水泥 | 12～14 公尺內 | 8 公尺內（`yardReach`），不鋪地磚 | 同左 |
-| 紅線、格柵水溝蓋 | 有 | 沒有 | 沒有 |
+| 紅線、格柵水溝蓋、路緣石 | 有 | 沒有 | 沒有 |
 | 電線桿 | `utilityPole`，每 30 公尺 | `plainPole`，平均 34 公尺、差兩成；12% 是 `plainPoleTransformer`；高低差 4%，一半轉向另一邊歪 | 同左 |
 | 路燈 | 有鋪面就有 | 一半（`lamps`） | 沒有 |
 | 變電箱、郵筒 | 有 | 沒有 | 沒有 |

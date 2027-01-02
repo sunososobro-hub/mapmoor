@@ -173,7 +173,7 @@ export interface StreetOptions {
 	scooterColors: number;
 	houseWidth: number;
 	lots?: StreetLot[];
-	roadSurface?: {shape: Pick<RoadShape, 'getDepth'>; getKerbLines(): Point[][]} & Partial<Pick<RoadSurfaceHandler, 'clearEdges'>> | null;
+	roadSurface?: {shape: Pick<RoadShape, 'getDepth'>; getKerbLines(): Point[][]} & Partial<Pick<RoadSurfaceHandler, 'clearEdges' | 'keepKerbs'>> | null;
 	shore?: HarbourShore | null;
 	isFace?: ((x: number, z: number) => boolean) | null;
 	settlement?: SettlementMap | null;
@@ -184,7 +184,7 @@ export const createStreet = (
 	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null, settlement = null, village}: StreetOptions
 ): TilePart => withScale(new StreetHandler(
 	map, x, y, {ground, scooterColors, houseWidth, isFace, settlement, village}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
-	isTaken => roadSurface?.clearEdges?.(isTaken) ?? []
+	isTaken => roadSurface?.clearEdges?.(isTaken) ?? [], isWanted => roadSurface?.keepKerbs?.(isWanted)
 ), scale);
 
 export const createRoadWalls = ({steady = DefaultVillage.steady, ...options}: Omit<RoadWallOptions, 'steady'> & {steady?: number}): Promise<RoadWalls | null> =>

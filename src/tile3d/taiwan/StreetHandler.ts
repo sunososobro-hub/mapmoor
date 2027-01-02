@@ -187,7 +187,9 @@ export default class StreetHandler implements Handler {
 		/** Water and harbours, for the scooters along them (harbourScooters.ts) */
 		private readonly shore: HarbourShore = null,
 		/** Draws the paint across the road back from what lies along its edge, and tells what is painted (RoadSurfaceHandler) */
-		private readonly clearEdges: (isTaken: (outline: [number, number][]) => boolean) => Paint[] = (): Paint[] => []
+		private readonly clearEdges: (isTaken: (outline: [number, number][]) => boolean) => Paint[] = (): Paint[] => [],
+		/** Tells the surface of the roads where a kerb belongs (RoadSurfaceHandler) */
+		private readonly keepKerbs: (isWanted: (x: number, z: number) => boolean) => void = (): void => {}
 	) {
 		this.colors = Array.from({length: settings.scooterColors}, (_, c) => c);
 	}
@@ -900,6 +902,7 @@ export default class StreetHandler implements Handler {
 		if (this.settings.settlement) {
 			this.village = {...DefaultVillage, ...this.settings.village};
 			this.plan = this.getPlan(paths, size);
+			this.keepKerbs((x, z) => this.isTown(x, z));
 		}
 
 		this.drains = this.createDrains(paths, isNearBuilding, size);

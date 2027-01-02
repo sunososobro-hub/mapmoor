@@ -174,11 +174,11 @@ function build(polylines: any[], areas: any[], more: Partial<StreetOptions>): { 
 	const roadSurface = api.createRoadSurface({ map, scale, materialNumbers: ground.materialNumbers });
 	const street = api.createStreet({ ...options, roadSurface, ...more }), request = street.getRequestedHeightPositions();
 	request?.callback(new Float64Array(request.positions.length / 2));
-	const features = street.getFeatures(), things = features.filter((f): f is Thing => f.type === 'instance');
+	const features = [...street.getFeatures(), ...roadSurface.getFeatures()], things = features.filter((f): f is Thing => f.type === 'instance');
 	const has = (name: string, isNear = (_x: number, _z: number): boolean => true): number => features.reduce((sum, f) => {
-		if (f.type !== 'projected') return sum;
+		if (f.type !== (name === 'kerb' ? 'hugging' : 'projected')) return sum;
 		const { positionBuffer: p, textureIdBuffer: ids } = f as any;
-		for (let i = 0; i < ids.length; i += 3) if (ids[i] === (ground.materialNumbers as any)[name] && isNear((p[i * 3] + p[i * 3 + 3] + p[i * 3 + 6]) / 3, (p[i * 3 + 2] + p[i * 3 + 5] + p[i * 3 + 8]) / 3)) sum++;
+		for (let i = 0; i < ids.length; i += 3) if (ids[i] === (ground.materialNumbers as any)[name === 'kerb' ? 'concrete' : name] && isNear((p[i * 3] + p[i * 3 + 3] + p[i * 3 + 6]) / 3, (p[i * 3 + 2] + p[i * 3 + 5] + p[i * 3 + 8]) / 3)) sum++;
 		return sum;
 	}, 0);
 	return { things, has };
@@ -188,7 +188,7 @@ const street = road(1, [[300, -50], [300, 660]], 'primary'), homes = row(40, 560
 
 test('in a village no paving stones, red lines or drains; concrete before the houses stays', () => {
 	const before = build([street], homes, {}), village = build([street], homes, { settlement: always('village') });
-	for (const name of ['paving_stones', 'red_paint', 'drain_grate']) {
+	for (const name of ['paving_stones', 'red_paint', 'drain_grate', 'kerb']) {
 		assert.ok(before.has(name) > 0, name);
 		assert.equal(village.has(name), 0, name);
 	}
