@@ -260,7 +260,7 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 	const weld = (n: number, own: number, e: number, t: number): void => {
 		const {a, b} = edges[e];
 
-		add([[n, 1], [a, t - 1], [b, -t]], kinds[e] > 0 ? isLess(own, e) ? -under : under : -under, firm * 10);
+		add([[n, 1], [a, t - 1], [b, -t]], kinds[e] > 0 ? isLess(own, e) ? -under : under : -under, firm * 100);
 	};
 	/** Per node the edges it lies on the surface of: there is nothing else to say about the two */
 	const welded = new Map<number, Set<number>>();

@@ -26,6 +26,9 @@ export const Joined = -1;
 /** A house this far over the ground stands on nobody's way */
 const LeastHeadroom = 4.5;
 
+const Sides = [1, -1];
+/** Of a place, which of its sides another road lies on */
+const isOpen = ([, , right, left]: number[]): string => `${right === Joined} ${left === Joined}`;
 /** Map units */
 const Cell = 40;
 const getCell = (i: number, j: number): number => i * 0x4000000 + j;
@@ -222,18 +225,45 @@ export default function getMotorwayPieces(
 			}
 
 			const places: number[] = [];
-			const add = (x: number, y: number, ux: number, uy: number, within: number): void => {
-				places.push(x, y, getRoom(x, y, ux, uy, 1, half, within, level), getRoom(x, y, ux, uy, -1, half, within, level));
-			};
 
 			points.slice(1).forEach((b, i) => {
 				const a = points[i];
 				const length = Math.hypot(b.x - a.x, b.y - a.y);
 				const count = Math.ceil(length / (rules.step * scale));
 				const [ux, uy] = [(b.x - a.x) / length, (b.y - a.y) / length];
+				const look = (t: number): number[] => {
+					const [x, y] = [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t];
 
-				for (let j = i ? 1 : 0; j <= count; j++) {
-					add(a.x + (b.x - a.x) * j / count, a.y + (b.y - a.y) * j / count, ux, uy, length / count / 2);
+					return [x, y, ...Sides.map(side => getRoom(x, y, ux, uy, side, half, length / count / 2, level))];
+				};
+				let last = look(0);
+
+				if (!i) {
+					places.push(...last);
+				}
+
+				for (let j = 1; j <= count; j++) {
+					const next = look(j / count);
+
+					// where another road begins to one side, to a hand
+					if (isOpen(last) !== isOpen(next)) {
+						let [low, high, before, after] = [(j - 1) / count, j / count, last, next];
+
+						while ((high - low) * length > 0.1 * scale) {
+							const middle = look((low + high) / 2);
+
+							if (isOpen(middle) === isOpen(last)) {
+								[low, before] = [(low + high) / 2, middle];
+							} else {
+								[high, after] = [(low + high) / 2, middle];
+							}
+						}
+
+						places.push(...before !== last ? before : [], ...after !== next ? after : []);
+					}
+
+					places.push(...next);
+					last = next;
 				}
 			});
 

@@ -87,8 +87,8 @@ const Twin = 1;
 const Twins = 0.98;
 /** Steps to find out where a barrier begins, each half of the one before */
 const Halvings = 6;
-/** Of `level`: this much where the map has them in different layers. Less, and the one comes down to the other */
-const OtherLayer = 0.3;
+/** Of `level`: this much where one crosses the other in another layer of the map. Less, and it comes down to it */
+const Across = 0.3;
 /** Two barriers begin to come together where they are this many times further apart than where they are one */
 const Together = 1.4;
 /** Meters: two barriers nearer to each other than this are one */
@@ -385,15 +385,16 @@ export default function *getMotorwayEdges(
 			const s = Math.min(1, Math.max(0, t));
 			const [px, pz] = [a.x + dx * s - place.x, a.z + dz * s - place.z];
 
-			// two roads on the ground are on one level, however steep it is between them. A bridge low over a road is none with it
+			const along = (dx * place.ux + dz * place.uz) / length;
+			// two roads on the ground are on one level, however steep it is between them. A bridge low across a road is none with it
 			const isSame = a.layer === place.layer;
+			const level = isSame && !place.layer ? Infinity : rules.level * (isSame || Math.abs(along) > Parallel ? 1 : Across) * scale;
 
-			if (!(isSame && !place.layer) && Math.abs(between(a.y, b.y, s) - place.y) > rules.level * (isSame ? 1 : OtherLayer) * scale) {
+			if (Math.abs(between(a.y, b.y, s) - place.y) > level) {
 				continue;
 			}
 
 			const half = between(a.half, b.half, s);
-			const along = (dx * place.ux + dz * place.uz) / length;
 
 			// the map has the same road twice, or a ramp has come to the middle of the one it joins: the wider one stands for both
 			if (along > Twins && px * px + pz * pz < (Twin * scale) ** 2) {
@@ -421,7 +422,7 @@ export default function *getMotorwayEdges(
 			const gap = Math.hypot(px, pz) - place.half - half;
 
 			// one that lies on this roadway is not beside it
-			if (gap > (along < 0 ? -place.half : 0) && (!found[side] || gap < found[side].gap)) {
+			if (gap > (along < 0 ? -place.half : -0.05 * scale) && (!found[side] || gap < found[side].gap)) {
 				const there = along > 0 === (side === 0) ? 1 : 0;
 
 				found[side] = {gap, isAgainst: along < 0, strand, i, t: s, side: there, half, isLink: a.isLink};
