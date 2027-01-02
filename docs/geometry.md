@@ -187,7 +187,7 @@ WebGL2 一樣：[對照圖](shots/153/webgl2.jpg)。
 #172。不開就全部用規則猜：有紅綠燈的路口每個進口都畫，三條以上大路交會也畫，巷子接大路畫巷口。
 
 ```js
-const reader = map.createVectorTileReader(fetchTile, {extras: ['crossings']});      // 圖磚的 crossing 圖層（#155）
+const reader = map.createVectorTileReader(fetchTile, {extras: ['crossings']});      // 圖磚的 crossing 圖層，docs/vector.md
 // tile.crossings 的節點跟其他節點一樣要先轉座標：[x, y] = [圖磚邊長 - y, x]
 map.createRoadSurface({map: tile, scale, materialNumbers, mappedCrossings: true});
 map.createLaneGraph({map: tile, scale, mappedCrossings: true});                     // 兩邊要給一樣的，車道才會停在畫出來的停止線
