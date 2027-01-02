@@ -1,3 +1,4 @@
+import type {CrossingPlan, FreeCrossing} from './mappedCrossings.ts';
 import {Arm, canEnter, canLeave, getArmPath, getNextNode, Point, RoadNode} from './roadNetwork.ts';
 
 /**
@@ -32,6 +33,10 @@ export interface Approach {
 	rear: number | null;
 	/** Where the arrows begin, that is the ends of their shafts; null without arrows */
 	arrows: number | null;
+	/** False where the map says that the crossing is not there: only the stop line is */
+	hasBars: boolean;
+	/** How far the bars move on along the road for each meter of `side`: people do not always cross straight over (#172). Else 0 */
+	lean: number;
 }
 
 export const BarLength = 3;
@@ -48,7 +53,7 @@ const ArrowGap = 6;
 /** Without bars the lane lines stop this far before the junction */
 const PlainGap: Record<number, number> = {3: 4, 2: 2};
 /** Further from the node than this the road is no longer an approach but lies beside another one */
-const MaxNear = 24;
+export const MaxNear = 24;
 const MaxBend = 0.35;
 /** Two junctions with less than this between them are one: no room for a stop line */
 export const MinLink = 18;
@@ -143,21 +148,36 @@ const countBigArms = ({arms}: RoadNode): number => arms.filter(({rank}) => rank 
 /** From the node to where the lane lines begin on an arm without a crossing */
 export const getPlainEnd = (arm: Arm): number => arm.near + PlainGap[Math.min(arm.rank, countBigArms(arm.node) > 2 ? 3 : 2)];
 
-/** Null for an arm without a crossing for people, also where it does not fit */
-export function getApproach(arm: Arm): Approach | null {
+/** Whether traffic comes to a junction on this arm, and does not just go on through it */
+export const isEntry = (arm: Arm): boolean =>
+	arm.node.arms.length > 2 && arm.rank > 1 && (arm.node.isFull || arm.rank !== arm.node.rank) && !isShortLink(arm);
+
+/** Of such an arm: whether it has a crossing where the map does not say */
+export const hasCrossingByRule = ({node, rank, near}: Arm): boolean =>
+	near < MaxNear && (node.hasSignals || node.rank === 3 && (rank < 3 || countBigArms(node) > 2));
+
+/** How far along the road the bars go, all of them together */
+export const getBarsLength = (halfWidth: number, lean: number): number => BarLength + 2 * halfWidth * Math.abs(lean);
+
+/**
+ * Null for an arm without a crossing for people, also where it does not fit
+ * @param plan where the map has crossings; without it all are made up by rule
+ */
+export function getApproach(arm: Arm, plan: CrossingPlan | null = null): Approach | null {
 	const {road, node} = arm;
 	const bigArms = countBigArms(node);
+	const mapped = plan?.arms.get(arm);
 
-	if (
-		node.arms.length < 3 || arm.rank < 2 || !node.isFull && arm.rank === node.rank || isShortLink(arm) ||
-		arm.near >= MaxNear || !(node.hasSignals || node.rank === 3 && (arm.rank < 3 || bigArms > 2))
-	) {
+	if (!isEntry(arm) || !mapped && !hasCrossingByRule(arm)) {
 		return null;
+	}
+
+	if (mapped) {
+		return getMappedApproach(arm, mapped.distance, mapped.lean);
 	}
 
 	const setback = bigArms > 2 && arm.rank === 3 ? BigSetback : SmallSetback;
 	const next = getNextNode(arm, 120);
-	const [incoming, outgoing] = arm.sense === 1 ? [road.lanesBackward, road.lanesForward] : [road.lanesForward, road.lanesBackward];
 	const hasStop = canEnter(arm);
 	const room = next ? next.distance - (next.arm?.near ?? 0) - 2 : 120;
 	const length = BarLength + (hasStop ? StopGap + StopWidth / 2 : 0.3);
@@ -178,28 +198,42 @@ export function getApproach(arm: Arm): Approach | null {
 		return null;
 	}
 
+	return addLines(arm, room, {...layLanes(arm, start, length, line), stop: hasStop ? BarLength + StopGap : null, hasBars: !plan?.bare.has(arm)});
+}
+
+/** What of an approach does not depend on the lines across it. `line`: of the road, from the crossing on */
+function layLanes({road, sense}: Pick<Arm, 'road' | 'sense'>, start: number, length: number, line: Point[]): Approach {
+	const [incoming, outgoing] = sense === 1 ? [road.lanesBackward, road.lanesForward] : [road.lanesForward, road.lanesBackward];
 	const [[ax, az], [bx, bz]] = [line[0], line[line.length - 1]];
 	const reach = Math.hypot(bx - ax, bz - az);
 	const [dx, dz] = [(bx - ax) / reach, (bz - az) / reach];
-	const at = (along: number, side: number): Point => [ax + dx * along + dz * side, az + dz * along - dx * side];
 	const half = road.halfWidth;
-	const approach: Approach = {
-		start, length, at, incoming, outgoing,
+
+	return {
+		start, length, incoming, outgoing,
+		at: (along: number, side: number): Point => [ax + dx * along + dz * side, az + dz * along - dx * side],
 		inner: half - half * 2 * incoming / (incoming + outgoing),
 		laneWidth: half * 2 / (incoming + outgoing),
-		stop: hasStop ? BarLength + StopGap : null,
+		stop: null,
 		rear: null,
-		arrows: null
+		arrows: null,
+		hasBars: true,
+		lean: 0
 	};
+}
 
-	if (hasStop && arm.rank === 3 && incoming > 1) {
+/** The box for scooters and the arrows, where there is room for them */
+function addLines(arm: Arm, room: number, approach: Approach): Approach {
+	const {start, at} = approach;
+
+	if (approach.stop !== null && arm.rank === 3 && approach.incoming > 1) {
 		const canFit = (end: number): boolean => {
 			const path = start + end < room - FarSide ? getArmPath(arm, start, start + end) : [];
 
 			return path.length > 1 && path.every(point => getBendAway(point, at(0, 0), at(10, 0)) < MaxBend);
 		};
 
-		if (node.hasSignals && canFit(approach.stop + BoxDepth + 1)) {
+		if (arm.node.hasSignals && canFit(approach.stop + BoxDepth + 1)) {
 			approach.rear = approach.stop + BoxDepth;
 		}
 
@@ -211,4 +245,42 @@ export function getApproach(arm: Arm): Approach | null {
 	}
 
 	return approach;
+}
+
+/** With the crossing where the map has it. It never lies on the road that crosses */
+function getMappedApproach(arm: Arm, distance: number, wantedLean: number): Approach | null {
+	const half = arm.road.halfWidth;
+	// As much aslant as there is room for
+	const most = Math.max(0, distance - BarLength / 2 - arm.near) / half;
+	const lean = Math.sign(wantedLean) * Math.min(Math.abs(wantedLean), most);
+	const bars = getBarsLength(half, lean);
+	const start = Math.max(arm.near, distance - bars / 2);
+	const getRoom = (isPastMouths: boolean): number => {
+		const next = getNextNode(arm, 120, isPastMouths);
+
+		return next ? next.distance - (next.arm?.near ?? 0) : 120;
+	};
+	const [room, roomToMouth] = [getRoom(true), getRoom(false)];
+	const withStop = bars + StopGap + StopWidth / 2;
+	const hasStop = canEnter(arm) && start + withStop < room;
+	const line = getArmPath(arm, start, start + bars);
+
+	// A side street may join between the junction and the crossing
+	return line.length < 2 ? null : addLines(arm, (roomToMouth > start + bars ? roomToMouth : room) - 2, {
+		...layLanes(arm, start, hasStop ? withStop : bars + 0.3, line), stop: hasStop ? bars + StopGap : null, lean
+	});
+}
+
+/** A crossing away from junctions, as the traffic from both sides comes to it. The bars are in the first */
+export function getFreeApproaches({x, z, arm: {road, sense}, dx, dz, lean, hasStops}: FreeCrossing): [Approach, Approach] {
+	const bars = getBarsLength(road.halfWidth, lean);
+
+	return <[Approach, Approach]>[1, -1].map(way => {
+		const [ux, uz] = [dx * way, dz * way];
+		const line: Point[] = [[x - ux * bars / 2, z - uz * bars / 2], [x + ux * bars / 2, z + uz * bars / 2]];
+		const lanes = layLanes({road, sense: <1 | -1>(sense * way)}, 0, 0, line);
+		const hasStop = hasStops && lanes.incoming > 0;
+
+		return {...lanes, length: bars + (hasStop ? StopGap + StopWidth / 2 : 0.3), stop: hasStop ? bars + StopGap : null, hasBars: way === 1, lean};
+	});
 }

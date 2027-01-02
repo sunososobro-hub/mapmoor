@@ -1,4 +1,5 @@
 import {Approach, Exits, getApproach, getCrossing, getExits, getLaneExits, getPlainEnd, getTurn, isShortLink, Turn} from './approach.ts';
+import planCrossings, {CrossingInput, CrossingPlan} from './mappedCrossings.ts';
 import getRoadNetwork, {Arm, canEnter, canLeave, getNextNode, NetworkRoad, Point, RoadNode} from './roadNetwork.ts';
 
 /**
@@ -78,6 +79,8 @@ export interface LaneGraphInput {
 	/** Side of the tile. The roads have to reach out of it on all sides, as they do in the map tiles, so that neighbors agree */
 	size: number;
 	drivesLeft?: boolean;
+	/** What the map says of crossings, as the paint was given it. Without it they are made up by rule */
+	crossings?: CrossingInput | null;
 }
 
 /** Junctions with no room between them are one, with what joins in between */
@@ -241,7 +244,7 @@ function getGroups(network: RoadNode[], isInTile: (x: number, z: number) => bool
 	}
 }
 
-function getLinks(groups: Iterable<Group>, groupOf: Map<RoadNode, Group>): Map<Arm, Link> {
+function getLinks(groups: Iterable<Group>, groupOf: Map<RoadNode, Group>, plan: CrossingPlan | null): Map<Arm, Link> {
 	const links = new Map<Arm, Link>();
 
 	for (const arm of Array.from(groups).flatMap(({arms}) => arms)) {
@@ -266,8 +269,8 @@ function getLinks(groups: Iterable<Group>, groupOf: Map<RoadNode, Group>): Map<A
 
 		const back = getReverse(last);
 		const length = along[along.length - 1];
-		const link: Link = {arm, back, points, along, length, from: getTrim(arm), to: 0};
-		const wanted = link.from + getTrim(back);
+		const link: Link = {arm, back, points, along, length, from: getTrim(arm, plan), to: 0};
+		const wanted = link.from + getTrim(back, plan);
 		const room = length - Math.min(MinLane, length * MinShare);
 		const share = Math.min(1, room / wanted);
 
@@ -280,7 +283,7 @@ function getLinks(groups: Iterable<Group>, groupOf: Map<RoadNode, Group>): Map<A
 }
 
 /** What a junction takes of an arm: to the stop line, or to where the kerb begins to turn */
-function getTrim(arm: Arm): number {
+function getTrim(arm: Arm, plan: CrossingPlan | null): number {
 	const {node} = arm;
 
 	if (node.arms.length === 2) {
@@ -292,7 +295,7 @@ function getTrim(arm: Arm): number {
 		return Math.min(MaxTaper, Math.max(MinTaper, ...moves.map(move => Math.abs(move) * TaperRate)));
 	}
 
-	const approach = getApproach(arm);
+	const approach = getApproach(arm, plan);
 
 	if (approach) {
 		return approach.start + (approach.stop ?? approach.length);
@@ -480,7 +483,12 @@ export default function getLaneGraph({drivesLeft = false, ...input}: LaneGraphIn
 	const {lanes, connectors, junctions, turnBoxes} = getRightGraph({
 		...input,
 		roads: input.roads.map(road => ({...road, points: road.points.map(turnOver)})),
-		signals: input.signals.map(turnOver)
+		signals: input.signals.map(turnOver),
+		crossings: input.crossings && {
+			...input.crossings,
+			places: input.crossings.places.map(({point, said}) => ({point: turnOver(point), said})),
+			walks: input.crossings.walks.map(walk => walk.map(turnOver))
+		}
 	});
 
 	return {
@@ -493,17 +501,19 @@ export default function getLaneGraph({drivesLeft = false, ...input}: LaneGraphIn
 	};
 }
 
-function getRightGraph({roads, signals, size}: LaneGraphInput): LaneGraph {
+function getRightGraph({roads, signals, size, crossings = null}: LaneGraphInput): LaneGraph {
 	const graph: LaneGraph = {lanes: [], connectors: [], junctions: [], turnBoxes: []};
 	const isInTile = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < size && z < size;
-	const groupOf = getGroups(getRoadNetwork(roads, signals), isInTile);
+	const network = getRoadNetwork(roads, signals);
+	const plan = crossings && planCrossings(network, crossings);
+	const groupOf = getGroups(network, isInTile);
 	const groups = new Set(groupOf.values());
-	const links = getLinks(groups, groupOf);
+	const links = getLinks(groups, groupOf, plan);
 	const mouths = new Map<Arm, Mouth>();
 	let roadCount = 0;
 
 	for (const [arm, link] of links) {
-		mouths.set(arm, {arm, link, isStart: arm === link.arm, approach: getApproach(arm), incoming: [], outgoing: []});
+		mouths.set(arm, {arm, link, isStart: arm === link.arm, approach: getApproach(arm, plan), incoming: [], outgoing: []});
 	}
 
 	for (const link of new Set(links.values())) {

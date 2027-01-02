@@ -114,6 +114,22 @@ export interface BarrierGapRules {
 	isLowBridge: (line: VectorPolyline) => boolean;
 }
 
+/** Which crossings `mappedCrossings` paints (docs/geometry.md, #172). Meters, if nothing else is said. What is left out is as said here */
+export interface CrossingRules {
+	/** From the middle line of a paved road: a crossing further away is not on it (1.5) */
+	onRoad: number;
+	/** From the edge of a junction to the middle of a crossing that belongs to it. Further on it has a stop line on both sides (20) */
+	junctionReach: number;
+	/** Two of them on one road, no further apart than this, are one (5) */
+	samePlace: number;
+	/** Degrees. Where the line people walk on is more aslant than this, the crossing goes straight over the road (30) */
+	greatestSkew: number;
+	/** 0 to 1: with a smaller share of its crossings on the map, a junction still gets the others by rule. 0: never (0.3) */
+	leastShare: number;
+	/** 1 driveways, 2 streets, 3 big roads: from here up a crossing is painted also where the map does not say whether it is (2) */
+	unsaidRank: number;
+}
+
 export interface MapObjects {
 	/** What the map has as single points: trees, benches, bus stops... turned to the nearest path */
 	points: TilePart<Thing>;
@@ -352,17 +368,25 @@ export declare function createMapObjects(options: {
 export declare function createPowerlines(options: {map: VectorFeatureCollection; scale: number}): TilePart<Thing>;
 /** Boulders and giant taro along the waterways, clear of houses */
 export declare function createBanks(options: {map: Pick<VectorFeatureCollection, 'polylines' | 'areas'>; scale: number}): TilePart<Thing>;
-/** Corners, junctions, painted lines, dividers and kerbs of the roads of a town */
-export declare function createRoadSurface(options: {map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers}): RoadSurface;
+/**
+ * Corners, junctions, painted lines, dividers and kerbs of the roads of a town. `mappedCrossings`: people cross where `crossings` of the map
+ * says (the reader gives them with `extras: ['crossings']`; their nodes have to be moved like all others), and only junctions without any
+ * get them by rule (#172). Without it, and where the map has none, all are made up by rule. Give `createLaneGraph` the same
+ */
+export declare function createRoadSurface(options: {
+	map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers; mappedCrossings?: boolean | Partial<CrossingRules>;
+}): RoadSurface;
 /** What a town in Taiwan has along its roads: sidewalks, red lines, drains, poles, lights, trees, pots, weeds and parked scooters */
 export declare function createStreet(options: StreetOptions): TilePart<GroundPiece | GroundMask | Thing>;
 
 /**
  * The lanes of the hard-paved roads and the ways from one to another, as the arrows and lines of `createRoadSurface` tell them. Without
- * motorways. Nothing is worked out before it is asked for. `drivesLeft`: traffic on the left
+ * motorways. Nothing is worked out before it is asked for. `drivesLeft`: traffic on the left. `mappedCrossings`: as the road surface was
+ * given it. Lanes end at the stop lines of junctions; they run on through a crossing between two junctions
  */
 export declare function createLaneGraph(options: {
-	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>; scale: number; drivesLeft?: boolean;
+	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines' | 'crossings'>; scale: number; drivesLeft?: boolean;
+	mappedCrossings?: boolean | Partial<CrossingRules>;
 }): LaneGraph;
 /** All of it as numbers, for another thread. Only `unpackLaneGraph` of the same copy of this code is sure to read them */
 export declare function packLaneGraph(graph: LaneGraph): Float32Array;
