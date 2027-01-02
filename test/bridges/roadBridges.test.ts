@@ -215,6 +215,18 @@ test('a road goes on from a deck of the game as high as that is, down to the gro
 	expect(Math.abs(new DeckIndex(buildDecks([{x: 0, z: 0, pieces}], flat, Rules, 1)).getHeights(301, 104)[0] - 2)).toBeLessThan(0.3);
 });
 
+test('a path named `apart` is a footbridge beside the road, not its sidewalk', () => {
+	const road = way(1, [[100, 100], [300, 100]]);
+	const path = way(2, [[100, 106], [300, 106]], 1, {pathType: 'cycleway', width: 2});
+	const ask = (apart?: number[]): number[] => [
+		getRoadBridges([road, path], [road, path], [], 1000, 1, {...Rules, apart}, Numbers),
+		getFootbridges([road, path], [road, path], [], 1000, 1, {...FootRules, apart})
+	].map(({isRaised}) => isRaised(path) ? 1 : 0);
+
+	expect(ask()).toEqual([1, 0]);
+	expect(ask([2])).toEqual([0, 1]);
+});
+
 test('decks of the game come with the others, paths beside go as high, and a footbridge comes straight down from one', () => {
 	const own = [{ax: 100, ay: 12, az: 100, bx: 300, by: 12, bz: 100, half: 5, riseA: 10, riseB: 10, groundA: 2, groundB: 2, flags: 0}];
 	const beside = way(4, [[100, 106.5], [300, 106.5]], 1, {pathType: 'footway', width: 2});

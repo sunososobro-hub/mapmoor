@@ -11,6 +11,8 @@ export interface BridgeRules {
 	minLength: number;
 	/** OSM ids of ways whose decks the game brings itself (`own` of `buildDecks`): up, whatever the map says, and without a piece here */
 	own?: readonly number[];
+	/** OSM ids of paths that go over a bridge of their own, though one for cars runs beside them: one of these is no sidewalk of it */
+	apart?: readonly number[];
 }
 
 /** What lies on the deck of a road, in the direction of its line */
