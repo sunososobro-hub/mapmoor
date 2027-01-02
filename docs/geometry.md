@@ -9,7 +9,7 @@
 |---|---|
 | `createMapObjects({map, scale, ground, hasRoadSurface})` | 地圖上的點（樹、長椅、站牌，轉向最近的路）、線（路、鐵軌、圍籬、牆），和路口要鋪的面。`openBarriers` 選填：牆在路穿過的地方開口（見下面「牆、圍籬、樹籬的開口」） |
 | `createRoadSurface({map, scale, materialNumbers})` | 台灣的路面：轉角、路口、標線、分隔島、路緣。`mappedCrossings` 選填：斑馬線照圖上標的位置（見下面「斑馬線照圖上標的位置」） |
-| `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」）。`settlement`、`village` 選填：見下面「市區、村落、沒有聚落」 |
+| `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」）。`settlement`、`village` 選填：見下面「市區、村落、沒有聚落」。`parks` 選填：不擺進公園（`docs/temples-and-parks.md`） |
 | `createRoadWalls({map, settlement, scale, getHeights, materialNumbers, material, rules, things})` | 村落靠山側的擋土牆（#162），非同步；沒有就是 null |
 | `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
 | `createStairs`、`createStairFinder`、`getStairDefaults` | 戶外階梯一階一階，和站在上面多高（見下面「戶外階梯」） |

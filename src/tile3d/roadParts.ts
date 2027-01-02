@@ -33,7 +33,7 @@ import type {RoadShape} from './taiwan/roadShape.ts';
 import getRoadWalls, {DefaultRoadWalls, type RoadWallOptions, type RoadWallRules, type RoadWalls} from './taiwan/roadWalls.ts';
 import RoadSurfaceHandler from './taiwan/RoadSurfaceHandler.ts';
 import {DefaultVillage, type VillageRules} from './taiwan/streetPlan.ts';
-import StreetHandler, {getPlainPole, HarbourShore, StreetLot} from './taiwan/StreetHandler.ts';
+import StreetHandler, {getPlainPole, HarbourShore, StreetLot, StreetSettings} from './taiwan/StreetHandler.ts';
 import type {SettlementMap} from '../settlement.ts';
 import {join, type TilePart, withScale} from './tilePart.ts';
 
@@ -206,12 +206,13 @@ export interface StreetOptions {
 	isFace?: ((x: number, z: number) => boolean) | null;
 	settlement?: SettlementMap | null;
 	village?: Partial<VillageRules>;
+	parks?: StreetSettings['parks'];
 }
 
 export const createStreet = (
-	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null, settlement = null, village}: StreetOptions
+	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null, settlement = null, village, parks = null}: StreetOptions
 ): TilePart => withScale(new StreetHandler(
-	map, x, y, {ground, scooterColors, houseWidth, isFace, settlement, village}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
+	map, x, y, {ground, scooterColors, houseWidth, isFace, settlement, village, parks}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
 	isTaken => roadSurface?.clearEdges?.(isTaken) ?? [], isWanted => roadSurface?.keepKerbs?.(isWanted)
 ), scale);
 
