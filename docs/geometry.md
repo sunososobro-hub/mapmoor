@@ -7,7 +7,7 @@
 
 | 函式 | 做什麼 |
 |---|---|
-| `createMapObjects({map, scale, ground, hasRoadSurface})` | 地圖上的點（樹、長椅、站牌，轉向最近的路）、線（路、鐵軌、圍籬、牆），和路口要鋪的面 |
+| `createMapObjects({map, scale, ground, hasRoadSurface})` | 地圖上的點（樹、長椅、站牌，轉向最近的路）、線（路、鐵軌、圍籬、牆），和路口要鋪的面。`openBarriers` 選填：牆在路穿過的地方開口（見下面「牆、圍籬、樹籬的開口」） |
 | `createRoadSurface({map, scale, materialNumbers})` | 台灣的路面：轉角、路口、標線、分隔島、路緣 |
 | `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」） |
 | `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
@@ -99,6 +99,50 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 
 排法參考 [hxtnv/citygen](https://github.com/hxtnv/citygen)（MIT）的 `layoutLot`，沒有搬它的程式。圖用 `node docs/lanes/drawParking.mjs 輸出.jpg` 重畫。
 
+## 牆、圍籬、樹籬的開口
+
+OSM 的圍牆沿著整塊地畫一圈，大門只是牆線上的一個點。照線整段立牆，進出的路就直接撞牆（#156）。
+
+```js
+map.createMapObjects({map: tile, scale, ground, openBarriers: true});   // 不給就跟以前一樣，整段立起來
+map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowBridge: line => !bridges.isRaised(line)}});
+```
+
+![同位置同角度，左改前、右改後](shots/156/gates.jpg)
+
+<sub>遊戲畫面（WebGPU，軟體繪圖）：綠島發電廠 22.66150, 121.47408、斗六一間學校 23.71507, 120.52832、中壢一處廠房 24.96654, 121.24320。零星的草、車、屋頂是載入先後不同。地圖 © OpenStreetMap contributors。</sub>
+
+規則全台通用，不寫地點；下表的數字都是 `openBarriers` 的參數，不給就用括號裡的預設。程式：`src/tile3d/barrierGaps.ts`。只動 `barrier` 的線（`fence`、`wall`、`hedge`）；高度、材質、貼圖不變，海堤（`wall=seawall`）不歸它管，照 `createSeaWalls` 自己的規則。
+
+| 情況 | 怎麼做 |
+|---|---|
+| 車道、步道（含階梯）、自行車道的中線跟牆線相交 | 開口＝路面蓋到的那一段，兩側各留 `room`（0.6 公尺）。斜著穿過自然比較長：直路就是（半個路寬＋`room`）÷ 交角的正弦 |
+| 穿過之後才轉彎，沿著牆內側走 | 只開穿過的那一段；跟牆夾角小於 20 度（`leastAngle`）的路段不再延長開口 |
+| 路的端點停在牆上 | 算相交。圖磚座標有取整，差 0.3 個地圖單位以內都算（`Touch`） |
+| 路貼著牆平行走，或在牆線上左右晃 | 不開：交角小於 10 度（`leastCrossing`）不算穿過 |
+| 橋、高架 | 不開，照圖磚 `bridge` 圖層認。遊戲把短橋畫在地上的，用 `isLowBridge` 說哪些照樣開 |
+| 隧道、地下道、涵管 | 隧道和地下道本來就不在圖磚裡；水路、鐵軌不算路 |
+| 只有一側有的人行道 | 只有那一側多開 |
+| 兩個開口中間剩不到 1 公尺（`leastPiece`） | 那一小段不做。本來就短、沒被剪的牆照舊 |
+| 牆線繞一圈，大門就在線的起點 | 開口跨過起點，兩邊都開 |
+
+- 每一段剩下的牆各自做成一件，所以切口兩端有端面，不會看到空心。圍籬是一片薄的，沒有厚度。
+- 沒有被穿過的牆用原本的線，輸出逐位元相同；不給 `openBarriers` 時全部相同。
+- **圖磚邊界**：每塊圖磚只看自己的線，圖磚多帶 64/4096（約 8.8 公尺）的邊，兩邊看到同一個相交點，算出來就一樣。例外：相交點在界外超過 8.8 公尺、開口又寬到會伸進來（直角時路寬要 16 公尺以上），看不到的那塊不會開。下面的樣本沒有遇到。
+- **標大門的點還沒進圖磚**，所以只留缺口，不放門。
+
+**掃描**（`node docs/barriers/scan.mjs <放 x_y.pbf 的資料夾>`）：2027-01-02 線上地圖 1,938 塊圖磚，台灣 26 處市區、港口、離島，4,325 條牆線（同一條牆在兩塊圖磚裡算兩條）：
+
+| 路的中線撞到牆 | 改前 | 改後 |
+|---|---|---|
+| 穿過去（10 度以上） | 1,274 | 0 |
+| 貼著牆走（不到 10 度） | 43 | 42 |
+| 橋上的路（沒給 `isLowBridge`） | 195 | 185（同一個地方也有地上的路） |
+
+跨過圖磚邊界的牆線 998 處，兩邊的開口都對得上。剪 1,938 塊一共 0.9 秒（雲端容器，真手機未測）。沒有處理的：牆跟路平行、只是壓在路面邊上的（多半是路寬用猜的），中線走得過去。
+
+`test/barrierGaps.test.ts` 擋著：角度、端點、平行、橋、跨圖磚邊界、一條牆多個開口、端面，和本庫所有真圖磚「路的中線不撞牆」。
+
 ## 內部
 
 | 位置 | 內容 |
@@ -108,6 +152,7 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 | `src/tile3d/builders/` | `Tile3DRing`、`Tile3DMultipolygon`、`utils`、`skeleton` |
 | | `RoadBuilder`（一條路的面）、`SurfaceBuilder`（一塊面）、`FenceBuilder`、`GeometryGroundProjector`（把面切到地面格線上） |
 | | `Tile3DProjectedGeometryBuilder`：路、面、破碎的邊、圍籬、矮牆，切好鋪在地上 |
+| `src/tile3d/barrierGaps.ts` | 牆、圍籬、樹籬在路穿過的地方剪開 |
 | `src/tile3d/tilePart.ts` | 「一部分圖磚」：把幾個 handler 的高度問題併成一次問 |
 | `src/tile3d/roadParts.ts` | 對外函式的本體：把下面的組起來，`Vec2` 這類物件不外傳 |
 | `src/tile3d/handlers/` | `VectorPolylineHandler`（路、鐵軌、圍籬、牆）、`VectorNodeHandler`（點）、`PowerlineHandler`（電塔和電線）、`BankHandler`（溪邊的石頭和姑婆芋）。`VectorAreaHandler`（各種面和建物）見 `docs/d3.md` |
