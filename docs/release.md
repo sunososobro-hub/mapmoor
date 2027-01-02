@@ -18,6 +18,12 @@ console.info('Mapmoor source:', map.commit ?? 'local', map.build, map.onlineErro
 const map = await receiveMapmoor({needs: ['mapmoorInfo']});
 ```
 
+慢的電腦和偶發失敗（預設都不開，行為和以前一樣）：
+
+- `waitForWorkers: true`：慢不等於壞。本地副本和後加的 Worker 一直等到回答為止（`workerTimeoutMs` 不用）；只有真的錯才算失敗：回報錯誤、`build` 不符、缺函式，或 Worker 發出 `error`（腳本壞了）。畫面上要不要提示「比平常久」由遊戲決定。
+- `retryWaitsMs: [2000, 6000]`：線上和本地都失敗時，等這麼久再照同樣順序試一輪，每個數字一次；用完才 reject。
+- `newWorkers: () => workers`：重試前先停掉失敗的 Worker，改用這裡給的（例如重開過的）。沒給就拿原來的再問一次。
+
 - 順序：`versions.json` 指定的版本 →（清單讀不到或沒指定）`pin` → 本地副本。
 - 版本清單最多等 5 秒，線上整體最多 12 秒，Worker 接本地副本最多 5 秒。
 - 程式只由主執行緒下載一次，把同一份文字交給每個 Worker。每一邊執行後回報 `build`，全部一致才開始用。

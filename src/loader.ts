@@ -37,6 +37,19 @@ export interface LoadOptions<N extends MapmoorName> {
 	timeoutMs?: number;
 	/** Longest wait for workers to take the local copy, or for one that is added later */
 	workerTimeoutMs?: number;
+	/**
+	 * A slow worker is not a broken one: the local copy, and a worker added later, are waited for as long as it takes, and
+	 * `workerTimeoutMs` is not used. Only what is really wrong fails them: an error, another build, a missing function, or the
+	 * `error` event of a worker (its script broke), which is listened for where the worker has `addEventListener`. Default false
+	 */
+	waitForWorkers?: boolean;
+	/** When neither the online release nor the local copy worked: waits so long and goes through both again, once for each number. Default none */
+	retryWaitsMs?: readonly number[];
+	/**
+	 * For a retry: the workers that failed are stopped, and this is asked for ones to use in their place, e.g. the same restarted.
+	 * Without it the same ones are asked again, which cannot help one whose script broke
+	 */
+	newWorkers?: () => readonly WorkerLike[];
 	fetch?: typeof fetch;
 	evaluate?: (text: string) => Promise<unknown>;
 }
@@ -160,7 +173,17 @@ class Link {
 	private readonly port: MessagePort;
 	private readonly waiting = new Map<number, (answer: FromWorker) => void>();
 
-	public constructor(worker: WorkerLike) {
+	/** Rejects if the worker says `error`; null where that is not listened for */
+	private readonly broken: Promise<never> | null = null;
+
+	public constructor(worker: WorkerLike, watch = false) {
+		const target = worker as WorkerLike & Partial<Pick<EventTarget, 'addEventListener'>>;
+		if (watch && typeof target.addEventListener === 'function') {
+			this.broken = new Promise<never>((_, reject) => {
+				target.addEventListener!('error', e => reject(new Error(`worker: ${(e as Partial<ErrorEvent>).message || 'broke'}`)));
+			});
+			this.broken.catch(() => { /* whoever asks the worker something is told */ });
+		}
 		const {port1, port2} = new MessageChannel();
 		this.port = port1;
 		port1.onmessage = (e: MessageEvent<FromWorker>): void => {
@@ -171,10 +194,11 @@ class Link {
 	}
 
 	public async try(id: number, text: string, build: string, needs: readonly string[]): Promise<void> {
-		const answer = await new Promise<FromWorker>(resolve => {
+		const asked = new Promise<FromWorker>(resolve => {
 			this.waiting.set(id, resolve);
 			this.send({type: 'try', id, text, build, needs});
 		});
+		const answer = await (this.broken ? Promise.race([asked, this.broken]) : asked);
 		if ('error' in answer) throw new Error(`worker: ${answer.error}`);
 		if (answer.build !== build) throw new Error(`worker runs another build: page ${build}, worker ${answer.build}`);
 	}
@@ -186,6 +210,7 @@ class Link {
 
 	public stop(reason: string): void {
 		this.send({type: 'stop', reason});
+		this.port.close(); // one that broke never closes its end
 	}
 
 	private send(m: ToWorker): void {
@@ -229,49 +254,58 @@ async function download(request: typeof fetch, channel: string, pin: ReleaseRef 
  */
 export async function loadMapmoor<N extends MapmoorName>(options: LoadOptions<N>): Promise<Loaded<N>> {
 	const {channel, needs, local, pin, workers = [], localOnly = false, versionsTimeoutMs = 5000, timeoutMs = 12000,
-		workerTimeoutMs = 5000, fetch: request = fetch.bind(globalThis), evaluate = evaluateText} = options;
+		workerTimeoutMs = 5000, waitForWorkers = false, retryWaitsMs = [], newWorkers,
+		fetch: request = fetch.bind(globalThis), evaluate = evaluateText} = options;
 	if (pin && !isRef(pin)) throw new Error('mapmoor: pin needs a 40-character commit and a 16-character build');
 	const started = performance.now();
-	const links = workers.map(w => new Link(w));
+	const link = (w: WorkerLike): Link => new Link(w, waitForWorkers);
+	let links = workers.map(link);
 	let lastId = 0;
 
 	const attempt = async (get: () => Promise<{ref: ReleaseRef | null; text: string}>): Promise<{
 		id: number; api: MapmoorApi; ref: ReleaseRef | null; text: string; times: Omit<LoadTimes, 'totalMs'>;
 	}> => {
-		const id = ++lastId;
+		const id = ++lastId, to = links;
 		const t0 = performance.now();
 		const {ref, text} = await get();
 		const t1 = performance.now();
 		const api = checked(await evaluate(text), ref && ref.build, needs);
 		const t2 = performance.now();
-		await Promise.all(links.map(l => l.try(id, text, api.build, needs)));
+		await Promise.all(to.map(l => l.try(id, text, api.build, needs)));
 		return {id, api, ref, text, times: {downloadMs: t1 - t0, evaluateMs: t2 - t1, workersMs: performance.now() - t2}};
 	};
+	const patiently = <T>(what: string, work: Promise<T>): Promise<T> =>
+		waitForWorkers ? work : within(workerTimeoutMs, what, work);
 
-	let onlineError: string | null = localOnly ? 'local copy asked for' : null;
+	let onlineError: string | null = null;
 	let done: Awaited<ReturnType<typeof attempt>> | null = null;
-	if (!localOnly) {
-		const abort = new AbortController();
-		try {
-			done = await within(timeoutMs, 'online release',
-				attempt(() => download(request, channel, pin, versionsTimeoutMs, abort.signal)));
-		} catch (e) {
-			onlineError = message(e);
-			console.warn('mapmoor: using the local copy;', onlineError);
-		} finally {
-			abort.abort();
+	for (let round = 0; !done; round++) {
+		onlineError = localOnly ? 'local copy asked for' : null;
+		if (!localOnly) {
+			const abort = new AbortController();
+			try {
+				done = await within(timeoutMs, 'online release',
+					attempt(() => download(request, channel, pin, versionsTimeoutMs, abort.signal)));
+			} catch (e) {
+				onlineError = message(e);
+				console.warn('mapmoor: using the local copy;', onlineError);
+			} finally {
+				abort.abort();
+			}
 		}
-	}
-	if (!done) {
+		if (done) break;
 		try {
-			done = await within(workerTimeoutMs, 'local copy', attempt(async () => ({
+			done = await patiently('local copy', attempt(async () => ({
 				ref: null,
 				text: typeof local === 'string' ? local : await local()
 			})));
 		} catch (e) {
-			const reason = `mapmoor: ${message(e)}`;
-			for (const l of links) l.stop(reason);
-			throw new Error(reason);
+			const reason = `mapmoor: ${message(e)}`, wait = retryWaitsMs[round];
+			if (wait === undefined || newWorkers) for (const l of links) l.stop(reason);
+			if (wait === undefined) throw new Error(reason);
+			console.warn(`${reason}; trying again in ${wait} ms`);
+			await new Promise(resolve => setTimeout(resolve, wait));
+			if (newWorkers) links = newWorkers().map(link);
 		}
 	}
 
@@ -282,15 +316,15 @@ export async function loadMapmoor<N extends MapmoorName>(options: LoadOptions<N>
 		api, source, commit, version: api.version, build: api.build, onlineError,
 		times: {...times, totalMs: performance.now() - started},
 		addWorker: async (worker): Promise<void> => {
-			const link = new Link(worker), late = ++lastId;
+			const added = link(worker), late = ++lastId;
 			try {
-				await within(workerTimeoutMs, 'worker', link.try(late, text, api.build, needs));
+				await patiently('worker', added.try(late, text, api.build, needs));
 			} catch (e) {
 				const reason = `mapmoor: ${message(e)}`;
-				link.stop(reason);
+				added.stop(reason);
 				throw new Error(reason);
 			}
-			link.use(late, source, commit);
+			added.use(late, source, commit);
 		}
 	};
 }
