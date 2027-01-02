@@ -9,6 +9,8 @@ import {projectGeometryOnTerrain, projectLineOnTerrain} from '../builders/utils.
 import type Tile3DHuggingGeometry from '../features/Tile3DHuggingGeometry.ts';
 import type Tile3DProjectedGeometry from '../features/Tile3DProjectedGeometry.ts';
 import {ZIndexMap} from '../features/Tile3DProjectedGeometry.ts';
+import GeometryGroundProjector from '../builders/GeometryGroundProjector.ts';
+import {TileCells} from '../../earthworks/grid.ts';
 import RoadBuilder, {RoadSide} from '../builders/RoadBuilder.ts';
 import {Area, getDisc, getPieces, getRings, grow, unite} from '../taiwan/polygons.ts';
 import {TileSize} from '../tileGrid.ts';
@@ -39,9 +41,22 @@ export interface DitchSizes {
 	pipe: number;
 	/** The sides and the bed: a mark in the V for whoever draws them, see `EarthMark` */
 	look: 'concrete' | 'earth';
+	/** The water stands as high as `levels` of `digDitches` says, where that is given */
+	hasLevel: boolean;
 }
 
-export const DefaultSizes: DitchSizes = {depth: 0.75, waterDepth: 0.12, rim: 0.3, lip: 0.04, bank: 1.6, batter: 0, pipe: 0.24, look: 'concrete'};
+/** Where the water stands at a height of its own (#214, `waterLevels.ts`), in place of a depth below the land. Map units in, meters out */
+export interface DitchSurface {
+	/** Of the water; null where nothing is known */
+	getLevel(x: number, z: number): number | null;
+	/** Of the land as it is drawn there */
+	getGround(x: number, z: number): number;
+}
+
+/** The water never stands nearer to the top than this: a road beside it may lie lower than the land the heights come from */
+const LeastDrop = 0.3;
+
+export const DefaultSizes: DitchSizes = {depth: 0.75, waterDepth: 0.12, rim: 0.3, lip: 0.04, bank: 1.6, batter: 0, pipe: 0.24, look: 'concrete', hasLevel: false};
 /** The V of the water in a trench, where that of a flat ditch is `DitchFlag` */
 export const TrenchFlag = 3;
 /** V of the concrete of a trench is this, less its depth below the land in pictures. Below 0, so it is no `StripeMark` */
@@ -200,15 +215,17 @@ export default class Trench {
 	/** Between the walls, and with half of the rim: what the land has to leave out. In meters */
 	private readonly inside: Area;
 	private readonly opening: Area;
+	private triangles: Float32Array = null;
 	private readonly mark: number;
 	/** By ways */
 	private readonly covered: Area;
 
-	/** @param scale map units in a meter @param others streams and rivers that are no ditches @param larger ditches it ends at, and how far from their middle @param covers ways that lie over it */
+	/** @param scale map units in a meter @param others streams and rivers that are no ditches @param larger ditches it ends at, and how far from their middle @param covers ways that lie over it @param surface how high the water stands; null: as deep below the land as `sizes` says */
 	public constructor(
 		ditches: VectorPolyline[], private readonly scale: number, private readonly flow: WaterFlow | null,
 		private readonly materialNumbers: Pick<ShoreMaterialNumbers, 'shore' | 'concrete'>, private readonly sizes: DitchSizes,
-		others: VectorPolyline[] = [], larger: {line: VectorPolyline; reach: number}[] = [], covers: VectorPolyline[] = []
+		others: VectorPolyline[] = [], larger: {line: VectorPolyline; reach: number}[] = [], covers: VectorPolyline[] = [],
+		private readonly surface: DitchSurface | null = null
 	) {
 		this.mark = sizes.look === 'earth' ? EarthMark : TrenchMark;
 
@@ -242,9 +259,21 @@ export default class Trench {
 		this.opening = this.inside.length > 0 ? grow(this.inside, sizes.rim * UnderRim, false) : [];
 	}
 
+	/** Meters from the land down to the water, at a place in map units */
+	private getDrop(x: number, z: number): number {
+		const {depth, waterDepth} = this.sizes;
+		const level = this.surface?.getLevel(x, z) ?? null;
+
+		return level === null ? depth - waterDepth : Math.max(LeastDrop, this.surface.getGround(x, z) - level);
+	}
+
+	/** Meters from the land down to the bed */
+	private readonly getDepth = (x: number, z: number): number => this.surface ? this.getDrop(x, z) + this.sizes.waterDepth : this.sizes.depth;
+
 	/** Walls, bed and rim. Null where no ditch is on the tile */
 	public getConcrete(): Tile3DHuggingGeometry | null {
-		const {depth, rim, lip} = this.sizes;
+		const {rim, lip} = this.sizes;
+		const toBed = (x: number, z: number): number => -this.getDepth(x, z);
 		const position: number[] = [];
 		const normal: number[] = [];
 		const uv: number[] = [];
@@ -259,18 +288,18 @@ export default class Trench {
 		const isUpright = this.sizes.batter <= 0;
 
 		if (isUpright) {
-			this.addLevel(this.inside, -depth, position, normal, uv);
+			this.addLevel(this.inside, toBed, position, normal, uv);
 		}
 
-		this.addLevel(cut(outside, this.inside), lip, position, normal, uv);
+		this.addLevel(cut(outside, this.inside), () => lip, position, normal, uv);
 
 		if (isUpright) {
-			this.addWalls(this.inside, -depth, lip, false, position, normal, uv);
+			this.addWalls(this.inside, toBed, lip, false, position, normal, uv);
 		} else {
 			this.addSlopes(position, normal, uv);
 		}
 
-		this.addWalls(outside, -Foot, lip, true, position, normal, uv);
+		this.addWalls(outside, () => -Foot, lip, true, position, normal, uv);
 		this.addPipes(position, normal, uv);
 
 		if (position.length === 0) {
@@ -307,6 +336,12 @@ export default class Trench {
 				const distances = strip.uv.map((value, i) => i % 2 ? TrenchFlag : (0.5 - Math.abs(value - 0.5)) * 2 * half);
 				const projected = projectGeometryOnTerrain({position: strip.position, uv: distances, height: (waterDepth - depth) * this.scale});
 
+				if (this.surface) {
+					for (let i = 0; i < projected.position.length; i += 3) {
+						projected.position[i + 1] = -this.getDrop(projected.position[i], projected.position[i + 2]) * this.scale;
+					}
+				}
+
 				appendArrayInPlace(position, projected.position);
 				appendArrayInPlace(uv, projected.uv);
 			}
@@ -337,7 +372,25 @@ export default class Trench {
 
 	/** Triangles x, z of what the land has to leave out, in map units */
 	public getOpening(): Float32Array {
-		return new Float32Array(getTriangles(this.opening).map(value => value * this.scale));
+		return this.triangles ??= this.surface ? this.getSmallTriangles() : new Float32Array(getTriangles(this.opening).map(value => value * this.scale));
+	}
+
+	/** No larger than a cell of the land, or the bed below one would not be flat */
+	private getSmallTriangles(): Float32Array {
+		const corners = getTriangles(this.opening).map(value => value * this.scale);
+		const small: number[] = [];
+
+		for (let i = 0; i < corners.length; i += 6) {
+			const {position} = GeometryGroundProjector.project({
+				triangle: [0, 2, 4].map((k): Point => [corners[i + k], corners[i + k + 1]]), attributes: {}, tileSize: TileSize, segmentCount: TileCells
+			});
+
+			for (let k = 0; k < position.length; k += 3) {
+				small.push(position[k], position[k + 2]);
+			}
+		}
+
+		return new Float32Array(small);
 	}
 
 	/** See `cutGround` below: of this one alone */
@@ -365,7 +418,24 @@ export default class Trench {
 
 	/** How deep the bed is below each triangle of `getOpening` */
 	public getDepths(): Float32Array {
-		return new Float32Array(this.getOpening().length / 6).fill(this.sizes.depth);
+		const opening = this.getOpening();
+
+		return new Float32Array(opening.length / 6).map((_, i) => {
+			const [ax, az, bx, bz, cx, cz] = opening.subarray(i * 6, i * 6 + 6);
+
+			return this.getDepth((ax + bx + cx) / 3, (az + bz + cz) / 3);
+		});
+	}
+
+	/** Height of the bed at each corner of `getOpening`, in meters as the land's; NaN where it is as deep as `getDepths` says */
+	public getBeds(): Float32Array {
+		const opening = this.getOpening();
+
+		return new Float32Array(opening.length / 2).map((_, i) => {
+			const [x, z] = [opening[i * 2], opening[i * 2 + 1]];
+
+			return this.surface ? this.surface.getGround(x, z) - this.getDepth(x, z) : NaN;
+		});
 	}
 
 	/** Sides that lean, and the bed between their feet */
@@ -415,9 +485,11 @@ export default class Trench {
 						});
 						const [p, q] = corners;
 						const add = ({t, x, z, footX, footZ}: typeof p, isFoot: boolean): void => {
-							position.push(isFoot ? footX : x, (isFoot ? -depth : lip) * this.scale, isFoot ? footZ : z);
+							const height = isFoot ? -this.getDepth(footX, footZ) : lip;
+
+							position.push(isFoot ? footX : x, height * this.scale, isFoot ? footZ : z);
 							normal.push(nx, ny, nz);
-							uv.push(t * length / PictureSize, this.toV(isFoot ? -depth : lip));
+							uv.push(t * length / PictureSize, this.toV(height));
 						};
 
 						add(p, true); add(q, true); add(p, false);
@@ -427,10 +499,11 @@ export default class Trench {
 			}
 		}
 
-		this.addLevel(feet, -depth, position, normal, uv);
+		this.addLevel(feet, (x, z) => -this.getDepth(x, z), position, normal, uv);
 	}
 
-	private addLevel(area: Area, height: number, position: number[], normal: number[], uv: number[]): void {
+	/** getHeight: from the land, for a place in map units */
+	private addLevel(area: Area, getHeight: (x: number, z: number) => number, position: number[], normal: number[], uv: number[]): void {
 		const flat = getTriangles(area).map(value => value * this.scale);
 		const corners: number[] = [];
 
@@ -438,13 +511,15 @@ export default class Trench {
 			corners.push(flat[i], 0, flat[i + 1]);
 		}
 
-		const projected = projectGeometryOnTerrain({position: corners, uv: new Array(flat.length).fill(0), height: height * this.scale});
-
-		appendArrayInPlace(position, projected.position);
+		const projected = projectGeometryOnTerrain({position: corners, uv: new Array(flat.length).fill(0)});
 
 		for (let i = 0; i < projected.position.length; i += 3) {
+			const [x, z] = [projected.position[i], projected.position[i + 2]];
+			const height = getHeight(x, z);
+
+			position.push(x, height * this.scale, z);
 			normal.push(0, 1, 0);
-			uv.push(projected.position[i] / this.scale / PictureSize, this.toV(height));
+			uv.push(x / this.scale / PictureSize, this.toV(height));
 		}
 	}
 
@@ -465,7 +540,7 @@ export default class Trench {
 				const length = Math.hypot(before[0] - end[0], before[1] - end[1]);
 				const [nx, nz] = [(before[0] - end[0]) / length, (before[1] - end[1]) / length];
 				const radius = Math.min(this.sizes.pipe, line.half * 0.7);
-				const middle = PipeAbove + radius - this.sizes.depth;
+				const middle = PipeAbove + radius - this.getDepth(x, z);
 				const add = (across: number, up: number): void => {
 					position.push(
 						(end[0] + nx * PipeBefore - nz * across) * this.scale, (middle + up) * this.scale, (end[1] + nz * PipeBefore + nx * across) * this.scale
@@ -500,7 +575,7 @@ export default class Trench {
 	}
 
 	/** @param isOutside they look away from the area, else into it */
-	private addWalls(area: Area, bottom: number, top: number, isOutside: boolean, position: number[], normal: number[], uv: number[]): void {
+	private addWalls(area: Area, getBottom: (x: number, z: number) => number, top: number, isOutside: boolean, position: number[], normal: number[], uv: number[]): void {
 		for (const ring of getRings(area)) {
 			// Clipper turns holes the other way round, so the area is always on the same side
 			for (const {vertices, startProgress} of projectLineOnTerrain(ring.map(([x, z]) => new Vec2(x * this.scale, z * this.scale)))) {
@@ -519,11 +594,13 @@ export default class Trench {
 					const next = along + length / this.scale;
 					const [left, right] = [along / PictureSize, next / PictureSize];
 
+					const [low, lowNext] = [getBottom(a.x, a.y), getBottom(b.x, b.y)];
+
 					position.push(
-						a.x, bottom * this.scale, a.y, b.x, bottom * this.scale, b.y, a.x, top * this.scale, a.y,
-						b.x, bottom * this.scale, b.y, b.x, top * this.scale, b.y, a.x, top * this.scale, a.y
+						a.x, low * this.scale, a.y, b.x, lowNext * this.scale, b.y, a.x, top * this.scale, a.y,
+						b.x, lowNext * this.scale, b.y, b.x, top * this.scale, b.y, a.x, top * this.scale, a.y
 					);
-					uv.push(left, this.toV(bottom), right, this.toV(bottom), left, this.toV(top), right, this.toV(bottom), right, this.toV(top), left, this.toV(top));
+					uv.push(left, this.toV(low), right, this.toV(lowNext), left, this.toV(top), right, this.toV(lowNext), right, this.toV(top), left, this.toV(top));
 
 					for (let k = 0; k < 6; k++) {
 						normal.push(nx, 0, nz);

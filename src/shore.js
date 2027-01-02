@@ -5,6 +5,7 @@ import ShoreHandler from './tile3d/handlers/ShoreHandler.ts';
 import getCoast, {BarrierTypes, SeaWallTypes} from './tile3d/shore/coastSource.ts';
 import Trench, {cutGround, DefaultSizes, EarthMark, PipeDepth, TrenchFlag, TrenchMark} from './tile3d/shore/ditches.ts';
 import WaterFlow from './tile3d/shore/flow.ts';
+import WaterLevels, {DefaultLevelRules} from './tile3d/shore/waterLevels.ts';
 import buildFittings from './tile3d/shore/quayFittings.ts';
 import lay from './tile3d/shore/quays.ts';
 import buildWalls, {StripeMark} from './tile3d/shore/quayWalls.ts';
@@ -35,6 +36,10 @@ export const layQuays = ({map, scale, breakwater, keepBreakwaters, rules}) => la
 export const createTileCoast = ({map, own, around, getNatural, scale}) => getCoast(map, own, around, getNatural, scale);
 export const createWaterFlow = ({own, loadAround, getHeights, scale}) => WaterFlow.create(own, loadAround, getHeights, TileSize, scale);
 
+export const getWaterLevelDefaults = () => ({...DefaultLevelRules});
+export const createWaterLevels = ({lines, getHeights, scale, rules = {}}) =>
+	WaterLevels.create(lines.filter(({points}) => points.length > 1), getHeights, TileSize, scale, {...DefaultLevelRules, ...rules});
+
 export function createShoreGround({map, flow = null, scale, materialNumbers, coast = null}) {
 	const handler = new ShoreHandler(map, flow, materialNumbers, coast);
 
@@ -52,9 +57,9 @@ export function createDitches({lines, flow = null, scale, materialNumbers}) {
 }
 
 /** Of ditches of several kinds the deepest comes first: the others end at it */
-function dig(lines, scale, flow, materialNumbers, sizes, others, profiles, covers) {
+function dig(lines, scale, flow, materialNumbers, sizes, others, profiles, covers, surface) {
 	if (!profiles) {
-		return [new Trench(lines, scale, flow, materialNumbers, {...DefaultSizes, ...sizes}, others, [], covers)];
+		return [new Trench(lines, scale, flow, materialNumbers, {...DefaultSizes, ...sizes}, others, [], covers, surface)];
 	}
 
 	const kinds = Object.entries(profiles).map(([type, own]) => ({
@@ -62,7 +67,7 @@ function dig(lines, scale, flow, materialNumbers, sizes, others, profiles, cover
 	})).filter(kind => kind.lines.length > 0).sort((a, b) => b.sizes.depth - a.sizes.depth);
 
 	return kinds.map((kind, i) => new Trench(kind.lines, scale, flow, materialNumbers, kind.sizes, others, kinds.slice(0, i)
-		.flatMap(larger => larger.lines.map(line => ({line, reach: line.descriptor.width / 2 + larger.sizes.rim}))), covers));
+		.flatMap(larger => larger.lines.map(line => ({line, reach: line.descriptor.width / 2 + larger.sizes.rim}))), covers, kind.sizes.hasLevel ? surface : null));
 }
 
 /** One piece out of several: all of them are drawn with one material */
@@ -89,14 +94,15 @@ function joinConcrete(pieces) {
 
 // An error in here costs the ditches of the tile their trench and nothing else: the flat strips of `createDitches` stay (tin-apocalypse#1234).
 // A number the game does not give is its own mistake and still throws
-export function digDitches({lines, flow = null, scale, materialNumbers, sizes = {}, others = [], profiles = null, covers = []}) {
+export function digDitches({lines, flow = null, scale, materialNumbers, sizes = {}, others = [], profiles = null, covers = [], levels = null, getGround = null}) {
 	getShoreNumber(materialNumbers, 'shore');
 	getShoreNumber(materialNumbers, 'concrete');
 
 	const report = error => console.warn('mapmoor: ditches of a tile left flat', error);
 
 	try {
-		const trenches = dig(lines, scale, flow, materialNumbers, sizes, others, profiles, covers);
+		const surface = levels && getGround && {getLevel: (x, z) => levels.getAt(x, z), getGround};
+		const trenches = dig(lines, scale, flow, materialNumbers, sizes, others, profiles, covers, surface);
 		const ground = trenches.map(trench => trench.getWater()).filter(Boolean).map(toPlain);
 		const concrete = joinConcrete(trenches.map(trench => trench.getConcrete()).filter(Boolean).map(toPlain));
 		const openings = trenches.map(trench => trench.getOpening()), depths = trenches.map(trench => trench.getDepths());
@@ -111,7 +117,8 @@ export function digDitches({lines, flow = null, scale, materialNumbers, sizes = 
 
 		return {
 			ground, concrete, opening: openings.length === 1 ? openings[0] : Float32Array.from(openings.flatMap(one => [...one])),
-			depths: Float32Array.from(depths.flatMap(one => [...one])), cutGround: cutAway
+			depths: Float32Array.from(depths.flatMap(one => [...one])), cutGround: cutAway,
+			...(surface && {beds: Float32Array.from(trenches.flatMap(trench => [...trench.getBeds()]))})
 		};
 	} catch (error) {
 		report(error);
