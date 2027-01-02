@@ -55,15 +55,19 @@ export function getBuildingPads({areas, polylines, scale, lots = [], houseSize}:
 		throw new Error('houseSize is missing: how large is a house on a lot');
 	}
 
-	return pads.concat(lots.map(({x, z, fx, fz}): Pad => {
-		const {width, depth} = houseSize;
-		const [left, right, backRight, backLeft] = [[-1, 0], [1, 0], [1, -depth], [-1, -depth]].map(([side, back]): Point => (
-			[(x + fz * side * width / 2 + fx * back) * scale, (z - fx * side * width / 2 + fz * back) * scale]
-		));
+	return pads.concat(lots.map((lot): Pad => {
+		const outline = getLotOutline(lot, houseSize, scale);
 
-		return {outline: [left, right, backRight, backLeft], front: [[left, right]]};
+		return {outline, front: [[outline[0], outline[1]]]};
 	}));
 }
+
+/** The corners of a house made of parts: its front from left to right, then the back */
+export const getLotOutline = ({x, z, fx, fz}: MappedLot, {width, depth}: PartHouseSize, scale: number): Point[] => (
+	[[-1, 0], [1, 0], [1, -depth], [-1, -depth]].map(([side, back]): Point => (
+		[(x + fz * side * width / 2 + fx * back) * scale, (z - fx * side * width / 2 + fz * back) * scale]
+	))
+);
 
 /** What the houses leave alone: every road and path, with the sidewalk or the shoulder along it. The same along all of it and in every tile (#120) */
 export const getKeptGround = ({polylines, scale}: {polylines: VectorPolyline[]; scale: number}): KeptLine[] => polylines

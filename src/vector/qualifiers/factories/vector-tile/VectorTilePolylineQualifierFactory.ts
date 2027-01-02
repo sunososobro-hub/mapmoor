@@ -14,8 +14,12 @@ import getWallParams from './helpers/getWallParams.ts';
 import getFenceParams from './helpers/getFenceParams.ts';
 import getRailwayParams from './helpers/getRailwayParams.ts';
 import getSeaBarrier from './helpers/getSeaBarrier.ts';
+<<<<<<< HEAD
 import getRoadNotes from './helpers/getRoadNotes.ts';
 import {getExtra} from '../../../extraLayers.ts';
+=======
+import getStairNotes from './helpers/getStairNotes.ts';
+>>>>>>> origin/main
 import getFeatureHeightAndMinHeight
 	from './helpers/getHeightAndMinHeight.ts';
 
@@ -143,7 +147,11 @@ export default class VectorTilePolylineQualifierFactory extends AbstractQualifie
 							pathType: 'footway',
 							pathClass: <string>tags.pathType,
 							width: <number>tags.width ?? params.defaultWidth ?? 2,
+<<<<<<< HEAD
 							...getRoadNotes(tags)
+=======
+							...(tags.pathType === 'steps' && getStairNotes(tags))
+>>>>>>> origin/main
 						}
 					}];
 				}

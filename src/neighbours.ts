@@ -38,6 +38,8 @@ export type Clue =
 
 /** Only of a line */
 export type LineClue =
+	/** The map calls it one of these, as in `judged` */
+	{called: readonly string[]} |
 	/** As `near`, but only one that runs the same way, or right over it: a road that crosses does not count */
 	{along: NeighbourKind; full: number; none: number} |
 	/** The line goes on straight for `within` meters both ways, up to where it forks: 1 if it turns by `full` degrees on the average, nothing from `none` on */
@@ -214,6 +216,21 @@ export const mappedDrainRule: NeighbourRule = {
 	second: {type: 'earthDitch'}
 };
 
+/**
+ * A canal, and a wider drain, is a channel between upright walls with water in it (#171). Where the map draws its water as an area the line
+ * is left alone. After `mappedDrainRule`, which has the narrow ones
+ */
+export const channelRule: NeighbourRule = {
+	name: 'channel', kind: 'waterway', judged: ['canal', 'ditch', 'drain'], maxWidth: 12,
+	evidence: [
+		{called: ['canal', 'ditch', 'drain'], weight: 1},
+		{near: 'water', full: 1, none: 6, weight: -1}
+	],
+	window: 12, threshold: 0.5,
+	first: {type: 'channel', width: 4, waterDepth: 0.5},
+	second: {type: 'canal', isAsMapped: true}
+};
+
 /** `highway=path` without a surface: paved between houses, bare earth out in the land */
 export const pathRule: NeighbourRule = {
 	name: 'path', kind: 'path', judged: ['path'], isSurfaceTrusted: true,
@@ -366,7 +383,7 @@ export const quayScrapRule: ScrapRule = {
 
 const allRules: readonly Rule[] = Object.freeze([
 	waterwayRule, pathRule, wharfRoadRule, harbourRule, harbourSideRule, wharfRule, moleRule, apronRule, shoreRule, yardRule, woodsideRule, harbourRoadRule, quayScrapRule,
-	roadDrainRule, mappedDrainRule
+	roadDrainRule, mappedDrainRule, channelRule
 ]);
 
 /** All the rules there are, for lines, for ground and for scraps of it (those go to `layQuays`). More can come: a game names those it wants. Of two about the same thing the first counts */
@@ -385,7 +402,7 @@ type AnyEvidence = Evidence | BlockEvidence | ScrapEvidence;
 
 const getEvidenceName = (one: AnyEvidence | Clue & {name?: string}): string =>
 	one.name ?? ('edge' in one ? one.edge : 'block' in one ? one.block : 'near' in one ? one.near : 'along' in one ? one.along : 'count' in one ? `${one.count}Count` :
-	'inside' in one ? one.inside : 'pipeUnder' in one ? 'pipe' : 'straight' in one ? 'straight' : 'flat' in one ? 'flat' : 'all' in one ? 'all' : one.between);
+	'inside' in one ? one.inside : 'called' in one ? 'called' : 'pipeUnder' in one ? 'pipe' : 'straight' in one ? 'straight' : 'flat' in one ? 'flat' : 'all' in one ? 'all' : one.between);
 
 /** With the clues of `all`, as `<name>.<clue>` */
 const getNamed = (evidence: readonly AnyEvidence[]): [string, object][] => evidence.flatMap(one => [
