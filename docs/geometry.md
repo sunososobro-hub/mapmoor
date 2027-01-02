@@ -99,7 +99,6 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 
 排法參考 [hxtnv/citygen](https://github.com/hxtnv/citygen)（MIT）的 `layoutLot`，沒有搬它的程式。圖用 `node docs/lanes/drawParking.mjs 輸出.jpg` 重畫。
 
-<<<<<<< HEAD
 ## 路邊誰在哪裡：水溝蓋、紅線、白線
 
 #153。全部從路緣往路中間算，單位公尺。程式在 `src/tile3d/taiwan/roadEdge.ts`，後一個由前一個推出來，不寫死：
@@ -138,7 +137,7 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 | 水溝蓋全長（面積除以寬） | 37,622 公尺 | 37,450 公尺 |
 
 紅線少的 3% 都在斑馬線旁，斷開了；經過停止線和停等區時不斷。
-=======
+
 ## 牆、圍籬、樹籬的開口
 
 OSM 的圍牆沿著整塊地畫一圈，大門只是牆線上的一個點。照線整段立牆，進出的路就直接撞牆（#156）。
@@ -182,7 +181,6 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 跨過圖磚邊界的牆線 998 處，兩邊的開口都對得上。剪 1,938 塊一共 0.9 秒（雲端容器，真手機未測）。沒有處理的：牆跟路平行、只是壓在路面邊上的（多半是路寬用猜的），中線走得過去。
 
 `test/barrierGaps.test.ts` 擋著：角度、端點、平行、橋、跨圖磚邊界、一條牆多個開口、端面，和本庫所有真圖磚「路的中線不撞牆」。
->>>>>>> origin/main
 
 ## 內部
 
