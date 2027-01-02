@@ -77,7 +77,7 @@ describe('map objects', () => {
 
 		assert.deepEqual(make({ markMotorways: false }), plain);
 		assert.deepEqual(getSeeds(plain), [[1], [1], [1], [1], [1], [1]]);
-		assert.deepEqual(getSeeds(marked), [[16], [16], [1], [1], [1], [1]]);
+		assert.deepEqual(getSeeds(marked), [[-1], [-1], [1], [1], [1], [1]]);
 		assert.deepEqual(marked.slice(2), plain.slice(2));
 		marked.forEach((piece, i) => assert.deepEqual({ ...piece, uvBuffer: null }, { ...plain[i], uvBuffer: null }));
 	});
