@@ -101,7 +101,7 @@ test('a row of grates lies only in a hollow and at the way into a car park', () 
 	const [mouth] = lay(run, { isParking: [false, true] }).filter(c => c.kind === 'row');
 	assert.ok(Math.abs(getLength(mouth!) - rules.parkingRow) < 1e-6 && mouth!.line[1][0] === 500);
 
-	const isOnStreet = (x: number, z: number): boolean => Math.abs(z - 300) < 3, isOnLot = (x: number, z: number): boolean => z > 320;
+	const isOnStreet = (_: number, z: number): boolean => Math.abs(z - 300) < 3, isOnLot = (_: number, z: number): boolean => z > 320;
 	const drive = (to: number): object => ({ points: [[300, to], [300, 300]], halfWidth: 2 });
 	assert.deepEqual(covers.getParkingMouths([drive(330)], isOnStreet, isOnLot).map((m: any) => m.point), [[300, 300]]);
 	assert.deepEqual(covers.getParkingMouths([drive(315)], isOnStreet, isOnLot), []);
