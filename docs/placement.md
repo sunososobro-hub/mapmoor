@@ -23,7 +23,7 @@ occupied.mayStand('grass', x, z, radius);   // 圖磚座標和圖磚單位
 | 占位 | 直立植物（`grass`、`bankPlant`、`weedClump`、`woodPlant`） | 石塊 `bankStone` | 雜物 `litter`、地面痕跡 `mark`（落葉、污漬、裂縫雜草）、生成點 `spawn` |
 |---|---|---|---|
 | `ditch` 水溝 | 0／0.6／0.3／0 | 0.6 | 可 |
-| `drainGrate` 溝蓋、`manhole` 人孔 | 0 | 0 | 可 |
+| `drainGrate` 溝蓋（格柵和水泥蓋板）、`manhole` 人孔 | 0 | 0 | 可 |
 | `floor` 屋內、店面地板 | 0 | 0 | 可 |
 | `paint` 標線 | 可（下面的路面自己會擋；路緣的草可以垂到線上） | 可 | 可 |
 | `kerb` 路緣、`wall` 牆腳 | 可（雜草本來就長在這） | 可 | 可 |

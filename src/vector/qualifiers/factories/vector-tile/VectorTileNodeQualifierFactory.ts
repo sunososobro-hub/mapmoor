@@ -6,6 +6,7 @@ import {ModifierType} from '../../modifiers.ts';
 import getTreeType from './helpers/getTreeType.ts';
 import getFeatureHeightAndMinHeight
 	from './helpers/getHeightAndMinHeight.ts';
+import {getExtra} from '../../../extraLayers.ts';
 
 export default class VectorTileNodeQualifierFactory extends AbstractQualifierFactory<VectorNodeDescriptor, VectorTile.FeatureTags> {
 	public fromTags(tags: VectorTile.FeatureTags): Qualifier<VectorNodeDescriptor>[] {
@@ -201,6 +202,8 @@ export default class VectorTileNodeQualifierFactory extends AbstractQualifierFac
 			}];
 		}
 
-		return null;
+		const extra = getExtra<VectorNodeDescriptor>(tags);
+
+		return extra && [{type: QualifierType.Descriptor, data: extra}];
 	}
 }

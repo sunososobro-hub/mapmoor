@@ -6,7 +6,8 @@ on:
   workflow_dispatch:
     inputs:
       old: {description: 'Commit or branch of mapmoor to compare with. Needs tools/map/cut.sh', default: main}
-      new_key: {description: 'layer/key of a tag that is new on purpose: everything else has to be the same', required: false}
+      new_key: {description: 'layer/key,... of tags that are new on purpose: everything else has to be the same', required: false}
+      new_layer: {description: 'name,... of layers that are new on purpose, the same way', required: false}
 permissions: {contents: read}
 jobs:
   tiles:
@@ -61,8 +62,14 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: new
       - name: Every tile, old and new
-        env: {TITLE: '${{ matrix.title }}', NEW_KEY: '${{ inputs.new_key }}'}
-        run: node --max-old-space-size=8000 new/tools/map/compare.mjs old-1/map.pmtiles new-1/map.pmtiles --again old-2/map.pmtiles --title "$TITLE" --layer bridge ${NEW_KEY:+--new-key "$NEW_KEY"} --out "$GITHUB_STEP_SUMMARY"
+        env: {TITLE: '${{ matrix.title }}', NEW_KEY: '${{ inputs.new_key }}', NEW_LAYER: '${{ inputs.new_layer }}'}
+        run: node --max-old-space-size=8000 new/tools/map/compare.mjs old-1/map.pmtiles new-1/map.pmtiles --again old-2/map.pmtiles --title "$TITLE" --layer bridge ${NEW_KEY:+--new-key "$NEW_KEY"} ${NEW_LAYER:+--new-layer "$NEW_LAYER"} --out "$GITHUB_STEP_SUMMARY"
+      - name: How much bigger
+        if: always()
+        run: |
+          [ -e new-1/map.pmtiles ] || exit 0         # a cut failed, and says so itself
+          . new/tools/map/new.sh
+          node --max-old-space-size=8000 new/tools/map/sizes.mjs old-1/map.pmtiles new-1/map.pmtiles "${NEW_GROUPS[@]}" --out "$GITHUB_STEP_SUMMARY"
       - name: The check before an upload passes
         working-directory: new
         env: {CONFIG: '${{ matrix.config }}'}
