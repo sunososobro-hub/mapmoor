@@ -50,7 +50,7 @@
 		"linesUpToJunctions": "e6b1dab55a3875bc",
 		"roadSurface": "631cefaa8bdf348d",
 		"areas": "4ec57f454d98a202",
-		"street": "71135c37574abb73",
+		"street": "f7513970fb18a8de",
 		"onStreet": "68 flowerPot, 58 litter_bricks, 96 litter_glass, 252 litter_paper, 6 mailboxPair, 2690 mask, 9564 projected, 305 scooter0, 318 scooter1, 315 scooter2, 369 scooter3, 303 scooter4, 328 scooter5, 1016 shrubbery, 38 streetLamp, 63 trafficCone, 57 trafficLight, 8 transformerBox, 42 trash_bags, 355 tree, 129 utilityPole, 320 wire",
 		"banks": "4f53cda18c2baa0c"
 	},
@@ -97,8 +97,8 @@
 		"linesUpToJunctions": "9149cf9ca3de0613",
 		"roadSurface": "495495a0ebd1fda7",
 		"areas": "05ad8e5b45a4f7b1",
-		"street": "b4887f5b9b301f82",
-		"onStreet": "50 flowerPot, 28 litter_bricks, 58 litter_glass, 145 litter_paper, 2 mailboxPair, 1958 mask, 7297 projected, 242 scooter0, 264 scooter1, 262 scooter2, 241 scooter3, 218 scooter4, 264 scooter5, 727 shrubbery, 26 streetLamp, 40 trafficCone, 22 trafficLight, 10 transformerBox, 31 trash_bags, 230 tree, 89 utilityPole, 204 wire",
+		"street": "11903a2df85b130f",
+		"onStreet": "50 flowerPot, 28 litter_bricks, 58 litter_glass, 145 litter_paper, 2 mailboxPair, 1958 mask, 7296 projected, 242 scooter0, 264 scooter1, 262 scooter2, 241 scooter3, 218 scooter4, 264 scooter5, 727 shrubbery, 26 streetLamp, 40 trafficCone, 22 trafficLight, 10 transformerBox, 31 trash_bags, 230 tree, 89 utilityPole, 204 wire",
 		"banks": "6b1f119ae32d54a6"
 	}
 }

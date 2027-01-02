@@ -151,6 +151,10 @@ describe('a street', () => {
 		assert.deepEqual([found.redSeen, found.whiteSeen, found.redOnWhite], [0, 0, 0]);
 		assert.equal(measureEdgeLines(pieces), 0);
 
+		// Past the stop line and up to the crossing in one piece, on both sides of the two arms with houses
+		const long = of(pieces, 'red_paint').filter(piece => Math.max(...([0, 1] as const).map(k => { const [a, b] = getRange([piece], k); return b - a; })) > 100);
+		assert.equal(long.length, 4);
+
 		// On the arm in the west who waits drives towards larger x
 		const stops = of(pieces, 'road_paint').filter(piece => {
 			const [[x0, x1], [z0, z1]] = [getRange([piece], 0), getRange([piece], 1)];
@@ -177,7 +181,7 @@ describe('a street', () => {
 
 describe('real tiles', () => {
 	/** Meters of red line; on the covers before #153: 2798, 1944, 813, 2562 */
-	const Red: Record<string, number> = { '54735_28238': 2850, '54821_28082': 2000, '54882_28049': 850, '54894_28055': 2600 };
+	const Red: Record<string, number> = { '54735_28238': 2920, '54821_28082': 2050, '54882_28049': 870, '54894_28055': 2690 };
 
 	for (const [name, least] of Object.entries(Red)) {
 		test(`${name}: no paint is seen on the covers of the drains`, async () => {

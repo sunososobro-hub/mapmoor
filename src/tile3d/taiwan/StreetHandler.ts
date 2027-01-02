@@ -72,8 +72,8 @@ const ScooterGroup = 3;
 const ScooterHouseReach = 5;
 /** Pieces of a red line or of the covers of a drain that are shorter than this are left out */
 const MinEdgePiece = 0.5;
-/** Between a red line and white paint across the road, and the white line beside it */
-const PaintGap = 0.05;
+/** Between a red line and white paint across the road: less than stop lines leave (`ClearInset`). And the white line beside it */
+const PaintGap = 0.02;
 const EdgeLineGap = 0.01;
 /** What may be missing of the asphalt between covers and a red line: outlines are kept in whole millimeters, corners a centimeter wider */
 const EdgeTolerance = 0.015;
