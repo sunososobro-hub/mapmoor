@@ -112,6 +112,10 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 
 ![左改前、右改後：直線、斑馬線、兩個路口圓角（WebGPU）](shots/153/before-after.jpg)
 
+![左改前、右改後：水溝蓋到彎就停，紅線照原來的位置順著過去](shots/153/no-covers.jpg)
+
+WebGL2 一樣：[對照圖](shots/153/webgl2.jpg)。
+
 規則：
 
 - **漆不蓋格柵。** 水溝蓋用 `ZIndexMap.DrainCover`（32），在 `RoadPaint`（31）上面；斑馬線的最外一條碰到水溝蓋時，由水溝蓋蓋住。路中間的圓形人孔蓋照舊在 `Drain`（30）。
@@ -121,6 +125,8 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 - 紅線離路緣比較遠，路緣上 1.5 公分以內的小階、比這段距離短的碎段要先去掉再往內移（`redLines.ts` `moveIn`），不然旁邊會多出一小截。
 - 停止線和停等區只在真的有水溝蓋或紅線的那一側縮進來，別的地方照舊。
 - **順序**：所有部分先問高度，再叫 `getFeatures()`。`createStreet` 在問高度時才知道水溝蓋在哪，那時用 `clearEdges` 告訴 `createRoadSurface`。
+
+國道標記（tin-apocalypse#1443）：`createMapObjects`、`getRoadBridges` 加 `markMotorways: true`，`motorway`、`motorway_link`（平面、橋面、匝道）的 U 就帶著記號：`floor(floor(U / 3) / 81)` 平常是 0～15（種子 0～7，沒有中線再加 8），國道是 16（沒有中線是 17）。車道數照舊讀得出來，路的位置、材質代號、`V` 都不變；不開選項時輸出逐位元相同。國道沒有自己的種子：數字再大，浮點數就會差到一公分，近看白線會抖。
 
 遊戲畫白色路邊線要注意：`getRoadUV` 的 U 兩側各內縮 0.15 公尺，而且不管路多寬，一條車道都當 3 公尺。用 U 算「離路邊」要加回 0.15，不然線會偏外、壓到紅線。單線的路寬 4 公尺，線本來就比較裡面。
 

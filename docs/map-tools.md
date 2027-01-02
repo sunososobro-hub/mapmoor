@@ -23,6 +23,7 @@
 | `tools/map/rights.py` | 問寫入端：`map` 流程的權限對不對。不會寫任何東西 |
 | `tools/dem/build.py` | 內政部 DTM 切成高度檔；`fake.py` 做一份假的 DTM 給比對用 |
 | `tools/map/compare.mjs` | 兩份 PMTiles 每一格都比 |
+| `tools/map/new.sh`、`sizes.mjs` | 這次故意新增了哪些欄和圖層；每一組佔多少 |
 
 ## 資料從哪來
 
@@ -48,6 +49,30 @@
 | `bridge` | 16 | 橋，見下 |
 | `woodFill` | 16 | OpenStreetMap 沒標的樹林，見 [`woods.md`](woods.md) |
 | `woodType` | 16 | 哪裡是哪一型的林（闊葉、針葉、竹林……），見 [`forest-types.md`](forest-types.md) |
+| `highways` 的線多六欄 | 16 | 路名、編號、人行道怎麼標，見下 |
+| `landUse`、`park`、`worship`、`crossing`、`gate`、`retainingWall` | 16 | 土地用途、公園、廟和教堂、斑馬線、大門、內陸擋土牆，見下 |
+| `lodging` | 14 | 旅宿，見下 |
+
+### 2027-01 補的標籤（#155）
+
+值一律照 OSM 原樣，沒標就沒有那一欄。各開各的圖層，現有的圖層一個物件都沒多；每個圖層都有 `type`、`osmId`、`osmType`。
+
+| 圖層 | `type` | 形狀 | 收什麼 | 其他欄位 |
+|---|---|---|---|---|
+| `highways` | `path` | 線 | 所有 `highway=*` 的線 | `ref`、`name`、`sidewalk`、`sidewalk:both`、`sidewalk:left`、`sidewalk:right` |
+| `landUse` | `landUse` | 面 | `landuse=residential`／`commercial`／`retail`／`industrial` | `landuse` |
+| `park` | `park` | 面 | `leisure=park` | — |
+| `worship` | `placeOfWorship` | 面、點 | `amenity=place_of_worship`。很多廟只標一個點，所以點也收 | `religion` |
+| `crossing` | `crossing` | 點 | `highway=crossing` | `crossing`、`crossing:markings` |
+| `gate` | `gate` | 點 | `barrier=gate`／`lift_gate`／`swing_gate`／`sliding_gate`／`entrance` | `barrier` |
+| `retainingWall` | `retainingWall` | 線 | `barrier=retaining_wall`，扣掉已經在 `seaBarrier` 的 | `height`（公尺，小數） |
+| `lodging` | `lodging` | 點（面取中心） | `tourism=hotel`／`guest_house`／`hostel`／`apartment` | `tourism`、`name`、`name:en`、`brand`、`brand:en`、`operator` |
+
+- **人行道**：`sidewalkSide` 意思沒變，只認「有」。「明講沒有」看 `sidewalk*` 這四欄；四欄都沒有才是「沒標」。讀取端已經換算成左右兩邊（[`vector.md`](vector.md)）。
+- **擋土牆不是圍牆**：它撐住後面的土，不往上長，所以 `type` 另取，不會被當成 `wall` 立起來。靠不靠海只有切台灣時才算，富士山那份全部放在 `retainingWall`。
+- **旅宿不放進 `shops`**：遊戲會數 `shops` 有幾間，多了會改到結果。
+- **省大小**：`landUse` 是「這一帶是什麼地方」，不是拿來照著蓋的邊界，所以轉角簡化到約 4 公尺、20 × 20 公尺以下的小塊不收；`park` 簡化到約 2 公尺。點只往格子外多收約 9 公尺。
+- 舊的讀取端遇到 `ref` 和 `sidewalk*` 會在主控台逐條警告，所以**遊戲先換到會讀的版本，再換圖**。
 
 ### 靠海的堤（`seaBarrier`）
 
@@ -103,7 +128,7 @@ Tin 的 `upload.py` 不送 sha256，走原本的路：直接存成 `t/`，再讀
 
 Actions 的 `map` 手動跑，`cut` 打勾，`area` 選 `taiwan`：問權限 → 下載 → 切 → `check.mjs` 抽查 → 跟線上版每一格比 → 上傳、讀回核對 → 寫 `v/map-test.json` → 確認 `v/map.json` 沒變。任何一步不過就停在那裡。
 
-- **跟線上版比**：資料日期相同時，除了 `water` 層都要一樣，而且最多 500 格不同，不然不上傳；日期不同時只印出來參考，看「內容真的變了的有幾格」那張表（`--added-from` 把只有流水編號不同的格子分開）。製圖規則新增一欄時用 `--new-key 層/欄` 講明是哪一欄（現在是 `bridge/bridge:structure`）：只有那一欄不算差異，同一個物件的其他欄位、形狀、數量變了照樣擋；線上版已經有那一欄之後，這個選項就不起作用。
+- **跟線上版比**：資料日期相同時，除了 `water` 層都要一樣，而且最多 500 格不同，不然不上傳；日期不同時只印出來參考，看「內容真的變了的有幾格」那張表（`--added-from` 把只有流水編號不同的格子分開）。製圖規則新增欄或圖層時，寫進 `tools/map/new.sh`（變成 `--new-key 層/欄,…` 和 `--new-layer 層,…`）：只有列出來的不算差異，同一個物件的其他欄位、形狀、數量變了，或別的圖層變了，照樣擋；線上版已經有之後，這兩個選項就不起作用。同一段也算出每一組佔多少。
 - **海岸線每次抓當天的**，不留快取（Tin 的快取從 2026-12-25 起沒更新過）。所以跟線上版會差幾十格水面。
 - 每切一次 R2 多 0.4 GB，不會自動刪，所以只有手動。上傳失敗先看原因，不要一直重跑。
 - 在遊戲裡看：Tin 的 `tools/preview.mjs` 加 `REAL=1 MAP_POINTER=v/map-test.json`。
@@ -185,7 +210,7 @@ Actions → `map` → Run workflow，`point` 選 `back`，貼進 `pointer`，等
 
 ## 比對
 
-改了工具，想確定地圖沒有跟著變：在自己的分支手動跑 `map-compare`，`old` 填要比的舊版（預設 `main`）。只有讀取權限，不能寫 R2。同一台機器、同一份原始資料：舊工具切兩次、新工具切一次，結果在該次執行的摘要。本來就要多一欄時，`new_key` 填 `層/欄`。
+改了工具，想確定地圖沒有跟著變：在自己的分支手動跑 `map-compare`，`old` 填要比的舊版（預設 `main`）。只有讀取權限，不能寫 R2。同一台機器、同一份原始資料：舊工具切兩次、新工具切一次，結果在該次執行的摘要。本來就要多的欄和圖層，`new_key`、`new_layer` 填 `tools/map/new.sh` 裡的那兩行。
 
 每一格分四種：位元組相同、只有壓縮不同、只有順序不同、內容不同。內容不同、少一格、多一格都算失敗；舊工具自己兩次就不同的格子也算失敗，要查原因。新圖磚沒有 `bridge` 層也算失敗。
 

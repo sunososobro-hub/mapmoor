@@ -133,6 +133,8 @@ SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, Fea
       .setAttr("landuse", sourceFeature.getTag("landuse"));
 
     setCommonFeatureParams(feature, sourceFeature);
+    // what kind of place it is, no outline to build along: corners to about 4 m, and no lot under some 20 x 20 m. A pixel is 2.2 m here
+    feature.setPixelToleranceAtAllZooms(2).setMinPixelSizeAtMaxZoom(10);
   }
 
   private static void processPark(SourceFeature sourceFeature, FeatureCollector features) {
@@ -144,6 +146,7 @@ SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, Fea
       .setAttr("type", "park");
 
     setCommonFeatureParams(feature, sourceFeature);
+    feature.setPixelToleranceAtAllZooms(1);      // about 2 m
   }
 
   // Many a temple is only a point, on a building or in front of it
@@ -171,8 +174,6 @@ SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, Fea
       .setAttr("crossing:markings", sourceFeature.getTag("crossing:markings"));
 
     setCommonFeatureParams(feature, sourceFeature);
-    // as the roads: one just over the edge lies on a road that reaches over here
-    feature.setBufferPixels(24);
   }
 
   private static void processGate(SourceFeature sourceFeature, FeatureCollector features) {
@@ -186,7 +187,6 @@ SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, Fea
       .setAttr("barrier", sourceFeature.getTag("barrier"));
 
     setCommonFeatureParams(feature, sourceFeature);
-    feature.setBufferPixels(24);
   }
 
   // Those that are no sea wall. They hold up the land behind them: a type of their own, or they would be built as walls that stand free
