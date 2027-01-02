@@ -15,6 +15,7 @@ import {SurfaceBuilderOrientation} from './builders/SurfaceBuilder.ts';
 import Tile3DMultipolygon, {OMBBResult} from './builders/Tile3DMultipolygon.ts';
 import Tile3DProjectedGeometryBuilder from './builders/Tile3DProjectedGeometryBuilder.ts';
 import Tile3DRing, {Tile3DRingType} from './builders/Tile3DRing.ts';
+import openBarriersIn, {type BarrierGapRules} from './barrierGaps.ts';
 import {isPartOfGround, type GroundMaterialNumbers, type GroundSettings} from './groundMaterials.ts';
 import BankHandler from './handlers/BankHandler.ts';
 import PowerlineHandler from './handlers/PowerlineHandler.ts';
@@ -53,11 +54,12 @@ function getJunctionMaterial({directions}: Intersection, materials: Map<Road, Ju
 }
 
 export interface MapObjectsOptions {
-	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'> & Partial<Pick<VectorFeatureCollection, 'areas'>>;
+	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'> & Partial<Pick<VectorFeatureCollection, 'areas' | 'bridges'>>;
 	scale: number;
 	ground: GroundSettings;
 	hasRoadSurface?: boolean;
 	hasSeaWalls?: boolean;
+	openBarriers?: boolean | Partial<BarrierGapRules>;
 }
 
 /** Whether more than half of the points along the line, some meters apart, are inside of the areas */
@@ -77,14 +79,17 @@ function isMostlyOn({nodes}: VectorPolyline, areas: VectorArea[]): boolean {
 	return areas.length > 0 && points.filter(isInside).length * 2 > points.length;
 }
 
-export function createMapObjects({map: {nodes, polylines, areas = []}, scale, ground, hasRoadSurface = false, hasSeaWalls = false}: MapObjectsOptions): {
+export function createMapObjects({
+	map: {nodes, polylines, areas = [], bridges = []}, scale, ground, hasRoadSurface = false, hasSeaWalls = false, openBarriers = false
+}: MapObjectsOptions): {
 	points: TilePart;
 	lines: TilePart;
 	junctions: {material: Junction; points: Point[]}[];
 } {
 	const points = nodes.map(node => new VectorNodeHandler(node));
 	const breakwaters = areas.filter(({descriptor}) => descriptor.isBreakwater);
-	const lines = polylines.filter(({descriptor}) => !(hasSeaWalls && descriptor.isSeaWall)).map(line =>
+	const open = openBarriers ? openBarriersIn(polylines, bridges, scale, openBarriers === true ? {} : openBarriers) : polylines;
+	const lines = open.filter(({descriptor}) => !(hasSeaWalls && descriptor.isSeaWall)).map(line =>
 		new VectorPolylineHandler(line, ground, isPartOfGround(line.descriptor) && isMostlyOn(line, breakwaters)));
 	const graph = new RoadGraph();
 	const materials = new Map<Road, Junction>();
