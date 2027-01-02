@@ -16,6 +16,7 @@
 | `createDeckIndex({segments, scale})` | `getHeights`（人站多高）、`getAlong`（照路的方向，不會拿到上下交叉的那座）、`getNearest`、`isCovered` |
 | `getDeckEdge`、`getDeckWalk`、`getParapetSpans`、`getRailSpan` | 橋面邊線、人行道寬、哪一段有護欄 |
 | `getHungDecks(segments, low)` | 圖上寫 `suspension` 的橋，各接回一條線，給遊戲掛橋塔和鋼纜 |
+| `getLanePaint({lanesForward, lanesBackward, walkLeft, walkRight, material})` | 遊戲自己帶的橋面上畫幾條車道 |
 | `getBridgeMarks()` | 分段 `flags` 各位元的意思、人行道比車道高多少 |
 
 - 橋面怎麼畫、用什麼模型、橋墩多密、淨高多少，由遊戲決定；數值從 `rules` 傳進來。
@@ -23,6 +24,13 @@
 - `getRoadBridges`、`getFootbridges` 要在其他東西改動 `map` 之前問。
 - 涵洞（全長不到 `minLength`）留在地上；跨出圖磚的一律當長橋，兩邊才會答一樣。
 - 高度還不知道的橋先不出現，等 `getGround` 有答案再問一次。
+
+## 遊戲自己帶的橋（tin-apocalypse#1356）
+地標有自己的模型時，地圖那座要讓位，但車和人還是要有橋面。
+- `rules.own`：這幾條 OSM 路（含人行道）的橋面由遊戲帶。照樣算在橋上（`isRaised`、`isOutline`、`isBelow`），地面只留接路口的一小段，不出 `pieces`；圖上沒標成橋的引道也一樣讓。車道橋和步道橋的規則都要給。
+- `buildBridgeDecks({…, own})`：遊戲的橋面分段（跟回傳的同一種）。會跟其他橋面一起回傳，貼著走的人行道照它的高度；步道橋的一端在它旁邊（橋邊 4 公尺內、高出地面 1 公尺以上）就接到橋邊，從那個高度直直下來。
+- 分段寫 `square: true`：兩端是直的，陡的引道轉折處不會踩出一階（預設的圓端會多伸出半個橋寬）。
+- 都不給，結果跟以前逐位元相同。
 
 ## 內部
 `src/tile3d/bridges/`：`decks.ts`（高度、分段、查詢）、`roadBridges.ts`、`footbridges.ts`（挑哪些）、`hungDecks.ts`（吊橋）。跟 Tin 原版只差：材質改用代號對照表，註解和引用的寫法。

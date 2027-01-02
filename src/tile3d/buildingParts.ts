@@ -8,7 +8,7 @@ import type Tile3DExtrudedGeometry from './features/Tile3DExtrudedGeometry.ts';
 import type Tile3DFeature from './features/Tile3DFeature.ts';
 import type {GroundSettings} from './groundMaterials.ts';
 import VectorAreaHandler, {type AreaSettings} from './handlers/VectorAreaHandler.ts';
-import {completeBuildingColors, type PartHouseSize} from './taiwan/gameValues.ts';
+import {checkSignShape, completeBuildingColors, type PartHouseSize} from './taiwan/gameValues.ts';
 import HouseHandler from './taiwan/HouseHandler.ts';
 import replaceMappedHouses, {type MappedLot} from './taiwan/mappedHouses.ts';
 import {getHouseTest} from './taiwan/orchard.ts';
@@ -151,6 +151,8 @@ export interface AreaOptions extends AreaSettings {
 }
 
 export function createAreas({map, drawnAreas = map.areas, scale, ground, buildings, isTaiwan = false}: AreaOptions): TilePart {
+	checkSignShape(buildings.signShape);
+
 	const settings = {ground, buildings: {...buildings, colors: completeBuildingColors(buildings.colors)}};
 	const handlers = drawnAreas.map(area => withScale(new VectorAreaHandler(area, settings), scale));
 
