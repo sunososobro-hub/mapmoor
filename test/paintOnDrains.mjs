@@ -1,5 +1,5 @@
 // How much paint lies on the covers of the drains along the streets of a real tile (#153), as a game gets it: the finished ground, flat. Used by
-// drains.test.ts; `node test/paintOnDrains.mjs [x_y ...] [--dist=folder] [--tiles=folder]` prints it
+// drains.test.ts; `node test/paintOnDrains.mjs [x_y ...] [--dist=folder] [--tiles=folder] [--crossings]` prints it, with the crossings of the map (#172) for the last
 import {readFileSync} from 'node:fs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {inside} from './built.ts';
@@ -12,12 +12,12 @@ const polygons = inside("export {toArea, unite, intersect} from './tile3d/taiwan
 const getSize = area => polygons.getRings(area).reduce((sum, ring) => sum + ring.slice(1).reduce((s, [x, z], i) => s + ring[i][0] * z - x * ring[i][1], 0) / 2, 0);
 
 /** What `createRoadSurface` and `createStreet` lay on the roads of a tile, each piece in meters */
-export async function layStreets(api, x, y, folder = new URL('fixtures/', import.meta.url)) {
+export async function layStreets(api, x, y, folder = new URL('fixtures/', import.meta.url), mappedCrossings = false) {
 	const data = new Uint8Array(readFileSync(new URL(`${x}_${y}.pbf`, folder))), scale = getScale(y), numbers = materialNumbers(api);
-	const map = await api.createVectorTileReader(async () => data.slice().buffer).getCollection({x, y, zoom: 16});
-	for (const node of [...map.nodes, ...map.polylines.flatMap(p => p.nodes), ...map.areas.flatMap(a => a.rings.flatMap(r => r.nodes))]) [node.x, node.y] = [Size - node.y, node.x];
+	const map = await api.createVectorTileReader(async () => data.slice().buffer, mappedCrossings ? {extras: ['crossings']} : {}).getCollection({x, y, zoom: 16});
+	for (const node of [...map.nodes, ...map.crossings ?? [], ...map.polylines.flatMap(p => p.nodes), ...map.areas.flatMap(a => a.rings.flatMap(r => r.nodes))]) [node.x, node.y] = [Size - node.y, node.x];
 	const lines = api.createMapObjects({map, scale, ground: {materialNumbers: numbers}, hasRoadSurface: true}).lines;
-	const roadSurface = api.createRoadSurface({map, scale, materialNumbers: numbers});
+	const roadSurface = api.createRoadSurface({map, scale, materialNumbers: numbers, mappedCrossings});
 	const street = api.createStreet({map, x, y, scale, ground: {materialNumbers: numbers}, scooterColors: 8, houseWidth: 4.5, roadSurface});
 	// Heights first, for all of them, then what there is: the order every game has to keep
 	for (const part of [roadSurface, street]) { const asked = part.getRequestedHeightPositions(); asked?.callback(new Float64Array(asked.positions.length / 2)); }
@@ -103,7 +103,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const api = new Function(`${readFileSync(new URL('mapmoor.js', folder('dist') ?? new URL('../dist/', import.meta.url)), 'utf8')}\nreturn Mapmoor;`)();
 	const tiles = args.filter(a => !a.startsWith('--')), sum = {};
 	for (const name of tiles.length ? tiles : ['54735_28238', '54821_28082', '54882_28049', '54894_28055']) {
-		const pieces = await layStreets(api, ...name.split('_').map(Number), folder('tiles')), found = {...measure(pieces), redOnEdgeLines: measureEdgeLines(pieces)};
+		const pieces = await layStreets(api, ...name.split('_').map(Number), folder('tiles'), args.includes('--crossings')), found = {...measure(pieces), redOnEdgeLines: measureEdgeLines(pieces)};
 		Object.entries(found).forEach(([k, v]) => sum[k] = +((sum[k] ?? 0) + v).toFixed(2));
 		console.log(name, JSON.stringify(found));
 	}

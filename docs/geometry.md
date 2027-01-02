@@ -8,10 +8,11 @@
 | 函式 | 做什麼 |
 |---|---|
 | `createMapObjects({map, scale, ground, hasRoadSurface})` | 地圖上的點（樹、長椅、站牌，轉向最近的路）、線（路、鐵軌、圍籬、牆），和路口要鋪的面。`openBarriers` 選填：牆在路穿過的地方開口（見下面「牆、圍籬、樹籬的開口」） |
-| `createRoadSurface({map, scale, materialNumbers})` | 台灣的路面：轉角、路口、標線、分隔島、路緣 |
+| `createRoadSurface({map, scale, materialNumbers})` | 台灣的路面：轉角、路口、標線、分隔島、路緣。`mappedCrossings` 選填：斑馬線照圖上標的位置（見下面「斑馬線照圖上標的位置」） |
 | `createStreet({map, x, y, scale, ground, scooterColors, houseWidth, lots, roadSurface, shore, isFace})` | 路邊的東西：人行道、紅線、水溝蓋、電線桿、號誌、樹、盆栽、機車。`isFace` 選填：這些地方不擺（`docs/ground.md`「坡地的房子」）。`settlement`、`village` 選填：見下面「市區、村落、沒有聚落」。`parks` 選填：不擺進公園（`docs/temples-and-parks.md`） |
 | `createRoadWalls({map, settlement, scale, getHeights, materialNumbers, material, rules, things})` | 村落靠山側的擋土牆（#162），非同步；沒有就是 null |
 | `createLaneGraph({map, scale, drivesLeft})` | 車道圖：每條車道的中心線，路口裡哪條道能接到哪條道（見下面「車道圖」） |
+| `createStairs`、`createStairFinder`、`getStairDefaults` | 戶外階梯一階一階，和站在上面多高（見下面「戶外階梯」） |
 | `createLaneGraph({…, motorways: {around}})`、`getLaneTilesAround(map)` | 加上國道和匝道；要先問哪幾塊隔壁圖磚（見「國道和匝道」） |
 | `packLaneGraph`、`unpackLaneGraph`、`joinLaneGraphs` | 車道圖變成數字陣列傳給別的執行緒；跟隔壁圖磚的車道對上 |
 | `layoutParkingLot({outline, holes, gates, kind, angle, …})` | 停車場排格：每格的位置和朝向、車道、分隔島（見下面「停車場排格」） |
@@ -183,6 +184,70 @@ WebGL2 一樣：[對照圖](shots/153/webgl2.jpg)。
 
 紅線少的 3% 都在斑馬線旁，斷開了；經過停止線和停等區時不斷。
 
+## 斑馬線照圖上標的位置
+
+#172。不開就全部用規則猜：有紅綠燈的路口每個進口都畫，三條以上大路交會也畫，巷子接大路畫巷口。
+
+```js
+const reader = map.createVectorTileReader(fetchTile, {extras: ['crossings']});      // 圖磚的 crossing 圖層，docs/vector.md
+// tile.crossings 的節點跟其他節點一樣要先轉座標：[x, y] = [圖磚邊長 - y, x]
+map.createRoadSurface({map: tile, scale, materialNumbers, mappedCrossings: true});
+map.createLaneGraph({map: tile, scale, mappedCrossings: true});                     // 兩邊要給一樣的，車道才會停在畫出來的停止線
+map.createRoadSurface({map: tile, scale, materialNumbers, mappedCrossings: {leastShare: 0}});   // 只改一個數字
+```
+
+![同位置前後對照](shots/172/before-after.jpg)
+
+判斷全部在 `src/tile3d/taiwan/mappedCrossings.ts`，標線和車道圖都問它。全台通用，不寫地點。
+
+| 情況 | 怎麼做 |
+|---|---|
+| 沒開選項、圖磚沒有這一層、這一塊沒有任何一點 | 跟以前完全一樣 |
+| 點離最近的鋪面路中線超過 `onRoad` | 不在路上，不管它 |
+| 離路口邊 `junctionReach` 以內 | 算那個路口的進口：斑馬線畫在標的位置，停止線、機車停等區、箭頭照原來的距離跟在後面。壓到橫的那條路就往外移到不壓 |
+| 更遠，或在直行的路上 | 路段中間：斑馬線，兩邊各一條停止線（只畫來車那半邊；單行道一條），車道線在這裡斷開 |
+| 兩條斑馬線中間停不下一台車（停止線後不到 5 公尺） | 中間不畫停止線 |
+| 方向 | 照穿過那一點的步道；沒有步道而分隔道路的另一半也有標，照兩點的連線；都沒有就垂直。斜超過 `greatestSkew` 轉回垂直。線條一直順著車道，只是整排斜過去 |
+| `crossing=no`／`unmarked`／`informal`，或 `crossing:markings=no`／`surface` | 不畫，也不猜。兩個標籤衝突時信 `crossing:markings` |
+| 只有 `highway=crossing`，沒說有沒有漆 | 街道以上（`unsaidRank`）當作有；車道出入口當作沒有，那多半只是人行道經過 |
+| 路口標了一部分 | 沒標的進口不猜，停止線照舊留著。標的不到 `leastShare` 才當作沒標完，其他照規則補 |
+| 分隔島兩側各標一點 | 兩半各畫自己那一半，排成一直線；兩半的路畫得重疊時，重疊的線條只畫一次。同一條線上相距 `samePlace` 以內的兩點合成中間一條 |
+| 標在車道出入口（`service`） | 只畫斑馬線，不畫停止線 |
+| 線條的一端不在鋪面上 | 那一條不畫 |
+
+| 參數 | 預設 | 為什麼 |
+|---|---|---|
+| `onRoad` | 1.5 公尺 | 樣本裡在路上的點離中線都是 0，不在路上的都超過 3 |
+| `junctionReach` | 25 公尺 | 有紅綠燈的路口，點離路口邊連續分布到 26 公尺，再來要到 32 公尺才有 |
+| `samePlace` | 5 公尺 | 斑馬線長 3 公尺，再近就疊在一起 |
+| `greatestSkew` | 30 度 | 量得到角度的 462 處裡，454 處在這以內 |
+| `leastShare` | 0.3 | 見下面 |
+| `unsaidRank` | 2（街道） | 3 大路、2 街道、1 車道出入口 |
+
+**只標了一部分的路口**：樣本裡照規則會畫斑馬線的路口 131 個，全標 33、標一部分 31、都沒標 67。有標的 203 個進口全部連著步道；標一部分的路口裡，沒標的 83 個進口有 80 個沒有步道穿過。畫的人是連步道一起畫的，所以沒標多半是真的沒有，不補。只有標不到三成的（四岔路口只標一處）像是還沒畫完，其他照規則補。三岔路口標一處是三分之一，算標完。這是推論，沒有拿空照圖核對。
+
+**跨圖磚**：點和路都多帶界外約 53 公尺，兩塊看到同一個路口、同一些點，算出來一樣。例外：好幾個路口靠得很近、算成同一個，而且伸出界外超過這段距離。
+
+**沒有做的**：車道圖在路段中間的斑馬線不斷開，遊戲的車不會自己停；路邊的機車、盆栽也不會讓開路段中間的斑馬線。
+
+**掃描**（2027-01-02；新地圖還沒上線，樣本是 OpenStreetMap 官方 API 的資料，用 `docs/crossings/fromOsm.mjs` 做成假圖磚。跟線上四塊真圖磚比過，標線和停止線的數量相同）。台北 2 塊、台南 2、台中 2，高雄、虎尾、新竹、楊梅、蘆洲、花蓮各 1：
+
+| 12 塊合計 | |
+|---|---|
+| 圖上的點 | 307（明講沒有漆 5） |
+| 照圖畫 | 293：路口 226、路段中間 67。其中 1 處在路的盡頭放不下 |
+| 用規則猜的 | 205 排（改前全部是猜的，464 排；沒有標的路口照舊） |
+| 改前多畫 | 55 個進口：規則會畫，圖上沒有 |
+| 改前少畫 | 94 處：圖上有，12 公尺內沒有畫 |
+| 線條疊在別條上、伸出路面 | 0、0 |
+| 看得到的白漆壓在水溝蓋上（有標的 10 塊） | 0 |
+| 同一個地方錯開半塊圖磚切兩次 | 3,750 條斑馬線條和停止線全部一樣 |
+| `createRoadSurface` 一塊的時間 | 256.3 → 260.0 毫秒（雲端容器，真手機未測） |
+
+重跑：`node docs/crossings/scan.mjs <放 x_y.pbf 的資料夾>`；畫圖：`node docs/crossings/draw.mjs`（用法在檔頭）；水溝蓋：`node test/paintOnDrains.mjs 圖磚 --tiles=資料夾 --crossings`。
+
+`test/crossings.test.ts` 擋著：路口、路段中間、明講沒有、分隔島、只標一部分、跨圖磚、方向、沒開時不變，和高雄一塊真的地方 69 處。
+
 ## 市區、村落、沒有聚落（#162）
 
 路邊有什麼，全部問同一個答案：這裡是市區（`town`）、村落（`village`）還是沒有聚落（`none`）。程式在 `src/settlement.ts`，不帶地名。
@@ -287,6 +352,67 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 
 `test/barrierGaps.test.ts` 擋著：角度、端點、平行、橋、跨圖磚邊界、一條牆多個開口、端面，和本庫所有真圖磚「路的中線不撞牆」。
 
+## 戶外階梯
+
+`highway=steps` 做成一階一階（#174）。不叫 `createStairs` 就跟以前一樣，是一條貼地的步道；叫了也不動別的東西：地形、步道、房子的輸出都不變，只多一塊立體的階梯。
+
+```js
+const {steps, stands} = await map.createStairs({
+  map: {polylines, areas},            // 不含上了橋的線；areas 是有畫的房子
+  scale, ground, getHeights,          // 整地之後的高度（公尺）
+  heightScale,                        // 選填：遊戲問地面高度時一公尺等於幾個單位（跟 scale 不同才要給，山上會差幾公分）
+  lots, houseSize,                    // 選填：零件屋在哪、多大
+  rules: {width: 1.8}                 // 選填：要改的數字
+});
+const find = map.createStairFinder(stands);   // find(x, z)：站在第幾階、多高；旁邊是 null
+```
+
+全台同一套規則，不寫地點。數字都是 `rules` 的參數，預設用 `getStairDefaults()` 看：
+
+| 情況 | 怎麼做 | 參數（預設，公尺） |
+|---|---|---|
+| 階數 | 照實際高低差除以階高，平均分；圖磚有 `stepCount` 就用那個數（算出來的階高太誇張時不用） | `rise` 0.16 |
+| 寬度 | 圖上有標用標的，沒有用預設；兩側各加一條收邊 | `width` 1.8、`curb` 0.18、`curbHeight` 0.08 |
+| 坡陡 | 整段都是階，階深跟著坡走 | `tread` 0.3 |
+| 更陡（路切出來的邊坡） | 階深縮短、階高改用 `steepRise`；再陡就不做，留步道 | `steepTread` 0.2、`leastTread` 0.14、`steepRise` 0.2、`leastOver` 0.45 |
+| 坡緩，一階會長過 0.7 公尺 | 幾階一組，中間是平台 | `longTread` 0.7、`group` 3 |
+| 幾乎沒高低差 | 那一段保持步道；整條都平就整條不做 | `leastSlope` 0.07、`flatLength` 6、`leastClimb` 0.3 |
+| 上上下下 | 在最高、最低處分開做；小於 0.5 公尺的起伏直接跨過去 | `dip` 0.5 |
+| 轉彎 | 中線修成圓角，踏面跟著轉，不會疊在一起 | |
+| 接馬路 | 停在路面外，有人行道的停在人行道外；地面高度接得起來 | `toRoad` 0.3 |
+| 別的步道從中間接進來 | 階梯在那一點回到地面高度 | |
+| 靠著房子 | 變窄，留一條縫；剩不到 0.9 公尺就斷開，不進房子 | `toHouse` 0.04、`leastWidth` 0.9 |
+| 一側是高起來的坡 | 那一側收窄，不然整條要墊到坡上那麼高 | `bank` 0.6 |
+| 材質 | `surface` 標籤 → 離房子 25 公尺內用 `concrete`，其他用 `cobblestone`（石板）；`ground.choices` 指定的優先 | `townReach` 25 |
+
+- **為什麼不動地形**：地面最細的格子 2.4 公尺，比階梯寬，整地會牽到兩旁的房子和路。所以每一階放在寬度內最高的地面上（再高 `lift` 0.03），兩側的收邊往下收進坡裡（到地面下 `foot` 0.5）：地不會從階梯冒出來，低的一側是一道矮擋土牆，不懸空。
+- **看到的和踩到的是同一份**：`stands` 就是畫出來的踏面，人、殭屍、車都問它。要平順由遊戲把腳的高度緩一下。
+- **遠處**：`steps.far` 是空的，只剩底下那條步道的面。
+- **跨圖磚**：在邊界切開，兩邊都在那一點回到地面高度，差不到一階。
+- **地下和室內的不做**：`descriptor.isUnderground`。現在的圖磚沒有 `tunnel`、`indoor`、`level`、`step_count`，讀的那一側已經接好，以後圖磚帶了就生效；隧道本來就不在圖磚裡，捷運站裡的階梯在平地上，照「幾乎沒高低差」留成步道。
+- 扶手沒有做。
+- 找過現成的：沒有套件做「沿著地形長出階梯」，自己寫；接線頭用水溝那支的 `joinLines`。
+- 程式：`src/tile3d/stairs/`。`flights.ts` 只管側面（階在哪、多高），`stairLine.ts` 只管平面（圓角、寬度、在哪斷開），`stairGeometry.ts` 做三角形，`stairs.ts` 組起來，`rules.ts` 是數字。
+
+**掃描**（`NODE_USE_ENV_PROXY=1 node docs/stairs/scan.mjs ../tin-apocalypse`，線上圖磚和真高度，照遊戲的做法蓋，2027-01-02）：
+
+| | 九份 9 塊 | 象山步道 9 塊 | 平地社區（中壢）9 塊 |
+|---|---|---|---|
+| 圖上的階梯 | 117 段 | 160 段 | 13 段 |
+| 做成一階一階 | 103 | 123 | 0 |
+| 維持步道 | 14 | 37 | 13 |
+| 踏面 | 9,299 | 7,814 | 0 |
+| 地高過踏面 5 公分以上 | 0 | 1 | 0 |
+| 側牆底部懸空 | 0 | 0 | 0 |
+| 踏面比底下最高的地高：中位數／95%／最多（公尺） | 0.03／0.57／1.95 | 0.03／0.37／1.02 | |
+| 從頭走到尾（上、下各一趟） | 206 | 246 | |
+| 走不過去（沒有階梯時） | 10（10） | 23（23） | |
+
+- 走不過去的都是圖上的線穿過房子，有沒有階梯都一樣。
+- 墊得最高的那幾處是路切出來、每公尺升 1.4 以上的邊坡，階梯從坡腳前面就開始往上。
+
+`test/stairs.test.ts` 擋著：陡坡、緩坡、平地、上下坡、側坡、太陡、轉彎、接馬路、中間有路接進來、跨圖磚、房子、材質、地下的不畫。
+
 ## 內部
 
 | 位置 | 內容 |
@@ -297,6 +423,7 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 | | `RoadBuilder`（一條路的面）、`SurfaceBuilder`（一塊面）、`FenceBuilder`、`GeometryGroundProjector`（把面切到地面格線上） |
 | | `Tile3DProjectedGeometryBuilder`：路、面、破碎的邊、圍籬、矮牆，切好鋪在地上 |
 | `src/tile3d/barrierGaps.ts` | 牆、圍籬、樹籬在路穿過的地方剪開 |
+| `src/tile3d/stairs/` | 戶外階梯 |
 | `src/tile3d/tilePart.ts` | 「一部分圖磚」：把幾個 handler 的高度問題併成一次問 |
 | `src/tile3d/roadParts.ts` | 對外函式的本體：把下面的組起來，`Vec2` 這類物件不外傳 |
 | `src/tile3d/handlers/` | `VectorPolylineHandler`（路、鐵軌、圍籬、牆）、`VectorNodeHandler`（點）、`PowerlineHandler`（電塔和電線）、`BankHandler`（溪邊的石頭和姑婆芋）。`VectorAreaHandler`（各種面和建物）見 `docs/d3.md` |
@@ -305,7 +432,7 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 | | `StreetHandler`：路邊的東西。電線桿和電線、人行道和水泥地、紅線、水溝蓋、號誌、路燈、樹、盆栽、雜草、停著的機車 |
 | | `townDensity`：這裡算不算市區 |
 | | `Grid`、`geometry`、`polygons`（clipper-lib）、`region` |
-| | 路面：`roadNetwork`、`networkRoads`、`roadShape`、`approach`（停止線在哪、哪條道往哪走）、`junctionPaint`、`dividers`、`kerbs`、`redLines`、`gutters`、`roadEdge`（水溝蓋、紅線、白線各在哪）、`sidewalks`、`forecourts`、`bayPad` |
+| | 路面：`roadNetwork`、`networkRoads`、`roadShape`、`approach`（停止線在哪、哪條道往哪走）、`mappedCrossings`（斑馬線照圖還是照規則）、`junctionPaint`、`dividers`、`kerbs`、`redLines`、`gutters`、`roadEdge`（水溝蓋、紅線、白線各在哪）、`sidewalks`、`forecourts`、`bayPad` |
 | | 車道圖：`laneGraph`、`laneData`（傳送、跟隔壁對上）；停車場：`parkingLot` |
 | | 站在路邊的東西：`roadSpace`、`keepOffRoads`、`trafficLights`、`roadside`、`streetTrees`、`pots`、`weeds`、`harbourScooters`、`banks`、`orchard`。輸出種類代號和座標，用哪個模型由遊戲決定 |
 | `src/tile3d/` | `utils`、`tileGrid`、`typedArrays`、`arrays`（Tin 的 `tile-processing/utils`） |

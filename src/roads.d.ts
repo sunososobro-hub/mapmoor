@@ -2,7 +2,7 @@
 // and z to the east from its south-west corner; `scale` is how many of them a meter has there. Sizes are meters, if nothing else is said.
 //
 // `map` is a tile as a `VectorReader` gives it, but with its nodes moved to such places: x = size - y, y = x. In it `y` is what is z here.
-import type {BuildingPiece} from './buildings.js';
+import type {BuildingPiece, PartHouseSize} from './buildings.js';
 import type {ChoiceName} from './materials.js';
 import type {SettlementMap} from './settlement.js';
 import type {Earthworks, GetHeights, GroundPoint} from './earthworks.js';
@@ -114,6 +114,22 @@ export interface BarrierGapRules {
 	leastAngle: number;
 	/** Of the ways that are bridges on the map, those the game has on the ground all the same. Left out: none, all go over the barrier */
 	isLowBridge: (line: VectorPolyline) => boolean;
+}
+
+/** Which crossings `mappedCrossings` paints (docs/geometry.md, #172). Meters, if nothing else is said. What is left out is as said here */
+export interface CrossingRules {
+	/** From the middle line of a paved road: a crossing further away is not on it (1.5) */
+	onRoad: number;
+	/** From the edge of a junction to the middle of a crossing that belongs to it. Further on it has a stop line on both sides (25) */
+	junctionReach: number;
+	/** Two of them on one road, no further apart than this, are one (5) */
+	samePlace: number;
+	/** Degrees. Where the line people walk on is more aslant than this, the crossing goes straight over the road (30) */
+	greatestSkew: number;
+	/** 0 to 1: with a smaller share of its crossings on the map, a junction still gets the others by rule. 0: never (0.3) */
+	leastShare: number;
+	/** 1 driveways, 2 streets, 3 big roads: from here up a crossing is painted also where the map does not say whether it is (2) */
+	unsaidRank: number;
 }
 
 export interface MapObjects {
@@ -459,17 +475,102 @@ export declare function createPowerlines(options: {
 }): TilePart<Thing>;
 /** Boulders and giant taro along the waterways, clear of houses */
 export declare function createBanks(options: {map: Pick<VectorFeatureCollection, 'polylines' | 'areas'>; scale: number}): TilePart<Thing>;
-/** Corners, junctions, painted lines, dividers and kerbs of the roads of a town */
-export declare function createRoadSurface(options: {map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers}): RoadSurface;
+/** How the stairs of the map are built (#174). Meters, slopes in meters up for each meter along */
+export interface StairRules {
+	/** Of one step; what there is to climb is shared out evenly, so each is a little more or less */
+	rise: number;
+	/** The same where the land is steeper than stairs */
+	steepRise: number;
+	/** What is walked on between the curbs, where the map gives no width */
+	width: number;
+	/** Of the curb on either side, and how far it stands out above the edges of the steps */
+	curb: number;
+	curbHeight: number;
+	/** From one edge to the next where the land is steep */
+	tread: number;
+	/** The same where the steps would be higher than `leastOver` above the land otherwise, and the least of all, where there is no room */
+	steepTread: number;
+	leastOver: number;
+	leastTread: number;
+	/** Where one step would be longer than this, a few of them come together with a landing behind */
+	longTread: number;
+	/** So many, `tread` apart */
+	group: number;
+	/** Land that climbs less than this for `flatLength` stays a path */
+	leastSlope: number;
+	flatLength: number;
+	/** It goes up and down again by less than this: no stairs of their own on the way back */
+	dip: number;
+	/** What climbs less than this in all stays a path */
+	leastClimb: number;
+	/** The steps are at least so far above the highest land under them */
+	lift: number;
+	/** Where the land beside the middle is higher than that by more than this, the stairs end at it: they are narrower, down to `leastWidth` */
+	bank: number;
+	/** Foot of the sides, below the land */
+	foot: number;
+	/** Kept between the stairs and a wall; where less than `leastWidth` is left there are none */
+	toHouse: number;
+	leastWidth: number;
+	/** Kept from the edge of a road without a sidewalk */
+	toRoad: number;
+	/** In a built-up place the steps are concrete: so near to a house */
+	townReach: number;
+}
+
+export interface Stairs {
+	/** To be drawn with the fences; null where there are none. Its `far` is empty: in the distance the path below is all there is */
+	steps: StandingPiece | null;
+	/** Where one stands on them, for `createStairFinder`. Nine numbers each: x, z of four corners and the height above the sea, all in map units */
+	stands: Float32Array;
+	/** Of the ways with `highway=steps` on this tile: how many have a step anywhere, and how many stay a path because the land is level there */
+	built: number;
+	left: number;
+}
+
+/**
+ * The stairs of the map step by step (#174, docs/geometry.md). The land is not changed: each tread lies over the highest land below it and the
+ * sides go down into the slope. Nobody has to call it: the paths of `createMapObjects` stay as they are, below the steps.
+ * `map`: `polylines` without those that are up on a bridge, `areas` with the houses that are drawn. `getHeights`: on the land as it is changed
+ */
+export declare function createStairs(options: {
+	map: Pick<VectorFeatureCollection, 'polylines' | 'areas'>;
+	scale: number;
+	ground: GroundSettings;
+	getHeights: GetHeights;
+	/**
+	 * Map units in a meter of height, for `stands`, where the game takes another one for the height of its land than `scale`: on a hill of 300 m
+	 * the scale of a tile four levels up is some centimeters off. Left out: `scale`
+	 */
+	heightScale?: number;
+	/** Where houses made of parts stand, and what one measures: with one, the other is needed */
+	lots?: StreetLot[];
+	houseSize?: PartHouseSize;
+	rules?: Partial<StairRules>;
+}): Promise<Stairs>;
+export declare function getStairDefaults(): StairRules;
+/** How high one stands on the stairs of a tile at a place in it, null beside them. Of two over each other the higher one */
+export declare function createStairFinder(stands: Float32Array): (x: number, z: number) => number | null;
+
+/**
+ * Corners, junctions, painted lines, dividers and kerbs of the roads of a town. `mappedCrossings`: people cross where `crossings` of the map
+ * says (the reader gives them with `extras: ['crossings']`; their nodes have to be moved like all others), and only junctions without any
+ * get them by rule (#172). Without it, and where the map has none, all are made up by rule. Give `createLaneGraph` the same
+ */
+export declare function createRoadSurface(options: {
+	map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers; mappedCrossings?: boolean | Partial<CrossingRules>;
+}): RoadSurface;
 /** What a town in Taiwan has along its roads: sidewalks, red lines, drains, poles, lights, trees, pots, weeds and parked scooters */
 export declare function createStreet(options: StreetOptions): TilePart<GroundPiece | GroundMask | Thing>;
 
 /**
  * The lanes of the hard-paved roads and the ways from one to another, as the arrows and lines of `createRoadSurface` tell them. Without
- * motorways, unless they are asked for. Nothing is worked out before it is asked for. `drivesLeft`: traffic on the left
+ * motorways, unless they are asked for. Nothing is worked out before it is asked for. `drivesLeft`: traffic on the left. `mappedCrossings`:
+ * as the road surface was given it. Lanes end at the stop lines of junctions; they run on through a crossing between two junctions
  */
 export declare function createLaneGraph(options: {
-	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines'>; scale: number; drivesLeft?: boolean; motorways?: boolean | MotorwayLanes;
+	map: Pick<VectorFeatureCollection, 'nodes' | 'polylines' | 'crossings'>; scale: number; drivesLeft?: boolean; motorways?: boolean | MotorwayLanes;
+	mappedCrossings?: boolean | Partial<CrossingRules>;
 }): LaneGraph;
 /** Motorways and ramps in the lane graph. Sizes in meters */
 export interface MotorwayLanes {
