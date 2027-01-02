@@ -62,7 +62,7 @@ test('without numbers for them all is the concrete it was, to the last corner', 
 });
 
 test('the finer codes name what stands in for them, and the list of all codes stays', () => {
-	expect(Mapmoor.getFinerMaterials()).toEqual({ quay_concrete: 'concrete', breakwater_concrete: 'concrete', sea_wall: 'concrete_wall' });
+	expect(Mapmoor.getFinerMaterials()).toEqual({ quay_concrete: 'concrete', breakwater_concrete: 'concrete', sea_wall: 'concrete_wall', yellow_paint: 'red_paint' });
 	expect(names.includes('quay_concrete')).toBe(false);
 	expect(Object.values(Mapmoor.getFinerMaterials()).every((name: any) => names.includes(name))).toBe(true);
 });

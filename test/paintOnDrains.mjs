@@ -11,10 +11,10 @@ export const getScale = y => 1 / Math.cos(getLat(y) * Math.PI / 180);
 const polygons = inside("export {toArea, unite, intersect} from './tile3d/taiwan/polygons.ts'; export {getRings} from './tile3d/taiwan/polygons.ts';");
 const getSize = area => polygons.getRings(area).reduce((sum, ring) => sum + ring.slice(1).reduce((s, [x, z], i) => s + ring[i][0] * z - x * ring[i][1], 0) / 2, 0);
 
-/** What `createRoadSurface` and `createStreet` lay on the roads of a tile, each piece in meters */
-export async function layStreets(api, x, y, folder = new URL('fixtures/', import.meta.url), mappedCrossings = false) {
-	const data = new Uint8Array(readFileSync(new URL(`${x}_${y}.pbf`, folder))), scale = getScale(y), numbers = materialNumbers(api);
-	const map = await api.createVectorTileReader(async () => data.slice().buffer, mappedCrossings ? {extras: ['crossings']} : {}).getCollection({x, y, zoom: 16});
+/** What `createRoadSurface` and `createStreet` lay on the roads of a tile, each piece in meters. `reading`: more options of the reader, `tile`: another than the one of the folder */
+export async function layStreets(api, x, y, folder = new URL('fixtures/', import.meta.url), mappedCrossings = false, reading = {}, tile = null) {
+	const data = new Uint8Array(tile ?? readFileSync(new URL(`${x}_${y}.pbf`, folder))), scale = getScale(y), numbers = materialNumbers(api);
+	const map = await api.createVectorTileReader(async () => data.slice().buffer, {...mappedCrossings && {extras: ['crossings']}, ...reading}).getCollection({x, y, zoom: 16});
 	for (const node of [...map.nodes, ...map.crossings ?? [], ...map.polylines.flatMap(p => p.nodes), ...map.areas.flatMap(a => a.rings.flatMap(r => r.nodes))]) [node.x, node.y] = [Size - node.y, node.x];
 	const lines = api.createMapObjects({map, scale, ground: {materialNumbers: numbers}, hasRoadSurface: true}).lines;
 	const roadSurface = api.createRoadSurface({map, scale, materialNumbers: numbers, mappedCrossings});

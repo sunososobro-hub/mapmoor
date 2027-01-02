@@ -7,6 +7,7 @@
   bridges (#686)          layer bridge, zoom 16: every way of a road or railway with bridge=*, its OSM layer, width and bridge:structure (tin-apocalypse#1160)
   missing woods (#121)   layer woodFill, zoom 16: areas of type woodFill from the shapefile of -Dtiecuo.woodfill (woods.py), which are not in OpenStreetMap
   kinds of wood (#141)   layer woodType, zoom 16: areas of type woodType from the shapefile of -Dtiecuo.woodtypes (foresttypes.py); leafType is a name of src/forestTypes.ts
+  painted lines (#175)   layer kerbPaint, zoom 16: lines redLine and yellowLine and areas paintArea from the shapefiles of -Dtiecuo.kerblines and -Dtiecuo.kerbareas (kerbpaint.py)
   more tags (#155)       all with the values of OpenStreetMap, left out where it says nothing:
                          ref, name and sidewalk, sidewalk:both, :left, :right of the lines of layer highways
                          layer lodging, one point per hotel, guest house, ..., zoom 14
@@ -41,6 +42,11 @@ CALL = '''    if (WOOD_FILL.equals(sourceFeature.getSource())) {
 
     if (WOOD_TYPE.equals(sourceFeature.getSource())) {
       processWoodType(sourceFeature, features);
+      return;
+    }
+
+    if (KERB_LINES.equals(sourceFeature.getSource()) || KERB_AREAS.equals(sourceFeature.getSource())) {
+      processKerbPaint(sourceFeature, features);
       return;
     }
 
@@ -334,11 +340,27 @@ SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, Fea
     setCommonFeatureParams(feature, sourceFeature);
   }
 
-  private static Planetiler withWoods(Planetiler planetiler) {
-    for (var source : new String[]{WOOD_FILL, WOOD_TYPE}) {
-      var path = System.getProperty(source.equals(WOOD_FILL) ? "tiecuo.woodfill" : "tiecuo.woodtypes");
+  // Red and yellow lines along the roads, as cities have mapped them, and where all of them are known. A layer and types of their own
+  private static final String KERB_LINES = "kerbLines";
+  private static final String KERB_AREAS = "kerbAreas";
+
+  private static void processKerbPaint(SourceFeature sourceFeature, FeatureCollector features) {
+    boolean isLine = KERB_LINES.equals(sourceFeature.getSource());
+    var feature = (isLine ? features.line("kerbPaint") : features.polygon("kerbPaint"))
+      .setAttr("type", isLine ? sourceFeature.getTag("kind") : "paintArea");
+
+    setCommonFeatureParams(feature, sourceFeature);
+    // 19 m: a line lies up to 14 m from the edge of the road it belongs to, which may be on the tile next door
+    if (isLine) {
+      feature.setBufferPixels(8);
+    }
+  }
+
+  private static Planetiler withFiles(Planetiler planetiler) {
+    for (var source : new String[][]{{WOOD_FILL, "tiecuo.woodfill"}, {WOOD_TYPE, "tiecuo.woodtypes"}, {KERB_LINES, "tiecuo.kerblines"}, {KERB_AREAS, "tiecuo.kerbareas"}}) {
+      var path = System.getProperty(source[1]);
       if (path != null) {
-        planetiler.addShapefileSource(source, Path.of(path));
+        planetiler.addShapefileSource(source[0], Path.of(path));
       }
     }
     return planetiler;
@@ -347,12 +369,12 @@ SUPPLY = '''  private static void processSupply(SourceFeature sourceFeature, Fea
   @Override
   public void processFeature('''
 
-RUN = '''    withWoods(Planetiler.create(args)
+RUN = '''    withFiles(Planetiler.create(args)
       .setProfile(new StreetsProfile())
       .addOsmSource("osm", Path.of("data", "sources", "planet.osm.pbf"))
       .addShapefileSource("water", Path.of("data", "sources", "water-polygons-split-3857", "water_polygons.shp")))
 '''
-OLD_RUN = RUN.replace('withWoods(', '').replace('.shp")))', '.shp"))')
+OLD_RUN = RUN.replace('withFiles(', '').replace('.shp")))', '.shp"))')
 
 path = sys.argv[1]
 with open(path, encoding='utf-8') as f:

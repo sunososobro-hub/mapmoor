@@ -141,6 +141,8 @@ for (const {x, z, dx, dz} of lot.bays) { /* 格子中心，和車頭朝內停好
 
 ## 路邊誰在哪裡：水溝蓋、紅線、白線
 
+下面是猜的規則。有縣市圖資的地方（台北市）照圖資畫，有路緣石的漆在石頭上：[`kerb-paint.md`](kerb-paint.md)。
+
 #153。全部從路緣往路中間算，單位公尺。程式在 `src/tile3d/taiwan/roadEdge.ts`，後一個由前一個推出來，不寫死：
 
 | 東西 | 佔的範圍 | 怎麼來的 |
@@ -432,7 +434,7 @@ const find = map.createStairFinder(stands);   // find(x, z)：站在第幾階、
 | | `StreetHandler`：路邊的東西。電線桿和電線、人行道和水泥地、紅線、水溝蓋、號誌、路燈、樹、盆栽、雜草、停著的機車 |
 | | `townDensity`：這裡算不算市區 |
 | | `Grid`、`geometry`、`polygons`（clipper-lib）、`region` |
-| | 路面：`roadNetwork`、`networkRoads`、`roadShape`、`approach`（停止線在哪、哪條道往哪走）、`mappedCrossings`（斑馬線照圖還是照規則）、`junctionPaint`、`dividers`、`kerbs`、`redLines`、`gutters`、`roadEdge`（水溝蓋、紅線、白線各在哪）、`sidewalks`、`forecourts`、`bayPad` |
+| | 路面：`roadNetwork`、`networkRoads`、`roadShape`、`approach`（停止線在哪、哪條道往哪走）、`mappedCrossings`（斑馬線照圖還是照規則）、`junctionPaint`、`dividers`、`kerbs`、`redLines`、`edgePaint`（圖資的紅線、黃線對到哪條路緣）、`gutters`、`roadEdge`（水溝蓋、紅線、白線各在哪）、`sidewalks`、`forecourts`、`bayPad` |
 | | 車道圖：`laneGraph`、`laneData`（傳送、跟隔壁對上）；停車場：`parkingLot` |
 | | 站在路邊的東西：`roadSpace`、`keepOffRoads`、`trafficLights`、`roadside`、`streetTrees`、`pots`、`weeds`、`harbourScooters`、`banks`、`orchard`。輸出種類代號和座標，用哪個模型由遊戲決定 |
 | `src/tile3d/` | `utils`、`tileGrid`、`typedArrays`、`arrays`（Tin 的 `tile-processing/utils`） |

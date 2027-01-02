@@ -13,6 +13,7 @@ import {getCollectionFromVectorFeatures} from '../utils.ts';
 import type {FetchVectorTile} from './fetchVectorTile.ts';
 import {ExtraLayers, ExtraName} from '../extraLayers.ts';
 import {createForestTypes} from '../../forestTypes.ts';
+import {readKerbPaint} from '../../kerbPaint.ts';
 
 import {Tile as proto} from './pbf/vector_tile.cjs';
 
@@ -103,17 +104,20 @@ export const PBFTagTypesMap: TagTypesMap = {
 const WoodFill = 'woodFill';
 /** What kind of wood grows where (docs/forest-types.md). Older tiles have no such layer */
 const WoodType = 'woodType';
+/** Lines cities have painted along their roads (docs/kerb-paint.md). Older tiles have no such layer */
+const KerbPaint = 'kerbPaint';
 
 export default class PBFVectorFeatureProvider implements FeatureProvider<VectorFeatureCollection> {
 	/**
 	 * @param fetchTileData the bytes of a tile, null when there is none
 	 * @param options.filledWoods also read the woods OpenStreetMap does not have, as forests with `isFilled`. Left out: as if they were not there
 	 * @param options.forestTypes also say what kind of wood grows where, in `forestTypes` of the collection. Left out: as if nobody knew
+	 * @param options.kerbPaint also read the red and yellow lines a city has mapped, into `kerbPaint` of the collection. Left out: as if nobody knew
 	 * @param options.extras also read these layers, see `ExtraLayers`. Left out: as if they were not there, and no work
 	 */
 	public constructor(
 		private readonly fetchTileData: FetchVectorTile,
-		private readonly options: {filledWoods?: boolean; forestTypes?: boolean; extras?: ExtraName[]} = {}
+		private readonly options: {filledWoods?: boolean; forestTypes?: boolean; kerbPaint?: boolean; extras?: ExtraName[]} = {}
 	) {
 	}
 
@@ -132,7 +136,10 @@ export default class PBFVectorFeatureProvider implements FeatureProvider<VectorF
 		// Not among the areas: what is no forest there is taken for open ground
 		const forestTypes = vectorTile.layers.get(WoodType);
 
+		const kerbPaint = vectorTile.layers.get(KerbPaint);
+
 		vectorTile.layers.delete(WoodType);
+		vectorTile.layers.delete(KerbPaint);
 
 		const handlers = PBFVectorFeatureProvider.getVectorTileHandlers(vectorTile);
 		const features = PBFVectorFeatureProvider.getFeaturesFromHandlers(handlers);
@@ -140,6 +147,13 @@ export default class PBFVectorFeatureProvider implements FeatureProvider<VectorF
 
 		if (forestTypes) {
 			collection.forestTypes = PBFVectorFeatureProvider.getForestTypes(forestTypes, 40075016.68 / (1 << zoom));
+		}
+
+		if (kerbPaint) {
+			const shapes = kerbPaint.features.filter(({type}) => type !== VectorTile.FeatureType.Point)
+				.map(({tags, geometry}) => ({type: String(tags.type), lines: <[number, number][][]>geometry}));
+
+			collection.kerbPaint = readKerbPaint(shapes, 40075016.68 / (1 << zoom));
 		}
 
 		return collection;
@@ -173,6 +187,10 @@ export default class PBFVectorFeatureProvider implements FeatureProvider<VectorF
 
 		if (!this.options.forestTypes || types) {
 			obj.layers = obj.layers.filter(({name}) => name !== WoodType);
+		}
+
+		if (!this.options.kerbPaint || types) {
+			obj.layers = obj.layers.filter(({name}) => name !== KerbPaint);
 		}
 
 		const unasked = (<ExtraName[]>Object.keys(ExtraLayers))

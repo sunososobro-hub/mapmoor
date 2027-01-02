@@ -14,6 +14,9 @@ export interface KerbMesh {
 	normal: number[];
 }
 
+/** Triangles are added to the mesh for every segment of a line in this order, 6 vertices each: towards the road, away from it, on top */
+export const KerbFaces = ['road', 'back', 'top'] as const;
+
 /** The parts of closed lines for which `isWanted` says yes, asked for every few meters */
 export function getWantedLines(rings: Point[][], isWanted: (point: Point) => boolean): Point[][] {
 	const lines: Point[][] = [];
@@ -43,6 +46,31 @@ export function getWantedLines(rings: Point[][], isWanted: (point: Point) => boo
 	}
 
 	return lines;
+}
+
+/** As `getWantedLines` for one line, in meters along it */
+export function getWantedSpans(ring: Point[], isWanted: (point: Point) => boolean): [number, number][] {
+	const spans: [number, number][] = [];
+	let sum = 0;
+
+	for (let i = 1; i < ring.length; i++) {
+		const length = Math.hypot(ring[i][0] - ring[i - 1][0], ring[i][1] - ring[i - 1][1]);
+
+		for (const line of getWantedLines([[ring[i - 1], ring[i]]], isWanted)) {
+			const [from, to] = [line[0], line[line.length - 1]].map(([x, z]) => sum + Math.hypot(x - ring[i - 1][0], z - ring[i - 1][1]));
+			const last = spans[spans.length - 1];
+
+			if (last && from - last[1] < 1e-6) {
+				last[1] = to;
+			} else {
+				spans.push([from, to]);
+			}
+		}
+
+		sum += length;
+	}
+
+	return spans;
 }
 
 /** Along lines that have the road on their left, the kerb on the right of the line; `isInward` puts it on the left */
