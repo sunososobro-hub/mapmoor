@@ -13,6 +13,8 @@ interface Piece {
 	uvBuffer: Float32Array;
 	textureIdBuffer: Uint8Array;
 	idBuffer: Uint32Array;
+	/** Only read for shutters */
+	colorBuffer?: Uint8Array;
 }
 
 export interface WindowPlace {
@@ -82,6 +84,29 @@ export interface WallStrip {
 	height: number;
 }
 
+/** A rolling shutter that is painted on a front, whole as it is drawn: a model may take its place */
+export interface ShutterPlace {
+	piece: number;
+	/** The middle of its foot, on the panel, which stands a few centimeters off the wall; the lower end of the foot where it is slanted */
+	x: number;
+	y: number;
+	z: number;
+	rotation: number;
+	width: number;
+	/** From that lower end to the top, meters */
+	height: number;
+	/** So much higher the other end of the foot is: it follows the ground. Meters */
+	rise: number;
+	/** 0xRRGGBB */
+	color: number;
+	/** Free air in front, no more than was asked for */
+	out: number;
+	/** The lower end of the foot over the lowest ground in front. Meters */
+	lift: number;
+	/** A sign, a window or another shutter reaches over it */
+	isCrossed: boolean;
+}
+
 export interface WallPlaceOptions {
 	pieces: readonly Piece[];
 	scale: number;
@@ -111,6 +136,8 @@ export interface WallPlaceOptions {
 	};
 	/** How much bare wall a strip has to the left and the right of its place as seen from the street, and the free air in front, meters */
 	strip?: {left: number; right: number; out: number};
+	/** What is a rolling shutter, by its picture and color (0xRRGGBB). Without it no shutters are looked for */
+	isShutter?: (textureId: number, color: number) => boolean;
 }
 
 /** With less air than this in front of it a wall stands against the next house: nobody sees it. Meters */
@@ -141,6 +168,8 @@ const FrameUp = [0.19, 0.81];
 const OnWall = 0.02;
 /** So far over the highest windows that are asked for the walls are still read: what is beside a window counts. Meters */
 const AboveHighest = 6;
+/** Two triangles whose ends are so close together along the wall are one shutter. Map units */
+const SameEnd = 0.05;
 
 interface Wall {
 	line: WallLine;
@@ -158,12 +187,16 @@ interface Building {
 	sides: [ax: number, az: number, bx: number, bz: number, bottom: number, top: number, corners: number[][]][];
 	/** The others */
 	lids: number[][][];
+	/** Three corners of each */
+	shutters: {wall: Omit<Wall, 'vertices'>; color: number; corners: number[][]}[];
 	base: number;
 	top: number;
 }
 
-function readBuilding({positionBuffer: p, normalBuffer: n, uvBuffer, textureIdBuffer}: Piece, isWindow: (textureId: number) => boolean): Building {
-	const building: Building = {walls: [], sides: [], lids: [], base: Infinity, top: -Infinity};
+function readBuilding(
+	{positionBuffer: p, normalBuffer: n, uvBuffer, textureIdBuffer, colorBuffer}: Piece, {isWindow, isShutter}: WallPlaceOptions
+): Building {
+	const building: Building = {walls: [], sides: [], lids: [], shutters: [], base: Infinity, top: -Infinity};
 
 	for (let i = 0; i + 9 <= p.length; i += 9) {
 		const corners = [0, 3, 6].map(k => [p[i + k], p[i + k + 1], p[i + k + 2]]);
@@ -194,7 +227,10 @@ function readBuilding({positionBuffer: p, normalBuffer: n, uvBuffer, textureIdBu
 
 		const textureId = textureIdBuffer[i / 3];
 
-		if (length < 0.01 || !isWindow(textureId)) {
+		const color = isShutter && colorBuffer ? colorBuffer[i] << 16 | colorBuffer[i + 1] << 8 | colorBuffer[i + 2] : 0;
+		const isPanel = isShutter && colorBuffer ? isShutter(textureId, color) : false;
+
+		if (length < 0.01 || !isPanel && !isWindow(textureId)) {
 			continue;
 		}
 
@@ -208,6 +244,12 @@ function readBuilding({positionBuffer: p, normalBuffer: n, uvBuffer, textureIdBu
 		}
 
 		const [nx, nz] = [-dz, dx];
+
+		if (isPanel) {
+			building.shutters.push({wall: {line: [from[0], from[2], from[0] + dx, from[2] + dz], dx, dz, nx, nz}, color, corners});
+			continue;
+		}
+
 		const off = a[0] * nx + a[2] * nz;
 		let wall = building.walls.find(other => (
 			other.dx * dx + other.dz * dz > 0.99999 && Math.abs(other.line[0] * nx + other.line[1] * nz - off) < 0.03
@@ -387,7 +429,7 @@ function getReach(flat: Float64Array, from: number, to: number): [number, number
 
 /** Meters to the first thing in front of a window, in steps */
 function getOut(
-	plan: Plan, sides: Building['sides'], piece: number, {nx, nz}: Wall, ends: Point[], {bottom, top}: OpeningRect, scale: number, reach: number
+	plan: Plan, sides: Building['sides'], piece: number, {nx, nz}: Pick<Wall, 'nx' | 'nz'>, ends: Point[], {bottom, top}: OpeningRect, scale: number, reach: number
 ): number {
 	let free = reach;
 
@@ -630,6 +672,62 @@ function findWindows(
 	return {windows: places, balconies, strips};
 }
 
+/** The painted shutters of one building, each put together from its triangles. `lift` is from the foot of the walls */
+function findShutters(
+	{shutters, sides, walls, base}: Building, piece: number, plan: Plan, {scale, signs = [], reach = 1.2, isWindow}: WallPlaceOptions
+): ShutterPlace[] {
+	const panels: {wall: Omit<Wall, 'vertices'>; color: number; from: number; to: number; corners: [number, number][]}[] = [];
+
+	for (const {wall, color, corners} of shutters) {
+		const same = panels.find(({wall: {dx, dz, nx, nz, line: [x0, z0]}, color: other}) => (
+			other === color && dx * wall.dx + dz * wall.dz > 0.99999 && Math.abs((wall.line[0] - x0) * nx + (wall.line[1] - z0) * nz) < 0.03
+		))?.wall ?? wall;
+		const flat = corners.map(([x, y, z]): [number, number] => [(x - same.line[0]) * same.dx + (z - same.line[1]) * same.dz, y]);
+		const [from, to] = [Math.min(...flat.map(([s]) => s)), Math.max(...flat.map(([s]) => s))];
+		const panel = panels.find(other => other.wall === same && other.color === color && Math.abs(other.from - from) < SameEnd && Math.abs(other.to - to) < SameEnd);
+
+		if (panel) {
+			panel.corners.push(...flat);
+		} else {
+			panels.push({wall: same, color, from, to, corners: flat});
+		}
+	}
+
+	const getRect = ({from, to, corners}: typeof panels[number]): OpeningRect => {
+		const heights = corners.map(([, y]) => y);
+
+		return {from, to, bottom: Math.min(...heights), top: Math.max(...heights)};
+	};
+
+	return panels.map((panel): ShutterPlace => {
+		const {wall, color, from, to, corners} = panel;
+		const {line: [x0, z0], dx, dz, nx, nz} = wall;
+		const along = (x: number, z: number): number => (x - x0) * dx + (z - z0) * dz;
+		const isNear = (x: number, z: number): boolean => Math.abs((x - x0) * nx + (z - z0) * nz) < SignReach * scale;
+		const rect = getRect(panel);
+		const toPoint = (s: number): Point => [x0 + dx * s, z0 + dz * s];
+		const [x, z] = toPoint((from + to) / 2);
+		const feet = [from, to].map(end => Math.min(...corners.filter(([s]) => Math.abs(s - end) < SameEnd).map(([, y]) => y)));
+		const painted = walls.filter(other => other.dx * dx + other.dz * dz > 0.99999 && Math.abs((other.line[0] - x0) * nx + (other.line[1] - z0) * nz) < 0.1 * scale)
+			.flatMap(({vertices}) => findPaintedWindows(vertices.filter((_, i, all) => {
+				const first = i - i % 3;
+
+				return [0, 1, 2].some(k => all[first + k].position[1] < rect.top);
+			}), [x0 - nx * 0.04 * scale, z0 - nz * 0.04 * scale, x0 - nx * 0.04 * scale + dx, z0 - nz * 0.04 * scale + dz], isWindow));
+		const isCrossed = signs.some(sign => isNear(sign.x, sign.z) && isOverlapping(rect, {
+			from: along(sign.x, sign.z) - sign.width / 2 * scale, to: along(sign.x, sign.z) + sign.width / 2 * scale,
+			bottom: sign.y, top: sign.y + sign.height * scale
+		})) || painted.some(window => isOverlapping(window, rect)) ||
+			panels.some(other => other !== panel && other.wall === wall && isOverlapping(getRect(other), rect));
+
+		return {
+			piece, x, y: rect.bottom, z, rotation: Math.atan2(nx, nz), width: (to - from) / scale, height: (rect.top - rect.bottom) / scale,
+			rise: Math.abs(feet[0] - feet[1]) / scale, color, isCrossed, lift: (rect.bottom - base) / scale,
+			out: getOut(plan, sides, piece, wall, [from + 0.05, (from + to) / 2, to - 0.05].map(toPoint), rect, scale, reach)
+		};
+	});
+}
+
 /** The flat top of a building, and the grid along its longest wall on which places are looked for */
 interface Roof {
 	piece: number;
@@ -797,13 +895,14 @@ function findRooms(roof: Roof, plan: Plan, {scale, rooms = [], roomClear = 0.4}:
 
 export default async function findWallPlaces(
 	options: WallPlaceOptions
-): Promise<{windows: WindowPlace[]; roofs: RoofPlace[]; rooms: RoofRoom[]; balconies: BalconyPlace[]; strips: WallStrip[]}> {
-	const {pieces, scale, isWindow, outlines = [], getHeights, highest = Infinity} = options;
-	const buildings = pieces.map(piece => readBuilding(piece, isWindow));
+): Promise<{windows: WindowPlace[]; roofs: RoofPlace[]; rooms: RoofRoom[]; balconies: BalconyPlace[]; strips: WallStrip[]; shutters: ShutterPlace[]}> {
+	const {pieces, scale, outlines = [], getHeights, highest = Infinity} = options;
+	const buildings = pieces.map(piece => readBuilding(piece, options));
 	const plan = new Plan(buildings, outlines);
 	const windows: WindowPlace[] = [];
 	const balconies: BalconyPlace[] = [];
 	const strips: WallStrip[] = [];
+	const shutters = buildings.flatMap((building, i) => building.shutters.length ? findShutters(building, i, plan, options) : []);
 
 	buildings.forEach((building, i) => {
 		if (building.walls.length) {
@@ -820,14 +919,22 @@ export default async function findWallPlaces(
 	const roofs = tops.flatMap(roof => findRoofs(roof, plan, options));
 	const rooms = tops.filter(({piece, top}) => top <= buildings[piece].base + highest * scale).flatMap(roof => findRooms(roof, plan, options));
 
-	if (!getHeights || !windows.length) {
-		return {windows, roofs, rooms, balconies, strips};
+	if (!getHeights || !windows.length && !shutters.length) {
+		return {windows, roofs, rooms, balconies, strips, shutters};
 	}
 
 	const places = [...windows, ...strips];
-	const grounds = await getHeights(new Float64Array(places.flatMap(({x, z, rotation}) => [
+	// Of a shutter both ends of its foot
+	const feet = shutters.flatMap(({x, z, rotation, width}) => [-0.5, 0.5].map(side => ({
+		x: x + Math.cos(rotation) * side * width * scale, z: z - Math.sin(rotation) * side * width * scale, rotation
+	})));
+	const grounds = await getHeights(new Float64Array([...places, ...feet].flatMap(({x, z, rotation}) => [
 		x + Math.sin(rotation) * LeastOut * scale, z + Math.cos(rotation) * LeastOut * scale
 	])));
+
+	shutters.forEach((shutter, i) => {
+		shutter.lift = shutter.y / scale - Math.min(...grounds.slice(places.length + i * 2, places.length + i * 2 + 2));
+	});
 
 	windows.forEach((window, i) => window.lift = window.y / scale - grounds[i]);
 
@@ -837,7 +944,7 @@ export default async function findWallPlaces(
 	windows.forEach(({lift}, i) => lift >= LeastLift && numbers.set(i, numbers.size));
 
 	return {
-		windows: windows.filter((_, i) => numbers.has(i)), roofs, rooms,
+		windows: windows.filter((_, i) => numbers.has(i)), roofs, rooms, shutters,
 		balconies: balconies.filter(({window}) => numbers.has(window)).map(balcony => ({
 			...balcony, window: numbers.get(balcony.window), lift: balcony.y / scale - grounds[balcony.window]
 		})),

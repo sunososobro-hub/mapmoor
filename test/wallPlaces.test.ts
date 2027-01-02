@@ -264,6 +264,59 @@ describe('balconies and pipes', () => {
 	});
 });
 
+const isShutter = (id: number, color: number): boolean => names[id] === 'roof_metal' && values.Colors.shutter.includes(color);
+
+describe('shutters', () => {
+	const box = { x: 100, z: 100, w: 12, d: 8, h: 9.9 };
+
+	test('every painted shutter is given once, as large as it is drawn and before its wall', async () => {
+		const { shutters, pieces } = await ask([box, { x: 130, z: 100, w: 5, d: 8, h: 3.3, id: 8, windows: false }, { x: 150, z: 100, w: 5, d: 8, h: 3.3, id: 9 }], { isShutter });
+		let area = 0;
+
+		for (const { positionBuffer: p, textureIdBuffer: t, colorBuffer: c } of pieces) {
+			for (let i = 0; i < p.length; i += 9) {
+				if (isShutter(t[i / 3], c[i] << 16 | c[i + 1] << 8 | c[i + 2])) {
+					const [u, v] = [[3, 4, 5], [6, 7, 8]].map(ks => ks.map((k, n) => p[i + k] - p[i + n]));
+					area += Math.hypot(u![1]! * v![2]! - u![2]! * v![1]!, u![2]! * v![0]! - u![0]! * v![2]!, u![0]! * v![1]! - u![1]! * v![0]!) / 2;
+				}
+			}
+		}
+
+		// Three homes side by side in the first
+		assert.ok(shutters.filter(({ piece }: any) => piece === 0).length >= 3 && shutters.some(({ piece }: any) => piece === 2));
+		near(shutters.reduce((sum: number, { width, height }: any) => sum + width * height, 0), area / Scale / Scale, 0.05);
+
+		for (const { piece, x, z, y, rotation, width, height, rise, out, lift, isCrossed, color } of shutters.filter((s: any) => s.piece === 0)) {
+			const [nx, nz] = [Math.sin(rotation), Math.cos(rotation)];
+
+			assert.equal(piece, 0);
+			near(nx * (x / Scale - 106) + nz * (z / Scale - 104), Math.abs(nx) > 0.5 ? 6.04 : 4.04);
+			near(y / Scale, 0.08);
+			near(lift, 0.08);
+			near(rise, 0);
+			assert.ok(width > 1.5 && width <= 3.61 && height > 1.8 && height <= 4 && out >= 1.19 && !isCrossed && values.Colors.shutter.includes(color));
+		}
+	});
+
+	test('what is in the way is told, and nothing else changes', async () => {
+		const plain = await ask([box]);
+		const { shutters, ...others } = await ask([box], { isShutter });
+		assert.deepEqual(plain.shutters, []);
+		assert.deepEqual(others.windows, plain.windows);
+
+		const [first] = shutters, front = { x: first.x, z: first.z, width: 2, height: 0.5 };
+		const crossed = async (y: number): Promise<number> => (await ask([box], { isShutter, signs: [{ ...front, y }] })).shutters.filter((s: any) => s.isCrossed).length;
+		assert.equal(await crossed(first.y + (first.height - 0.2) * Scale), 1);
+		assert.equal(await crossed(first.y + first.height * Scale), 0);
+
+		const before = [[-9, 1.04], [9, 1.04], [9, 5], [-9, 5]].map(([along, out]) => [
+			first.x + (Math.cos(first.rotation) * along! + Math.sin(first.rotation) * (out! - 0.5)) * Scale,
+			first.z + (Math.cos(first.rotation) * (out! - 0.5) - Math.sin(first.rotation) * along!) * Scale
+		]);
+		assert.ok((await ask([box], { isShutter, outlines: [before] })).shutters.every((s: any) => s.out < 0.6));
+	});
+});
+
 /** Strictly, or with `slack` also on a seam between two triangles */
 const Inside = (x: number, z: number, t: number[][], slack = -1e-3): boolean => {
 	const sides = t.map((a, i) => { const b = t[(i + 1) % 3]!; return (b[0]! - a[0]!) * (z - a[2]!) - (b[2]! - a[2]!) * (x - a[0]!); });
@@ -283,12 +336,12 @@ describe('real tiles', () => {
 			}));
 			const getHeights = async (p: Float64Array): Promise<Float64Array> => Float64Array.from({ length: p.length / 2 }, (_, i) => Lands[land](p[i * 2], p[i * 2 + 1]));
 			const sizes = [{ width: 3.3, depth: 3.9 }, { width: 4.6, depth: 6 }];
-			const options = { pieces, scale, isWindow, signs, getHeights, rooms: sizes, balcony: { half: 1.5, bottom: 0.03, top: 2.7, out: 1.8 }, strip: { left: 0.2, right: 0.45, out: 0.6 } };
-			const began = performance.now(), { windows, roofs, rooms, balconies, strips } = await api.findWallPlaces(options), took = performance.now() - began;
+			const options = { pieces, scale, isWindow, signs, getHeights, rooms: sizes, balcony: { half: 1.5, bottom: 0.03, top: 2.7, out: 1.8 }, strip: { left: 0.2, right: 0.45, out: 0.6 }, isShutter };
+			const began = performance.now(), { windows, roofs, rooms, balconies, strips, shutters } = await api.findWallPlaces(options), took = performance.now() - began;
 
-			console.log(tile, land, pieces.length, 'buildings', windows.length, 'windows', roofs.length, 'roofs', balconies.length, 'balconies', strips.length, 'strips', Math.round(took), 'ms');
+			console.log(tile, land, pieces.length, 'buildings', windows.length, 'windows', roofs.length, 'roofs', balconies.length, 'balconies', strips.length, 'strips', shutters.length, 'shutters', Math.round(took), 'ms');
 			assert.ok(windows.length > 1000 && roofs.length > 50);
-			assert.deepEqual(await api.findWallPlaces(options), { windows, roofs, rooms, balconies, strips });
+			assert.deepEqual(await api.findWallPlaces(options), { windows, roofs, rooms, balconies, strips, shutters });
 			assert.ok(balconies.length > 100 && strips.length > 100);
 
 			const lids = pieces.map(({ positionBuffer: p }: any) => {
@@ -317,6 +370,15 @@ describe('real tiles', () => {
 					lids.forEach((all: number[][][], i: number) => assert.ok(i === b.piece || !all.some(t => t[0]![1]! > b.y + 0.1 && Inside(px, pz, t)), `${JSON.stringify(b)} is in ${i}`));
 				}
 			}
+
+			assert.ok(shutters.length > 100);
+
+			for (const s of shutters) {
+				assert.ok(s.width > 1 && s.width < 5.5 && s.height > 1.7 && s.height < 4.01 && s.rise < s.height, JSON.stringify(s));
+			}
+
+			const tell = (values: number[]): string => [0, 0.05, 0.25, 0.5, 0.75, 0.95, 1].map(q => [...values].sort((a, b) => a - b)[Math.round(q * (values.length - 1))]!.toFixed(2)).join(' ');
+			console.log(shutters.filter((s: any) => s.isCrossed).length, 'crossed', shutters.filter((s: any) => s.out < 0.3).length, 'shut in', shutters.filter((s: any) => s.rise > 0.15).length, 'slanted'); console.log(['width', 'height', 'rise', 'out', 'lift'].map(k => `${k}: ${tell(shutters.map((s: any) => s[k]))}`).join('\n'));
 
 			for (const r of roofs) {
 				assert.ok(lids[r.piece].some((t: number[][]) => Math.abs(t[0]![1]! - r.y) < 0.1 && Inside(r.x, r.z, t)));
