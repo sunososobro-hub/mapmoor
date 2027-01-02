@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "f775b6ad7a68237e",
+  "build": "18d95d6ef5672b96",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -122,6 +122,9 @@
     "getSurface",
     "getSurroundingRules",
     "getSurroundings",
+    "getTempleRules",
+    "getTempleTileTypes",
+    "getTempleTilesToAsk",
     "getTilesToAsk",
     "getToneSources",
     "getWaterMap",
@@ -143,6 +146,7 @@
     "loadLandHeights",
     "mapmoorInfo",
     "mappedDrainRule",
+    "markTemples",
     "mayStand",
     "measureLand",
     "moleRule",
@@ -179,9 +183,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 681102,
-      "gzip": 244097,
-      "sha256": "d6e6664ed14b3bda31b5eda28b92df75b2bf7c16bef47d4f6de26f668525dbd8"
+      "bytes": 686822,
+      "gzip": 246649,
+      "sha256": "a185a3c10d522acc3c2ded3b2c6652c2140bc3a7bb40fa4196b0f29a5ffe8b13"
     },
     "loader.js": {
       "bytes": 8946,
@@ -228,10 +232,15 @@
       "gzip": 756,
       "sha256": "e1e4918efbb5098f5926268cd8063560faa96662c5be9fbffc85b76013ce70c3"
     },
+    "places.d.ts": {
+      "bytes": 3093,
+      "gzip": 1318,
+      "sha256": "a593afff52cd027eaaca344c483fb7c5d51386c41666bfee7ce9a2a896da3f9a"
+    },
     "mapmoor.d.ts": {
-      "bytes": 772,
-      "gzip": 306,
-      "sha256": "c6242a67a6039fdd7ef958b04c152b5fb750dc44d56f0ebae544f8fa3fd50fdb"
+      "bytes": 801,
+      "gzip": 310,
+      "sha256": "dbb2d4872d4f997f0dc561ac60f9a4e2232813847af93ec20de0dfd0fe34c548"
     },
     "loader.d.ts": {
       "bytes": 3503,
