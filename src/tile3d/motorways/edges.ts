@@ -58,6 +58,8 @@ interface Place {
 	lines: [number, number];
 	paved: [number, number];
 	sides: [Side, Side];
+	/** The roadway beside it is so near because a ramp leaves or joins */
+	isNose: [boolean, boolean];
 }
 
 interface Side {
@@ -69,7 +71,8 @@ interface Side {
 }
 
 interface Strand {places: Place[]; id: number}
-interface Stretch {strand: Strand; i: number}
+/** `seen`: the last place that looked at it. `x`, `z` and `size`: its middle, and how far it reaches from there */
+interface Stretch {strand: Strand; i: number; seen: number; x: number; z: number; size: number}
 
 const Cell = 48;
 const getCell = (i: number, j: number): number => i * 0x4000000 + j;
@@ -77,8 +80,14 @@ const getCell = (i: number, j: number): number => i * 0x4000000 + j;
 const Weld = 1;
 /** Cosine: two carriageways go the same way, or against each other */
 const Parallel = 0.85;
+/** Meters past the end of a stretch that still count as beside it: at a bend no place falls between two */
+const Overhang = 2;
 /** Steps to find out where a barrier begins, each half of the one before */
 const Halvings = 6;
+/** Two barriers begin to come together where they are this many times further apart than where they are one */
+const Together = 1.4;
+/** Meters: two barriers nearer to each other than this are one */
+const LeastApart = 0.6;
 const Many = 250;
 const Sides: [1, -1] = [1, -1];
 
@@ -252,7 +261,7 @@ export default function *getMotorwayEdges(
 				places.push({
 					x, z, y: null, at: last ? last.at + Math.hypot(x - last.x, z - last.z) : 0, ux: 0, uz: 0, ox: 0, oz: 0, half, isOneWay, rooms: [...rooms],
 					isBridge: (flags & MotorwayFlags.Bridge) > 0, isLink: (flags & MotorwayFlags.Link) > 0,
-					lines, paved: wanted.map((w, side) => lines[side] + w) as [number, number], sides: [nobody(), nobody()]
+					lines, paved: wanted.map((w, side) => lines[side] + w) as [number, number], sides: [nobody(), nobody()], isNose: [false, false]
 				});
 			});
 		}
@@ -298,14 +307,16 @@ export default function *getMotorwayEdges(
 				return;
 			}
 
+			const stretch = {strand, i, seen: 0, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, size: Math.hypot(b.x - a.x, b.z - a.z) / 2};
+
 			for (let k = Math.floor(Math.min(a.x, b.x) / Cell); k <= Math.floor(Math.max(a.x, b.x) / Cell); k++) {
 				for (let j = Math.floor(Math.min(a.z, b.z) / Cell); j <= Math.floor(Math.max(a.z, b.z) / Cell); j++) {
 					const key = getCell(k, j);
 
 					if (cells.has(key)) {
-						cells.get(key).push({strand, i});
+						cells.get(key).push(stretch);
 					} else {
-						cells.set(key, [{strand, i}]);
+						cells.set(key, [stretch]);
 					}
 				}
 			}
@@ -316,58 +327,89 @@ export default function *getMotorwayEdges(
 	const between = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 	/** Another carriageway beside a place, at its height: how far its roadway is, and all that is said of it there */
-	interface Near {gap: number; isAgainst: boolean; strand: Strand; i: number; t: number; side: number; half: number; paved: number; isLink: boolean}
-	const findNear = (own: Strand, place: Place, found: [Near | null, Near | null]): boolean[] => {
-		const isCovered = [false, false];
-		const seen = new Set<Place>();
+	interface Near {gap: number; isAgainst: boolean; strand: Strand; i: number; t: number; side: number; half: number; isLink: boolean}
+	let looks = 0;
+	let around: {x: number; z: number; found: Stretch[]} = {x: Infinity, z: Infinity, found: []};
+	/** All that lies within `reach` of a place. The next place along the road is mostly so near that the same will do */
+	const getAround = ({x, z}: Place): Stretch[] => {
+		if (Math.abs(x - around.x) + Math.abs(z - around.z) < Cell / 2) {
+			return around.found;
+		}
 
-		for (let k = Math.floor((place.x - reach) / Cell); k <= Math.floor((place.x + reach) / Cell); k++) {
-			for (let j = Math.floor((place.z - reach) / Cell); j <= Math.floor((place.z + reach) / Cell); j++) {
-				for (const {strand, i} of cells.get(getCell(k, j)) ?? []) {
-					const [a, b] = [strand.places[i], strand.places[i + 1]];
+		const far = reach + Cell / 2;
 
-					// its own line is not beside it, unless it comes back to itself
-					if (seen.has(a) || strand === own && Math.abs(a.at - place.at) < reach * 4) {
-						continue;
-					}
+		around = {x, z, found: []};
+		looks++;
 
-					seen.add(a);
-
-					const [dx, dz] = [b.x - a.x, b.z - a.z];
-					const length = Math.hypot(dx, dz);
-					const t = ((place.x - a.x) * dx + (place.z - a.z) * dz) / (length * length);
-					const s = Math.min(1, Math.max(0, t));
-					const [px, pz] = [a.x + dx * s - place.x, a.z + dz * s - place.z];
-
-					if (Math.abs(between(a.y, b.y, s) - place.y) > rules.level * scale) {
-						continue;
-					}
-
-					const half = between(a.half, b.half, s);
-
-					for (const side of [0, 1]) {
-						const [ex, ez] = [place.ox * Sides[side] * place.half, place.oz * Sides[side] * place.half];
-						const r = Math.min(1, Math.max(0, ((place.x + ex - a.x) * dx + (place.z + ez - a.z) * dz) / (length * length)));
-
-						isCovered[side] ||= Math.hypot(a.x + dx * r - place.x - ex, a.z + dz * r - place.z - ez) < between(a.half, b.half, r);
-					}
-
-					const along = (dx * place.ux + dz * place.uz) / length;
-
-					if (Math.abs(along) < Parallel || t < -0.02 || t > 1.02) {
-						continue;
-					}
-
-					const right = px * place.ox + pz * place.oz;
-					const side = right > 0 ? 0 : 1;
-					const gap = Math.hypot(px, pz) - place.half - half;
-
-					if (!found[side] || gap < found[side].gap) {
-						const there = along > 0 === (side === 0) ? 1 : 0;
-
-						found[side] = {gap, isAgainst: along < 0, strand, i, t: s, side: there, half, paved: between(a.paved[there], b.paved[there], s) - half, isLink: a.isLink};
+		for (let k = Math.floor((x - far) / Cell); k <= Math.floor((x + far) / Cell); k++) {
+			for (let j = Math.floor((z - far) / Cell); j <= Math.floor((z + far) / Cell); j++) {
+				for (const stretch of cells.get(getCell(k, j)) ?? []) {
+					if (stretch.seen !== looks && (stretch.x - x) ** 2 + (stretch.z - z) ** 2 < (far + stretch.size) ** 2) {
+						stretch.seen = looks;
+						around.found.push(stretch);
 					}
 				}
+			}
+		}
+
+		return around.found;
+	};
+	const findNear = (own: Strand, place: Place, found: [Near | null, Near | null]): boolean[] => {
+		const isCovered = [false, false];
+
+		for (const stretch of getAround(place)) {
+			const {strand, i} = stretch;
+			const a = strand.places[i];
+			const b = strand.places[i + 1];
+
+			// its own line is not beside it, unless it comes back to itself
+			if (strand === own && Math.abs(a.at - place.at) < reach * 4) {
+				continue;
+			}
+
+			const [dx, dz] = [b.x - a.x, b.z - a.z];
+			const length = stretch.size * 2;
+			const t = ((place.x - a.x) * dx + (place.z - a.z) * dz) / (length * length);
+			const isPast = Math.max(-t, t - 1) * length > Overhang * scale;
+
+			// most are ahead or behind, further than any edge reaches
+			if (isPast && Math.max(-t, t - 1) * length > place.half * 1.5) {
+				continue;
+			}
+
+			const s = Math.min(1, Math.max(0, t));
+			const [px, pz] = [a.x + dx * s - place.x, a.z + dz * s - place.z];
+
+			// two roads on the ground are on one level, however steep it is between them
+			if ((place.isBridge || a.isBridge || b.isBridge) && Math.abs(between(a.y, b.y, s) - place.y) > rules.level * scale) {
+				continue;
+			}
+
+			const half = between(a.half, b.half, s);
+
+			const along = (dx * place.ux + dz * place.uz) / length;
+
+			// the two ways of a motorway stay apart, also where the map has them so near that they touch
+			for (const side of along < -Parallel ? [] : [0, 1]) {
+				const [ex, ez] = [place.ox * Sides[side] * place.half, place.oz * Sides[side] * place.half];
+				const r = Math.min(1, Math.max(0, ((place.x + ex - a.x) * dx + (place.z + ez - a.z) * dz) / (length * length)));
+
+				isCovered[side] ||= Math.hypot(a.x + dx * r - place.x - ex, a.z + dz * r - place.z - ez) < between(a.half, b.half, r);
+			}
+
+			if (isPast || Math.abs(along) < Parallel) {
+				continue;
+			}
+
+			const right = px * place.ox + pz * place.oz;
+			const side = right > 0 ? 0 : 1;
+			const gap = Math.hypot(px, pz) - place.half - half;
+
+			// one that lies on this roadway is not beside it
+			if (gap > (along < 0 ? -place.half : 0) && (!found[side] || gap < found[side].gap)) {
+				const there = along > 0 === (side === 0) ? 1 : 0;
+
+				found[side] = {gap, isAgainst: along < 0, strand, i, t: s, side: there, half, isLink: a.isLink};
 			}
 		}
 
@@ -399,6 +441,25 @@ export default function *getMotorwayEdges(
 	const barrier = rules.barrierOut * scale;
 
 	for (const {places} of strands) {
+		for (const side of [0, 1]) {
+			const isOver = places.map(place => place.y !== null && at.get(place).isCovered[side]);
+			const isNear = places.map((place, i) => {
+				const near = at.get(place).found[side];
+
+				return !isOver[i] && near && !near.isAgainst && near.gap < rules.nose * scale;
+			});
+
+			// from where the two roadways run into each other, both ways along
+			for (const way of Sides) {
+				let isFork = false;
+
+				for (let i = way > 0 ? 0 : places.length - 1; places[i]; i += way) {
+					isFork = isOver[i] || isFork && isNear[i];
+					places[i].isNose[side] ||= isFork;
+				}
+			}
+		}
+
 		const rooms = places.map((place): [number, number] => {
 			const {found, isCovered} = at.get(place);
 
@@ -434,13 +495,19 @@ export default function *getMotorwayEdges(
 				const [a, b] = [near.strand.places[near.i], near.strand.places[near.i + 1]];
 				const there = between(a.paved[near.side], b.paved[near.side], near.t) - near.half;
 				const free = near.gap - (place.paved[side] - place.half) - there;
+				const limit = (near.isAgainst ? rules.oneMedian : rules.oneBetween) * scale;
+				// where the two come together their barriers do too: how far apart they still are
+				const share = Math.min(1, Math.max(0, (free - limit) / (limit * (Together - 1))));
+				const apart = (free - barrier * 2) * share;
 
-				if (!near.isAgainst && near.gap < rules.nose * scale) {
+				if (place.isNose[side]) {
 					state = 'open';
-				} else if (free < (near.isAgainst ? rules.oneMedian : rules.oneBetween) * scale) {
+				} else if (apart < LeastApart * scale) {
 					state = strand.id < near.strand.id || strand === near.strand && place.at < a.at ? 'shared' : 'other';
 					// in the middle of what is free between them
 					out = place.paved[side] + free / 2;
+				} else {
+					out = place.paved[side] + (free - apart) / 2;
 				}
 			}
 
@@ -464,7 +531,7 @@ export default function *getMotorwayEdges(
 			ux: between(a.ux, b.ux, t), uz: between(a.uz, b.uz, t), ox: between(a.ox, b.ox, t), oz: between(a.oz, b.oz, t),
 			half: between(a.half, b.half, t), lines: pair(a.lines, b.lines), paved: pair(a.paved, b.paved),
 			rooms: [0, 1].map(s => a.rooms[s] === Joined || b.rooms[s] === Joined ? (t < 0.5 ? a : b).rooms[s] : between(a.rooms[s], b.rooms[s], t)) as [number, number],
-			sides: [nobody(), nobody()]
+			sides: [nobody(), nobody()], isNose: [a.isNose[0] || b.isNose[0], a.isNose[1] || b.isNose[1]]
 		};
 	};
 	const getKind = (place: Place, side: number): string => {
@@ -472,7 +539,11 @@ export default function *getMotorwayEdges(
 
 		return state === 'open' || state === 'other' ? '' : `${state} ${place.isBridge ? 'bridge' : isMedian ? 'median' : 'outer'} ${isMedian}`;
 	};
-	const toPoint = ({x, y, z, ox, oz}: Place, side: number, out: number): EdgePoint => [x + ox * Sides[side] * out, y, z + oz * Sides[side] * out];
+	const toPoint = ({x, y, z, ox, oz, isBridge}: Place, side: number, out: number): EdgePoint => {
+		const [px, pz] = [x + ox * Sides[side] * out, z + oz * Sides[side] * out];
+
+		return [px, isBridge ? y : getGround(px, pz) ?? y, pz];
+	};
 	const barriers: Barrier[] = [];
 	const shoulders: Shoulder[] = [];
 
@@ -519,15 +590,33 @@ export default function *getMotorwayEdges(
 						}
 					}
 
-					if (kind && low !== a) {
+					const [from, to] = [low.sides[side].state, high.sides[side].state];
+					const isJoining = from === 'own' && (to === 'shared' || to === 'other');
+					const isParting = to === 'own' && (from === 'shared' || from === 'other');
+
+					// two become one without a gap between them, and without a corner: slantwise from the place before
+					if (isJoining) {
+						put(high);
+					} else if (kind && low !== a) {
 						put(low);
 					}
+
+					const end = run[run.length - 1];
 
 					close();
 					kind = next;
 
-					if (kind && high !== b && getKind(high, side) === kind) {
-						put(high);
+					if (isParting) {
+						put(low);
+					} else if (kind) {
+						// only what it stands on is another
+						if (end && from === to) {
+							run.push(end);
+						}
+
+						if (high !== b && getKind(high, side) === kind) {
+							put(high);
+						}
 					}
 				} else if (!a) {
 					kind = next;

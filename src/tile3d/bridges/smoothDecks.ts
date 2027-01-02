@@ -54,11 +54,13 @@ const Touching = 0.5;
 /** Meters outside the end of a deck where the ground says how steep the road comes in */
 const Approach = 16;
 const Rounds = 14;
+/** Less than this over a limit is none */
+const Slack = 1e-6;
 const Cell = 40;
 const getCell = (i: number, j: number): number => i * 0x4000000 + j;
 
-/** A rule that only counts while it is broken: `at`, `by` and `wanted` as in a term, and the sum may not be less than `wanted` */
-interface Limit {term: Term; isOn: boolean}
+/** A rule that only counts while it is broken: the sum of the term may not be less, or more, than this. Which of the two it is now: -1, 1 or 0 */
+interface Limit {term: Term; least: number; most: number; side: number}
 
 /** Changes `height` of the motorways */
 export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generator<void> {
@@ -110,11 +112,12 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 			terms.push(term);
 		}
 	};
-	const limit = (parts: [number, number][], wanted: number, weight: number): void => {
-		const term = makeTerm(parts, wanted, weight);
+	const limit = (parts: [number, number][], least: number, most: number, weight: number): void => {
+		// what is known of the sum goes off both
+		const term = makeTerm(parts, 0, weight);
 
 		if (term) {
-			limits.push({term, isOn: false});
+			limits.push({term, least: least + term.wanted, most: most + term.wanted, side: 0});
 		}
 	};
 	const stiff = reach ** 4;
@@ -133,8 +136,8 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 		const least = Math.min(clearance, way - lost * early) - (most < clearance + lost ? lost * toTop * toTop * (1 - early) : 0);
 
 		add([[n, 1]], meters(n), wide);
-		limit([[n, 1]], grounds[n] / scale + Math.max(0, least), firm);
-		limit([[n, 1]], grounds[n] / scale, firm * 1000);
+		limit([[n, 1]], grounds[n] / scale + Math.max(0, least), Infinity, firm);
+		limit([[n, 1]], grounds[n] / scale, Infinity, firm * 1000);
 	}
 
 	yield;
@@ -148,11 +151,8 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 	/** How much the slope changes at n from a to b */
 	const bend = (parts: [number, number][], wide: number, share: number): void => {
 		add(parts, 0, stiff / wide * share);
-
-		for (const sign of [1, -1]) {
-			limit(parts.map(([n, by]) => [n, by * sign]), -wide / minRadius * 0.95, stiff / wide * 300);
-			limit(parts.map(([n, by]) => [n, by * sign]), -wide / leastRadius, stiff / wide * 1e6);
-		}
+		limit(parts, -wide / minRadius * 0.95, wide / minRadius * 0.95, stiff / wide * 300);
+		limit(parts, -wide / leastRadius, wide / leastRadius, stiff / wide * 1e6);
 	};
 
 	nodes.forEach(({x, z, links}, n) => {
@@ -189,8 +189,7 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 		if (kinds[e] > 0 && height[a] !== null && height[b] !== null) {
 			const by = scale / length;
 
-			limit([[a, by], [b, -by]], -steepest, stiff * by * 3);
-			limit([[a, -by], [b, by]], -steepest, stiff * by * 3);
+			limit([[a, by], [b, -by]], -steepest, steepest, stiff * by * 3);
 		}
 	});
 
@@ -303,6 +302,7 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 
 	yield;
 
+	const seenBy = new Int32Array(edges.length).fill(-1);
 	const besides: {n: number; e: number; t: number; share: number}[][] = [];
 
 	for (const n of free) {
@@ -311,11 +311,16 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 		const wide = Math.max(...links.map(({edge}) => edges[edge].half));
 		const size = Cell * scale;
 		const far = reachOf(wide);
-		const found = new Set<number>();
+		const found: number[] = [];
 
 		for (let i = Math.floor((x - far) / size); i <= Math.floor((x + far) / size); i++) {
 			for (let j = Math.floor((z - far) / size); j <= Math.floor((z + far) / size); j++) {
-				cells.get(getCell(i, j))?.forEach(e => found.add(e));
+				cells.get(getCell(i, j))?.forEach(e => {
+					if (seenBy[e] !== n) {
+						seenBy[e] = n;
+						found.push(e);
+					}
+				});
 			}
 		}
 
@@ -350,7 +355,7 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 				if (apartNow > 0) {
 					const sign = mine > layer ? 1 : -1;
 
-					limit([[n, sign], [a, -sign * (1 - foot.t)], [b, -sign * foot.t]], Math.min(perLayer, apartNow), firm * 4);
+					limit([[n, sign], [a, -sign * (1 - foot.t)], [b, -sign * foot.t]], Math.min(perLayer, apartNow), Infinity, firm * 4);
 				}
 			}
 		}
@@ -387,28 +392,44 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 		}
 	}
 
-	const solver = new Solver(free.length, [...terms, ...limits.map(({term}) => term)]);
+	const all = limits.map(({term}) => term).concat(terms);
+	const solver = new Solver(free.length, all);
 	let tops: Float64Array = null;
 
 	yield;
 
 	for (let round = 0; round < Rounds; round++) {
-		tops = yield* solver.solve([...terms, ...limits.filter(({isOn}) => isOn).map(({term}) => term)]);
+		const now = terms.slice();
+
+		for (const {term, side} of limits) {
+			if (side) {
+				now.push(term);
+			}
+		}
+
+		tops = yield* solver.solve(now);
 
 		let changes = 0;
 
 		for (const one of limits) {
-			const {at, by, wanted} = one.term;
-			const sum = at.reduce((all, i, k) => all + tops[i] * by[k], 0);
-			const isOn = sum < wanted - 1e-7;
+			const {at, by} = one.term;
+			let sum = 0;
 
-			changes += isOn === one.isOn ? 0 : 1;
-			one.isOn = isOn;
+			for (let i = 0; i < at.length; i++) {
+				sum += tops[at[i]] * by[i];
+			}
+
+			const side = sum < one.least - Slack ? -1 : sum > one.most + Slack ? 1 : 0;
+
+			if (side !== one.side) {
+				changes++;
+				one.side = side;
+				one.term.wanted = side < 0 ? one.least : one.most;
+			}
 		}
 
 		yield;
 
-		(globalThis as any).ROUNDS = round;
 		if (!changes) {
 			break;
 		}

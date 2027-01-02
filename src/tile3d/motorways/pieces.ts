@@ -30,7 +30,8 @@ const LeastHeadroom = 4.5;
 const Cell = 40;
 const getCell = (i: number, j: number): number => i * 0x4000000 + j;
 
-interface Wall {ax: number; ay: number; bx: number; by: number; of: Area | null; road: number}
+/** A side of a house (`of`), or the middle of a road: half its width, and its level */
+interface Wall {ax: number; ay: number; bx: number; by: number; of: Area | null; road: number; level: number}
 
 /** Where the line goes through the tile, as shares of each stretch */
 function *clip(nodes: Point[], size: number): Generator<{points: Point[]; isCutAtStart: boolean; isCutAtEnd: boolean}> {
@@ -110,7 +111,8 @@ export default function getMotorwayPieces(
 	const layers = new Map(bridges.map(({osmReference, descriptor}) => [osmReference?.id, (descriptor as {bridgeLayer?: number}).bridgeLayer || 1]));
 	const roads = polylines.filter(line => line.descriptor.type === 'path' && line.nodes.length > 1 && !isMotorway(line));
 	const reach = (Math.max(rules.outerShoulder, rules.innerShoulder) + rules.room) * scale;
-	const raised = new Map([...motorways, ...roads].map(line => [line, isRaised(line)]));
+	/** The layer of its bridge, 0 on the ground: only what has the same is in its way */
+	const levels = new Map([...motorways, ...roads].map(line => [line, isRaised(line) ? layers.get(line.osmReference?.id) ?? 1 : 0]));
 	const cells = new Map<number, Wall[]>();
 	const put = (wall: Wall, more: number): void => {
 		for (let i = Math.floor((Math.min(wall.ax, wall.bx) - more) / Cell); i <= Math.floor((Math.max(wall.ax, wall.bx) + more) / Cell); i++) {
@@ -125,8 +127,6 @@ export default function getMotorwayPieces(
 			}
 		}
 	};
-	const isLifted = new Map<Wall, boolean>();
-
 	for (const area of areas) {
 		const {type, buildingRoofOnly, buildingMinHeight} = area.descriptor;
 
@@ -135,7 +135,7 @@ export default function getMotorwayPieces(
 				nodes.forEach((b, i) => {
 					const a = nodes[i - 1] ?? nodes[nodes.length - 1];
 
-					put({ax: a.x, ay: a.y, bx: b.x, by: b.y, of: area, road: 0}, 0);
+					put({ax: a.x, ay: a.y, bx: b.x, by: b.y, of: area, road: 0, level: 0}, 0);
 				});
 			}
 		}
@@ -145,10 +145,7 @@ export default function getMotorwayPieces(
 		const half = (line.descriptor.width || 2) / 2 * scale;
 
 		line.nodes.slice(1).forEach((b, i) => {
-			const wall = {ax: line.nodes[i].x, ay: line.nodes[i].y, bx: b.x, by: b.y, of: null as Area | null, road: half};
-
-			isLifted.set(wall, raised.get(line));
-			put(wall, half);
+			put({ax: line.nodes[i].x, ay: line.nodes[i].y, bx: b.x, by: b.y, of: null, road: half, level: levels.get(line)}, half);
 		});
 	}
 
@@ -156,7 +153,7 @@ export default function getMotorwayPieces(
 	 * From a place on the edge of the road straight out: how far to the next house or road
 	 * @param within meters along the road that this place stands for, to both sides
 	 */
-	const getRoom = (x: number, y: number, ux: number, uy: number, side: number, half: number, within: number, isUp: boolean): number => {
+	const getRoom = (x: number, y: number, ux: number, uy: number, side: number, half: number, within: number, level: number): number => {
 		const [ox, oy] = [-uy * side, ux * side];
 		const [ex, ey] = [x + ox * half, y + oy * half];
 		const near = new Set<Wall>();
@@ -169,7 +166,7 @@ export default function getMotorwayPieces(
 		}
 
 		for (const wall of near) {
-			if (wall.of ? isInside(wall.of, x, y) : isLifted.get(wall) !== isUp) {
+			if (wall.of ? isInside(wall.of, x, y) : wall.level !== level) {
 				continue;
 			}
 
@@ -216,8 +213,8 @@ export default function getMotorwayPieces(
 	for (const line of motorways) {
 		const {width, lanesForward = 1, lanesBackward = 1, roadClass} = line.descriptor;
 		const half = (width || 6) / 2 * scale;
-		const isUp = raised.get(line);
-		const kind = (rules.links.includes(roadClass) ? MotorwayFlags.Link : 0) | (isUp ? MotorwayFlags.Bridge : 0);
+		const level = levels.get(line);
+		const kind = (rules.links.includes(roadClass) ? MotorwayFlags.Link : 0) | (level ? MotorwayFlags.Bridge : 0);
 
 		for (const {points, isCutAtStart, isCutAtEnd} of clip(line.nodes, size)) {
 			if (points.length < 2) {
@@ -226,7 +223,7 @@ export default function getMotorwayPieces(
 
 			const places: number[] = [];
 			const add = (x: number, y: number, ux: number, uy: number, within: number): void => {
-				places.push(x, y, getRoom(x, y, ux, uy, 1, half, within, isUp), getRoom(x, y, ux, uy, -1, half, within, isUp));
+				places.push(x, y, getRoom(x, y, ux, uy, 1, half, within, level), getRoom(x, y, ux, uy, -1, half, within, level));
 			};
 
 			points.slice(1).forEach((b, i) => {
@@ -242,7 +239,7 @@ export default function getMotorwayPieces(
 
 			out.push(
 				kind | (isCutAtStart ? MotorwayFlags.CutStart : 0) | (isCutAtEnd ? MotorwayFlags.CutEnd : 0), half, lanesForward, lanesBackward,
-				isUp ? layers.get(line.osmReference?.id) ?? 1 : 0, places.length / PerPoint, ...places
+				level, places.length / PerPoint, ...places
 			);
 		}
 	}
