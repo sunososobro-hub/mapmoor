@@ -19,7 +19,7 @@ export type ExtraType = typeof ExtraLayers[ExtraName]['type'];
 const Fields: Record<ExtraType, Record<string, string>> = {
 	landUse: {landuse: 'landUse'},
 	park: {},
-	placeOfWorship: {religion: 'religion'},
+	placeOfWorship: {religion: 'religion', name: 'name'},
 	lodging: {tourism: 'tourism', name: 'name', 'name:en': 'nameEn', brand: 'brand', 'brand:en': 'brandEn', operator: 'operator'},
 	crossing: {crossing: 'crossing', 'crossing:markings': 'crossingMarkings'},
 	gate: {barrier: 'barrier'},

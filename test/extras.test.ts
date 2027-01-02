@@ -28,7 +28,7 @@ const Old: [string, 1 | 2 | 3, Tags][] = [['barriers', 2, {type: 'wall'}], road(
 const New: [string, 1 | 2 | 3, Tags][] = [
 	['landUse', 3, {type: 'landUse', landuse: 'retail', osmId: 7, osmType: 1}],
 	['park', 3, {type: 'park'}],
-	['worship', 3, {type: 'placeOfWorship', religion: 'taoist'}],
+	['worship', 3, {type: 'placeOfWorship', religion: 'taoist', name: '保安宮'}],
 	['crossing', 1, {type: 'crossing', crossing: 'marked', 'crossing:markings': 'zebra'}],
 	['gate', 1, {type: 'gate', barrier: 'lift_gate', osmId: 5158063933, osmType: 0}],
 	['retainingWall', 2, {type: 'retainingWall', height: 2.5}],
@@ -58,7 +58,7 @@ test('each of them comes under its own name, and never among what is drawn', asy
 	assert.deepEqual(said, {
 		landUses: [{type: 'landUse', landUse: 'retail'}],
 		parks: [{type: 'park'}],
-		worship: [{type: 'placeOfWorship', religion: 'taoist'}],
+		worship: [{type: 'placeOfWorship', religion: 'taoist', name: '保安宮'}],
 		crossings: [{type: 'crossing', crossing: 'marked', crossingMarkings: 'zebra'}],
 		gates: [{type: 'gate', barrier: 'lift_gate'}],
 		retainingWalls: [{type: 'retainingWall', height: 2.5}],

@@ -73,7 +73,7 @@ OSM = '''<?xml version="1.0" encoding="UTF-8"?>
  <node id="152" version="1" lat="25.0024" lon="121.0045"><tag k="barrier" v="lift_gate"/></node>
  <node id="153" version="1" lat="25.0026" lon="121.0045"><tag k="barrier" v="bollard"/></node>
  <node id="154" version="1" lat="25.0028" lon="121.0045"><tag k="tourism" v="guest_house"/><tag k="name" v="try-inn"/></node>
- <node id="155" version="1" lat="25.0030" lon="121.0045"><tag k="amenity" v="place_of_worship"/><tag k="religion" v="taoist"/></node>
+ <node id="155" version="1" lat="25.0030" lon="121.0045"><tag k="amenity" v="place_of_worship"/><tag k="religion" v="taoist"/><tag k="name" v="try-temple"/></node>
  <node id="156" version="1" lat="25.0032" lon="121.0045"><tag k="tourism" v="viewpoint"/></node>
  <way id="15" version="1"><nd ref="9"/><nd ref="10"/><nd ref="11"/><nd ref="9"/><tag k="leisure" v="marina"/><tag k="natural" v="water"/><tag k="seamark:type" v="harbour"/></way>
  <way id="16" version="1"><nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="12"/><tag k="man_made" v="breakwater"/></way>
@@ -117,7 +117,7 @@ WOODS = {('woodFill', 'woodFill', None), ('woodType', 'woodType', 'bamboo'), ('w
 # the layers of #155: (layer, MVT geometry: 1 point, 2 line, 3 area) -> osmId: all it says beside type, osmId and osmType. Nothing else: not the
 # retaining wall by the sea (204, in seaBarrier), not a bollard (153) nor a viewpoint (156)
 EXTRAS = {('landUse', 3): {220: {'landuse': 'retail'}}, ('park', 3): {221: {}},
-          ('worship', 1): {155: {'religion': 'taoist'}}, ('worship', 3): {222: {}},
+          ('worship', 1): {155: {'religion': 'taoist', 'name': 'try-temple'}}, ('worship', 3): {222: {}},
           ('crossing', 1): {150: {'crossing': 'marked', 'crossing:markings': 'zebra'}, 151: {}}, ('gate', 1): {152: {'barrier': 'lift_gate'}},
           ('retainingWall', 2): {205: {}, 224: {'height': 2.5}},
           ('lodging', 1): {154: {'tourism': 'guest_house', 'name': 'try-inn'}, 223: {'tourism': 'hotel'}}}
