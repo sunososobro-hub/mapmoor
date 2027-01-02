@@ -62,6 +62,26 @@ describe('map objects', () => {
 		assert.doesNotThrow(() => make('helipad'));
 	});
 
+	test('motorways and their ramps are marked in their U when the game asks for it, and nothing else changes', () => {
+		const classes = ['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'residential'];
+		const polylines = classes.map((roadClass, i) => {
+			const road = street([100, 100 + i * 50], [300, 100 + i * 50]);
+
+			return { ...road, descriptor: { ...road.descriptor, roadClass, lanesForward: 2, lanesBackward: 0, isRoadwayMarked: true } };
+		});
+		const make = (more: object): GroundPiece[] => (api.createMapObjects({ map: town({ polylines }), scale: 1, ground: { materialNumbers: numbers }, ...more })
+			.lines.getFeatures() as GroundPiece[]).filter(({ uvBuffer }) => uvBuffer);
+		const [plain, marked] = [make({}), make({ markMotorways: true })];
+		const getSeeds = (pieces: GroundPiece[]): number[][] => pieces.map(({ uvBuffer }) =>
+			[...new Set([...uvBuffer].filter((_, i) => i % 2 === 0).map(u => Math.floor(Math.floor(u / 3) / 81)))]);
+
+		assert.deepEqual(make({ markMotorways: false }), plain);
+		assert.deepEqual(getSeeds(plain), [[1], [1], [1], [1], [1], [1]]);
+		assert.deepEqual(getSeeds(marked), [[16], [16], [1], [1], [1], [1]]);
+		assert.deepEqual(marked.slice(2), plain.slice(2));
+		marked.forEach((piece, i) => assert.deepEqual({ ...piece, uvBuffer: null }, { ...plain[i], uvBuffer: null }));
+	});
+
 	test('the game picks the material of one road', () => {
 		const { lines } = api.createMapObjects({ map: town({ polylines: crossing.slice(0, 1) }), scale: 1, ground: { materialNumbers: numbers, choices: { 'way/9': 'grass' } } });
 		const [road] = lines.getFeatures() as GroundPiece[];
