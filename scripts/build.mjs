@@ -1,7 +1,7 @@
 // src/ -> dist/, which is committed because the CDN serves it from the commit. `--check` fails if dist/ is out of date.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'; import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { gzipSync } from 'node:zlib'; import vm from 'node:vm';
-import { build } from 'esbuild'; import { FILES, sha256 } from './files.mjs';
+import { build } from 'esbuild'; import { minify } from 'terser'; import { FILES, sha256 } from './files.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url)), dist = path.join(root, 'dist'), check = process.argv.includes('--check');
 const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')), Blank = '0'.repeat(16);
 const banner = what => `/* mapmoor ${version} ${what} | MIT (c) 2026 sunososobro-hub | https://github.com/sunososobro-hub/mapmoor | see NOTICE | built from src/, do not edit */`;
@@ -14,10 +14,12 @@ const slimClipper = { name: 'slim-clipper', setup(b) { b.onLoad({ filter: /clipp
 }); } };
 const bundle = async (entry, options) => (await build({ plugins: [slimClipper], entryPoints: [path.join(root, 'src', entry)], bundle: true, write: false, target: 'es2020', charset: 'utf8', legalComments: 'inline', logLevel: 'warning', absWorkingDir: root, ...options })).outputFiles[0].text;
 const out = {};
-const blank = await bundle('mapmoor.ts', { format: 'iife', globalName: 'Mapmoor', minify: true, banner: { js: banner('code') }, define: { __VERSION__: JSON.stringify(version), __BUILD__: JSON.stringify(Blank) } });
-if (blank.split(Blank).length !== 2) throw new Error('the build number has to appear once in the code');
+// terser finds what esbuild leaves over: 7% less to download (#201: the limit of what a game downloads). Nothing that could change a number is allowed to it
+const squeeze = async (text, preamble) => (await minify(text, { ecma: 2020, compress: { passes: 2 }, format: { comments: 'some', preamble, ecma: 2020 } })).code + '\n';
+const blank = await squeeze(await bundle('mapmoor.ts', { format: 'iife', globalName: 'Mapmoor', minify: true, define: { __VERSION__: JSON.stringify(version), __BUILD__: JSON.stringify(Blank) } }), banner('code'));
+if (blank.split(JSON.stringify(Blank)).length !== 2) throw new Error('the build number has to appear once in the code');   // with its quotes: 2 ** 64 has as many zeros
 const id = sha256(blank).slice(0, 16);
-out['mapmoor.js'] = blank.replace(Blank, id);
+out['mapmoor.js'] = blank.replace(JSON.stringify(Blank), JSON.stringify(id));
 out['loader.js'] = await bundle('loader.ts', { format: 'esm', banner: { js: banner('loader') } });
 if (!out['loader.js'].includes('webpackIgnore')) throw new Error('loader.js lost the webpackIgnore comment');
 const types = mkdtempSync(path.join(tmpdir(), 'mapmoor-'));
