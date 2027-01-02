@@ -39,6 +39,8 @@
 | `gates` | `gate` | 點 | `barrier` |
 | `retainingWalls` | `retainingWall` | 線 | `height`，沒標就沒有，不補預設高度 |
 
+`worship`、`parks` 怎麼用看 [`temples-and-parks.md`](temples-and-parks.md)。
+
 要再加一種：`profile.py` 加圖層，`src/vector/extraLayers.ts` 加一行，型別寫在 `src/vector.d.ts` 和 `features/extras.ts`。
 
 ## 比對

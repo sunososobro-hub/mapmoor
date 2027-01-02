@@ -6,6 +6,9 @@ import type Tile3DExtrudedGeometry from '../../src/tile3d/features/Tile3DExtrude
 import type {BuildingSettings} from '../../src/tile3d/handlers/VectorAreaHandler.ts';
 import type {BuildingColors} from '../../src/tile3d/taiwan/gameValues.ts';
 import * as parts from '../../src/tile3d/buildingParts.ts';
+import type * as Places from '../../src/places.d.ts';
+import type {createParks, ParkRules} from '../../src/tile3d/parks.ts';
+import type {TempleRules} from '../../src/tile3d/temples.ts';
 
 type Same<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false;
 export const names: Same<InCode, Public.BuildingMaterial> = true;
@@ -18,3 +21,8 @@ export const piece: Tile3DExtrudedGeometry extends Public.BuildingPiece ? true :
 type Takes<Name extends keyof typeof parts> = Omit<Parameters<(typeof Public)[Name]>[0], 'map' | 'drawnAreas'> extends Omit<Parameters<(typeof parts)[Name]>[0], 'map' | 'drawnAreas'> ? true : false;
 export const takes: {[Name in keyof typeof parts]: Takes<Name>} = {planTown: true, createAreas: true, createJunctions: true, createHouses: true};
 export const lots: ReturnType<typeof parts.planTown>['lots'] extends Public.HouseLot[] ? true : false = true;
+
+export const temples: Same<TempleRules, Places.TempleRules> = true;
+export const parks: Places.ParkRules extends ParkRules ? true : false = true;
+export const parkNames: Same<keyof ParkRules, keyof Places.ParkRules> = true;
+export const parkGives: Same<keyof ReturnType<typeof createParks>, keyof Places.Parks> = true;
