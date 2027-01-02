@@ -44,6 +44,40 @@ export interface ShopSignShape {
 	/** Meters above the foot of the model */
 	boardBottom: number;
 	boardTop: number;
+	/**
+	 * Optional: the highest point of each model, above its foot, with all that stands over the board (a blade sign): one for each of `count`.
+	 * When given, no sign ends higher than its wall: a shop takes the next one in the list that fits there, or none (#143)
+	 */
+	tops?: readonly number[];
+}
+
+/** Throws where `tops` is not one height for each sign: a sign without one would never hang anywhere, without a word */
+export function checkSignShape(shape: ShopSignShape | undefined): void {
+	const {count, boardTop, tops} = shape ?? <Partial<ShopSignShape>>{};
+
+	if (tops && !(tops.length === count && Array.from(tops).every(top => top >= boardTop && top < Infinity))) {
+		throw new Error(`The game's shop signs need ${count} tops, none under the board`);
+	}
+}
+
+/**
+ * The sign that hangs where `wanted` was to hang: that one, or the next in the list which ends under the top of the wall. Null where none does.
+ * `room`: from the foot of the model to the top of the wall, in meters of the model
+ */
+export function fitSign({count, tops}: ShopSignShape, wanted: number, room: number): number | null {
+	if (!tops) {
+		return wanted;
+	}
+
+	for (let i = 0; i < count; i++) {
+		const sign = (wanted + i) % count;
+
+		if (tops[sign] <= room + 1e-6) {
+			return sign;
+		}
+	}
+
+	return null;
 }
 
 const isColor = (value: unknown): boolean => Number.isInteger(value) && <number>value >= 0 && <number>value <= 0xffffff;

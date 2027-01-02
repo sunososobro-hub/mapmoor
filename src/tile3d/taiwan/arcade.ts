@@ -1,6 +1,6 @@
 import type {Point} from './shopFront.ts';
 import SeededRandom from '../../math/SeededRandom.ts';
-import type {ShopSignShape} from './gameValues.ts';
+import {fitSign, type ShopSignShape} from './gameValues.ts';
 
 // Arcades (騎樓) and shop signs for the townhouses drawn on the map (#181): the ground floor steps back from the road,
 // the upper floors stay on pillars. Sizes are in meters; x and z of points are in map units (meters times the Mercator scale)
@@ -187,13 +187,19 @@ export default function getArcade(
 
 		for (let k = 0; k < bays; k++) {
 			const [x, z] = at((k + 0.5) * length / bays, 0);
+			const y = ceiling - (signShape.boardBottom + BoardDrop) * size;
+			const sign = fitSign(signShape, (first + k * 5) % signShape.count, (wallTop - y) / size);
+
+			if (sign === null) {
+				continue;
+			}
 
 			signs.push({
 				x, z,
-				y: ceiling - (signShape.boardBottom + BoardDrop) * size,
+				y,
 				rotation: Math.atan2(normal[0], normal[1]),
 				scale: size,
-				sign: (first + k * 5) % signShape.count
+				sign
 			});
 		}
 	}
