@@ -61,7 +61,7 @@ jobs:
           . tools/map/new.sh
           node --max-old-space-size=8000 tools/map/sizes.mjs live.pmtiles map.pmtiles "${NEW_GROUPS[@]}" --out "$GITHUB_STEP_SUMMARY"
           if [ "$(jq -r .timestamp live.json)" = "$(cat timestamp.txt)" ]; then
-            node --max-old-space-size=8000 tools/map/compare.mjs live.pmtiles map.pmtiles --title '線上版 → 這次切的' --layer bridge --may-differ water:500 --new-key "$NEW_KEYS" --new-layer "$NEW_LAYERS" --out "$GITHUB_STEP_SUMMARY"
+            node --max-old-space-size=8000 tools/map/compare.mjs live.pmtiles map.pmtiles --title '線上版 → 這次切的' --layer bridge --may-differ water:500 --new-key "$NEW_KEYS" --new-layer "$NEW_LAYERS" --changed-layer "$CHANGED_LAYERS" --out "$GITHUB_STEP_SUMMARY"
           else        # other data, so other tiles: only to know
             echo "資料日期不同（線上 $(jq -r .timestamp live.json)，這次 $(cat timestamp.txt)），下面的差異只供參考，不擋。" >> "$GITHUB_STEP_SUMMARY"
             node --max-old-space-size=8000 tools/map/compare.mjs live.pmtiles map.pmtiles --title '線上版 → 這次切的（參考）' --added-from 4000000000 --out "$GITHUB_STEP_SUMMARY" || true

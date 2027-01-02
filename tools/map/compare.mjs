@@ -1,10 +1,12 @@
 // Compares two cuts tile by tile, all of them (docs/e1-plan.md, step 1). For PMTiles files of the map and of the heights.
-//   node tools/map/compare.mjs old.pmtiles new.pmtiles [--again old-again.pmtiles] [--title text] [--layer name] [--may-differ layer:tiles] [--new-key layer/key,...] [--new-layer name,...] [--added-from number] [--out report.md]
+//   node tools/map/compare.mjs old.pmtiles new.pmtiles [--again old-again.pmtiles] [--title text] [--layer name] [--may-differ layer:tiles] [--new-key layer/key,...] [--new-layer name,...] [--changed-layer name,...] [--added-from number] [--out report.md]
 //   --again: a second cut of the old tool. Shows which tiles differ from one run to the next without any change
 //   --layer: a layer the new cut must hold. Fails when no tile has anything in it
 //   --may-differ: a layer that may be another in so many of the tiles both have, for cuts that were not made of the same outlines of the coast
 //   --new-key: a tag the things of this layer have from now on. Only while the old file does not know it, and only the tag itself: any other change of the same things fails
 //   --new-layer: a layer there is from now on, the same way: only while the old file does not know it, and everything outside of it has to be the same
+//   --changed-layer: a layer whose rules were changed for this cut (new.sh). It may differ in any way, and how much it does is said. With such a
+//     list, water of the coast that only has other running numbers (same shape, same tags) is no difference either. Everything else as without it
 //   --added-from: for cuts of other days. Buildings from this way on (FIRST_WAY in footprints.py) and the water of the coast only have running
 //     numbers: one less, and all after it are numbered anew. Says how many tiles differ in more than that, and in which layers
 // Fails when a tile is missing, added or different. Things in another order inside a tile are counted, not failed.
@@ -203,9 +205,27 @@ export const hasLayer = ({metadata}, layer) => (metadata.vector_layers ?? []).so
 export const holdingMore = ({header, tiles}, ids, layers) =>
 	ids.filter(id => contentOf(unpack(tiles.get(id), header.tileCompression)).some(text => !layers.includes(JSON.parse(text)[0])));
 
-/** Those of the tiles `ids` that are not the same without the layer `name`, and without the tags `added` ([layer, key], or several of them)
- * and the layers `layers` that only `b` has */
-export function differentBeyond(a, b, ids, name, added = null, layers = []) {
+/** The water of the coast without its running numbers, and all the other things as they are */
+function withoutSeaNumbers(content) {
+	const isWater = text => JSON.parse(text)[0] === 'water';
+	return [...content.filter(text => !isWater(text)), ...withoutNumbers(content.filter(isWater), Infinity)].sort();
+}
+
+/** What only one of two lists has, each thing as often as it has it more: [those of `x`, those of `y`] */
+function onlyIn(x, y) {
+	const counts = new Map();
+	for (const text of x) counts.set(text, (counts.get(text) ?? 0) + 1);
+	const come = [];
+	for (const text of y) {
+		if (counts.get(text)) counts.set(text, counts.get(text) - 1);
+		else come.push(text);
+	}
+	return [[...counts].flatMap(([text, count]) => Array(count).fill(text)), come];
+}
+
+/** What is in a tile of each of the two, as far as it counts: without the layers `names`, without the tags `added` and the layers `layers`
+ * that only `b` has, and with `unnumbered` without the numbers of the water of the coast. A tile that one of them does not have is empty */
+function counted(a, b, id, {names = [], added = null, layers = [], unnumbered = false}) {
 	const keys = new Map();
 	for (const [layer, key] of !added ? [] : Array.isArray(added[0]) ? added : [added]) keys.set(layer, [...keys.get(layer) ?? [], key]);
 	const plain = text => {
@@ -213,12 +233,41 @@ export function differentBeyond(a, b, ids, name, added = null, layers = []) {
 		return own && Array.isArray(named) ? JSON.stringify([layer, id, type, named.filter(([key]) => !own.includes(key)), ...rest]) : text;
 	};
 
+	const [x, y] = [a, b].map(({header, tiles}) => !tiles.has(id) ? [] :
+		contentOf(unpack(tiles.get(id), header.tileCompression)).filter(text => !names.includes(JSON.parse(text)[0])));
+	const rest = y.filter(text => !layers.includes(JSON.parse(text)[0]));
+	const known = keys.size ? rest.map(plain).sort() : rest;
+	return unnumbered ? [x, known].map(withoutSeaNumbers) : [x, known];
+}
+
+/** Those of the tiles `ids` that are not the same without the layer `name` (or several of them), and without the tags `added` ([layer, key],
+ * or several of them) and the layers `layers` that only `b` has. `unnumbered`: other running numbers of the water of the coast do not count */
+export function differentBeyond(a, b, ids, name, added = null, layers = [], unnumbered = false) {
+	const settings = {names: [name].flat(), added, layers, unnumbered};
+
 	return ids.filter(id => {
-		const [x, y] = [a, b].map(({header, tiles}) => contentOf(unpack(tiles.get(id), header.tileCompression)).filter(text => JSON.parse(text)[0] !== name));
-		const rest = y.filter(text => !layers.includes(JSON.parse(text)[0]));
-		const known = keys.size ? rest.map(plain).sort() : rest;
-		return x.length !== known.length || x.some((text, i) => text !== known[i]);
+		const [x, y] = counted(a, b, id, settings);
+		return x.length !== y.length || x.some((text, i) => text !== y[i]);
 	});
+}
+
+/** Over the tiles `ids`: layer -> {tiles, gone, come} of the things that count and are only in one of the two. `settings` as in counted() */
+export function changesByLayer(a, b, ids, settings = {}) {
+	const layers = {};
+
+	for (const id of ids) {
+		const seen = new Set();
+		onlyIn(...counted(a, b, id, settings)).forEach((only, side) => {
+			for (const text of only) {
+				const [name, , , named] = JSON.parse(text);
+				const layer = layers[name] ??= {tiles: 0, gone: 0, come: 0};
+				if (!seen.has(name)) layer.tiles++;
+				seen.add(name);
+				if (Array.isArray(named)) layer[side ? 'come' : 'gone']++;        // not the line that says the layer is there
+			}
+		});
+	}
+	return layers;
 }
 
 /** The things of a tile without the numbers that only count them: those of the buildings we add (ways from `first` on), of the water of the coast and of the woods we add */
@@ -256,10 +305,18 @@ export function changesBeyondNumbers(a, b, ids, first) {
 	return {tiles, layers};
 }
 
+/** Those of the tiles `ids`, which both have, whose water differs only in the running numbers of the coast */
+function renumberedOnly(a, b, ids) {
+	return ids.filter(id => {
+		const [x, y] = [a, b].map(({header, tiles}) => contentOf(unpack(tiles.get(id), header.tileCompression)).filter(text => JSON.parse(text)[0] === 'water'));
+		const same = (one, other) => one.length === other.length && one.every((text, i) => text === other[i]);
+		return !same(x, y) && same(withoutNumbers(x, Infinity), withoutNumbers(y, Infinity));
+	});
+}
+
 /** The first things that only one of two different tiles has */
-function detail(a, b, id) {
-	const read = archive => new Set(contentOf(unpack(archive.tiles.get(id), archive.header.tileCompression)));
-	const [x, y] = [read(a), read(b)];
+function detail(a, b, id, settings) {
+	const [x, y] = counted(a, b, id, settings).map(content => new Set(content));
 	const only = (one, other) => [...one].filter(text => !other.has(text)).slice(0, 2).map(text => text.slice(0, 400));
 	return [`${nameOf(id)}:`, ...only(x, y).map(text => `  - ${text}`), ...only(y, x).map(text => `  + ${text}`)].join('\n');
 }
@@ -283,14 +340,21 @@ function main(args) {
 	const listOf = name => isVector ? options[name]?.split(',') ?? [] : [];
 	const keys = listOf('new-key').map(text => text.split('/')).filter(pair => !hasKey(old, ...pair));
 	const layers = listOf('new-layer').filter(name => !hasLayer(old, name));
+	const changed = listOf('changed-layer').filter(Boolean), unnumbered = changed.length > 0;
 	const isNew = keys.length + layers.length > 0;
-	// what is left to explain once the new tags and layers are
-	const rest = isNew ? differentBeyond(old, fresh, result.different, null, keys, layers) : result.different;
-	const beyond = allowed && isVector ? differentBeyond(old, fresh, rest, allowed, keys, layers) : rest;
-	const more = layers.length ? holdingMore(fresh, result.added, layers) : result.added;
+	// what is left to explain once the new tags and layers, the layers with changed rules and the numbers of the sea are
+	const rest = isNew || unnumbered ? differentBeyond(old, fresh, result.different, changed, keys, layers, unnumbered) : result.different;
+	const beyond = allowed && isVector ? differentBeyond(old, fresh, rest, [allowed, ...changed], keys, layers) : rest;
+	const more = layers.length || changed.length ? holdingMore(fresh, result.added, [...layers, ...changed]) : result.added;
+	const gone = changed.length ? holdingMore(old, result.missing, changed) : result.missing;
 	const news = [...keys.map(([layer, key]) => `\`${layer}\` 層新增的 \`${key}\``), ...layers.map(name => `新圖層 \`${name}\``)];
-	const isGood = isSame({...result, different: beyond, added: more}) && !(rest.length > most) && (!unstable || isSame(unstable));
-	const expected = [rest.length ? `\`${allowed}\` 層` : '', result.different.length > rest.length || result.added.length > more.length ? news.join('、') : ''].filter(Boolean);
+	const isGood = isSame({different: beyond, added: more, missing: gone}) && !(rest.length > most) && (!unstable || isSame(unstable));
+	const touched = [...result.different, ...result.added, ...result.missing];
+	const ofChanged = changed.length ? changesByLayer(old, fresh, touched) : {};
+	const renumbered = unnumbered ? renumberedOnly(old, fresh, result.different) : [];
+	const listed = changed.filter(name => ofChanged[name]).map(name => `登記改過的 \`${name}\` 層`);
+	const expected = [rest.length ? `\`${allowed}\` 層` : '', result.different.length > rest.length || result.added.length > more.length ? news.join('、') : '',
+		...listed, renumbered.length ? '海面的流水編號' : ''].filter(Boolean);
 	const verdict = !isGood ? '有差異' : expected.length ? `只差 ${expected.join('、')}` : '零差異';
 	const lines = [
 		`### ${options.title ?? paths.join(' → ')}：${verdict}`,
@@ -310,12 +374,30 @@ function main(args) {
 		}
 	}
 
-	if (isNew) {
-		lines.push('', `${result.different.length - rest.length} 格只多了${news.join('、')}（舊的還沒有）；其他內容不同的還有 ${rest.length} 格${rest.length ? `（${some(rest)}）` : ''}。`);
+	if (isNew || unnumbered) {
+		const known = unnumbered ? `只差登記的（${[...news, ...changed.map(name => `改過的 \`${name}\``), '海面的流水編號'].join('、')}）` : `只多了${news.join('、')}（舊的還沒有）`;
+		lines.push('', `${result.different.length - rest.length} 格${known}；其他內容不同的還有 ${rest.length} 格${rest.length ? `（${some(rest)}）` : ''}。`);
 		if (result.added.length) lines.push('', `多出來的 ${result.added.length} 格，有別的東西的 ${more.length} 格。`);
+		if (unnumbered && result.missing.length) lines.push('', `少了的 ${result.missing.length} 格，有別的東西的 ${gone.length} 格。`);
 	}
 
-	if (allowed) lines.push('', `不算 \`${allowed}\` 層，內容不同的格子：${beyond.length}${beyond.length ? `（${some(beyond)}）` : ''}。這一層最多容許 ${most} 格不同。`);
+	const without = unnumbered ? `\`${allowed}\` 層和登記改過的 ${changed.map(name => `\`${name}\``).join('、')}` : `\`${allowed}\` 層`;
+	if (allowed) lines.push('', `不算 ${without}，內容不同的格子：${beyond.length}${beyond.length ? `（${some(beyond)}）` : ''}。\`${allowed}\` 層最多容許 ${most} 格不同。`);
+
+	if (unnumbered) {
+		lines.push('', '這次規則改過、不擋的圖層（`tools/map/new.sh`，線上換成新地圖後要清空）：', '', '| 圖層 | 格 | 消失 | 新增 |', '|---|---|---|---|',
+			...changed.map(name => {
+				const {tiles, gone, come} = ofChanged[name] ?? {tiles: 0, gone: 0, come: 0};
+				return `| \`${name}\` | ${tiles} | ${gone} | ${come} |`;
+			}));
+		const moved = changesByLayer(old, fresh, result.different, {unnumbered}).water?.tiles ?? 0;
+		lines.push('', `海面只差流水編號（不算）：${renumbered.length} 格。海面形狀或標籤真的變了：${moved} 格。`);
+		const blocked = [...new Set([...beyond, ...more, ...gone])];
+		if (blocked.length) {
+			const byLayer = changesByLayer(old, fresh, blocked, {names: [allowed, ...changed], added: keys, layers, unnumbered});
+			lines.push('', `**登記以外還不同的圖層**：${Object.entries(byLayer).map(([name, {tiles, gone, come}]) => `\`${name}\` ${tiles} 格（消失 ${gone}、新增 ${come}）`).join('、')}`);
+		}
+	}
 
 	if (unstable) {
 		const own = new Set(unstable.different);
@@ -330,7 +412,9 @@ function main(args) {
 
 	if (isVector && result.different.length) {
 		lines.push('', `差在哪些圖層（兩邊不一樣的物件數）：${layersOf(old, fresh, result.different)}`);
-		lines.push('', '```', ...result.different.slice(0, 5).map(id => detail(old, fresh, id)), '```');
+		// with a list, what stops the cut is to be read, not what may differ
+		const [shown, settings] = unnumbered && beyond.length ? [beyond, {names: [allowed, ...changed], added: keys, layers, unnumbered}] : [result.different, {}];
+		lines.push('', '```', ...shown.slice(0, 5).map(id => detail(old, fresh, id, settings)), '```');
 	}
 
 	if (layer) {
