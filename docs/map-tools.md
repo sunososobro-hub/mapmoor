@@ -2,8 +2,7 @@
 
 全台圖磚、富士山圖磚、高度檔都由這裡做（#8，方案和經過在 [`e1-plan.md`](e1-plan.md)）。Tin 只留自製島的檔和 `map-island` 流程，只能存檔，不能換線上指標。
 
-- **現在線上**：以 `https://map.jovenven.com/v/map.json` 為準。2027-01-02 起是 `t/de723b8249f5033132a96e288555589436af02ad.pmtiles`（資料日期 `2026-12-31T21:24:20Z`，含補的樹林，#121）。
-- **等上線**：`t/1e3c1705355fb6b34acbd12618ce72ec6286cd41.pmtiles`（資料日期 `2027-01-01T21:22:00Z`，多了林型，#141），在測試位置，等 owner 核准。
+- **現在線上**：以 `https://map.jovenven.com/v/map.json` 為準。2027-01-02 中午起是 `t/1e3c1705355fb6b34acbd12618ce72ec6286cd41.pmtiles`（資料日期 `2027-01-01T21:22:00Z`，含補的樹林 #121 和林型 #141）。
 - **換圖**：先切到測試位置、看過圖，再用 `point` 選 `live`，等 owner 核准才會換。見「換指標」。
 - **退回**：貼「現在要退回，貼這段」那一段，要 owner 核准。
 - **改製圖規則**：改 `tools/map/`。PR 會用假的一角試切（`map-try`）；不該改到地圖的改動，合併前手動跑 `map-compare`。
@@ -129,15 +128,16 @@ Actions 的 `map` 手動跑，`cut` 打勾，`area` 選 `taiwan`：問權限 →
 ### 現在要退回，貼這段
 
 ```json
-{"file":"t/bb34b0877b95680eccafd470b2f51c8f53acde81.pmtiles","area":"taiwan","timestamp":"2026-12-31T21:24:20Z"}
+{"file":"t/de723b8249f5033132a96e288555589436af02ad.pmtiles","area":"taiwan","timestamp":"2026-12-31T21:24:20Z"}
 ```
 
 Actions → `map` → Run workflow，`point` 選 `back`，貼進 `pointer`，等 owner 核准。退完看 `https://map.jovenven.com/v/map.json` 是不是這一段，再重新整理遊戲。下次換圖後，要把這一段改成換圖前的那一份。
 
-這一份跟現在線上的只差補的樹林。更早的幾份，檔都還在 R2：
+這一份有補的樹林，沒有林型，資料日期早一天。更早的幾份，檔都還在 R2：
 
 | 檔 | 資料日期 | 是什麼 |
 |---|---|---|
+| `t/bb34b0877b95680eccafd470b2f51c8f53acde81.pmtiles` | `2026-12-31T21:24:20Z` | 還沒補樹林 |
 | `t/443ffa3533318a506c0694748f974103bdc17519.pmtiles` | `2026-12-30T21:21:26Z` | 多了 `bridge:structure` |
 | `t/3cf8514b9f0c18c4552dc732ef000c6ed0b04485.pmtiles` | `2026-12-30T21:21:26Z` | 本庫切的第一份，沒有 `bridge:structure` |
 | `t/9e8e6d0c7f4d4248e6861f51ad78bb618e0299f1.pmtiles` | `2026-12-30T21:21:26Z` | Tin 切的最後一份 |
