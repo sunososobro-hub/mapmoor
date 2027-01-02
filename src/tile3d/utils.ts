@@ -19,12 +19,21 @@ export function scaleHeights({boundingBox, positionBuffer}: Tile3DExtrudedGeomet
 	}
 }
 
+/** What stands in the U of a motorway where other roads have their seed, see `getRoadUV` */
+export const MotorwaySeed = 16;
+
+/** The motorways and the ramps that lead on and off them, on the ground or on a bridge: kept like no other road */
+export const isMotorway = ({roadClass}: {roadClass?: string}): boolean => roadClass === 'motorway' || roadClass === 'motorway_link';
+
 /**
  * U range of the road texture for these lanes. The whole number in front carries the lanes and the seed
  * (3 * (forward + 9 * backward + 81 * seed) + 1, seed 0..7; times 3 because a wide road spans -0.5..1.5): the texture repeats, so the picture is the same,
- * and projected.frag reads from it where the edges of the road are.
+ * and projected.frag reads from it where the edges of the road are. Streets without a line in the middle add 8 to the seed. A motorway has
+ * `MotorwaySeed` in its place, and 1 more without that line: no seed of its own, or the U would get so big that a float is off by a centimeter.
  */
-export function getRoadUV(lanesForward: number, lanesBackward: number, seed: number = 0, hasCenterLine: boolean = true): {minX: number; maxX: number} {
+export function getRoadUV(
+	lanesForward: number, lanesBackward: number, seed: number = 0, hasCenterLine: boolean = true, isMotorway: boolean = false
+): {minX: number; maxX: number} {
 	const texLanes = 8;
 	const laneMarkWidth = 1 / texLanes * 0.05;
 	const laneWidth = 1 / texLanes;
@@ -38,7 +47,8 @@ export function getRoadUV(lanesForward: number, lanesBackward: number, seed: num
 	const min = minLane * laneWidth + 0.5;
 	const max = maxLane * laneWidth + 0.5;
 
-	const code = 3 * (lanesForward + 9 * lanesBackward + 81 * (Math.abs(Math.floor(seed)) % 8 + (hasCenterLine ? 0 : 8))) + 1;
+	const look = isMotorway ? MotorwaySeed + (hasCenterLine ? 0 : 1) : Math.abs(Math.floor(seed)) % 8 + (hasCenterLine ? 0 : 8);
+	const code = 3 * (lanesForward + 9 * lanesBackward + 81 * look) + 1;
 
 	return {
 		minX: code + min + laneMarkWidth,
