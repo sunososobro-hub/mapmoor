@@ -1,5 +1,6 @@
 import {Approach, Exits, getApproach, getCrossing, getExits, getLaneExits, getPlainEnd, getTurn, isShortLink, Turn} from './approach.ts';
 import {clean, getDistance, getLanesIn, getLanesOut, getReverse, getSame, getSide, matchLanes} from './laneArms.ts';
+import planCrossings, {CrossingInput} from './mappedCrossings.ts';
 import {FreeGroup, getFreeGroups, getFreeLine, getFreeWays, getMotorwayKind, type RampSettings} from './ramps.ts';
 import getRoadNetwork, {Arm, canEnter, canLeave, getNextNode, isMotorway, NetworkRoad, Point, RoadNode} from './roadNetwork.ts';
 
@@ -92,6 +93,8 @@ export interface LaneGraphInput {
 	drivesLeft?: boolean;
 	/** With motorways and their ramps */
 	ramps?: RampSettings | null;
+	/** What the map says of crossings, as the paint was given it. Without it they are made up by rule */
+	crossings?: CrossingInput | null;
 }
 
 /** Junctions with no room between them are one, with what joins in between */
@@ -449,7 +452,12 @@ export default function getLaneGraph({drivesLeft = false, ...input}: LaneGraphIn
 	const {lanes, connectors, junctions, turnBoxes} = getRightGraph({
 		...input,
 		roads: input.roads.map(road => ({...road, points: road.points.map(turnOver)})),
-		signals: input.signals.map(turnOver)
+		signals: input.signals.map(turnOver),
+		crossings: input.crossings && {
+			...input.crossings,
+			places: input.crossings.places.map(({point, said}) => ({point: turnOver(point), said})),
+			walks: input.crossings.walks.map(walk => walk.map(turnOver))
+		}
 	});
 
 	return {
@@ -462,35 +470,44 @@ export default function getLaneGraph({drivesLeft = false, ...input}: LaneGraphIn
 	};
 }
 
-/** As it is painted, also where a ramp comes in beside it: the paint knows nothing of ramps */
-function getApproaches(roads: NetworkRoad[], signals: Point[], hasRamps: boolean): (arm: Arm) => Approach | null {
+/** As it is painted, also where a ramp comes in beside it: the paint knows nothing of ramps. `network`: the one the lanes are made of */
+function getApproaches(
+	roads: NetworkRoad[], signals: Point[], network: RoadNode[], hasRamps: boolean, crossings: CrossingInput | null
+): (arm: Arm) => Approach | null {
 	if (!hasRamps) {
-		return getApproach;
+		const plan = crossings && planCrossings(network, crossings);
+
+		return arm => getApproach(arm, plan);
 	}
 
 	const getKey = ({node, to}: Arm): string => [node.x, node.z, to.x, to.z].join();
 	const ends = new Set(roads.filter(({roadClass}) => isMotorway(roadClass)).flatMap(({points}) => points.map(point => point.join())));
+	const isEnd = ({x, z}: RoadNode): boolean => ends.has([x, z].join());
 	const painted = new Map<string, Arm>();
+	const paintedNetwork = getRoadNetwork(roads, signals);
+	const plan = crossings && planCrossings(paintedNetwork, crossings);
 
-	for (const {x, z, arms} of getRoadNetwork(roads, signals)) {
-		if (ends.has([x, z].join())) {
-			arms.forEach(arm => painted.set(getKey(arm), arm));
+	for (const node of paintedNetwork) {
+		// Everywhere else both networks are the same, but the plan is for the arms of this one
+		if (plan || isEnd(node)) {
+			node.arms.forEach(arm => painted.set(getKey(arm), arm));
 		}
 	}
 
 	return arm => {
 		const old = arm.node.isFree ? null : painted.get(getKey(arm));
+		const approach = old ? getApproach(old, plan) : null;
 
-		return old && getApproach(old) || getApproach(arm);
+		return approach || old && !isEnd(arm.node) ? approach : getApproach(arm);
 	};
 }
 
-function getRightGraph({roads, signals, size, ramps = null}: LaneGraphInput): LaneGraph {
+function getRightGraph({roads, signals, size, ramps = null, crossings = null}: LaneGraphInput): LaneGraph {
 	const graph: LaneGraph = {lanes: [], connectors: [], junctions: [], turnBoxes: []};
 	const isInTile = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < size && z < size;
 	const network = getRoadNetwork(roads, signals, !!ramps);
 	const {groups: frees, trims} = ramps ? getFreeGroups(network, ramps) : {groups: <FreeGroup[]>[], trims: new Map<Arm, number>()};
-	const getApproach = getApproaches(roads, signals, !!ramps);
+	const getApproach = getApproaches(roads, signals, network, !!ramps, crossings);
 	const groupOf = getGroups(network, isInTile, frees);
 	const groups = new Set(groupOf.values());
 	const links = getLinks(groups, groupOf, arm => trims.get(arm) ?? getJunctionTrim(arm, arm.node.arms.length === 2 ? null : getApproach(arm)));

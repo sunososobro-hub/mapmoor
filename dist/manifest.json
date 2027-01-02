@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "34b9733c35eaa3ee",
+  "build": "eb647933e468a2cd",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -196,9 +196,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 741494,
-      "gzip": 270396,
-      "sha256": "6cd5ca7715a638926682821b40b72178604bbf43a5b9a19c40daa866ceb89f3c"
+      "bytes": 749282,
+      "gzip": 273847,
+      "sha256": "e1f6925b18ea4c665671354fa6cf54b6b0dd32294b0b94f5cb56d2a94c9802ae"
     },
     "loader.js": {
       "bytes": 8946,
@@ -221,9 +221,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 30930,
-      "gzip": 10202,
-      "sha256": "ff9bd711e1969a9ce772a2895fbab6ad59e3a3db8c93833302343f7ac8cc9f7c"
+      "bytes": 32504,
+      "gzip": 10681,
+      "sha256": "29b2bd6242ba8b2df5ae179601a59e4731aeebe6cee7e1cce7200350afb57654"
     },
     "buildings.d.ts": {
       "bytes": 20082,

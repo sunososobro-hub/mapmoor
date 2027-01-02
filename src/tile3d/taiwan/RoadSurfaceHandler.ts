@@ -17,6 +17,7 @@ import {getNetworkRoads, getSignals, TileSize} from './networkRoads.ts';
 import {getRank, NetworkRoad, Point} from './roadNetwork.ts';
 import {close, getArea, getPieces, getRings, grow, round} from './polygons.ts';
 import {Paint} from './junctionPaint.ts';
+import {CrossingRules, getCrossingInput} from './mappedCrossings.ts';
 import {getKerbMesh, getWallMesh, getWantedLines, KerbHeight, KerbMesh, KerbWidth} from './kerbs.ts';
 
 // The surface of the roads of a tile as one: corners, junctions, paint, dividers and kerbs (issue #197).
@@ -45,7 +46,8 @@ export default class RoadSurfaceHandler implements Handler {
 	public constructor(
 		private readonly collection: VectorFeatureCollection,
 		private readonly scale: number,
-		private readonly materialNumbers: GroundMaterialNumbers
+		private readonly materialNumbers: GroundMaterialNumbers,
+		mappedCrossings: boolean | Partial<CrossingRules> = false
 	) {
 		const toMeters = ({x, y}: {x: number; y: number}): Point => [x / scale, y / scale];
 
@@ -70,7 +72,8 @@ export default class RoadSurfaceHandler implements Handler {
 				.map(({rings}) => rings[0].nodes.map(toMeters)),
 			signals: getSignals(collection, scale),
 			middles: fills,
-			size: this.size
+			size: this.size,
+			crossings: getCrossingInput(collection, scale, mappedCrossings)
 		});
 		this.paint = this.shape.paint;
 	}
