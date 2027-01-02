@@ -192,13 +192,10 @@ export default class StreetHandler implements Handler {
 		private readonly shore: HarbourShore = null,
 		/** Draws the paint across the road back from what lies along its edge, and tells what is painted (RoadSurfaceHandler) */
 		private readonly clearEdges: (isTaken: (outline: [number, number][]) => boolean) => Paint[] = (): Paint[] => [],
-<<<<<<< HEAD
+		/** Tells the surface of the roads where a kerb belongs (RoadSurfaceHandler) */
+		private readonly keepKerbs: (isWanted: (x: number, z: number) => boolean) => void = (): void => {},
 		/** Red and yellow lines the map has itself (#175); null where it has nothing to say about them */
 		private readonly getEdgePaint: () => EdgePaint | null = (): EdgePaint | null => null
-=======
-		/** Tells the surface of the roads where a kerb belongs (RoadSurfaceHandler) */
-		private readonly keepKerbs: (isWanted: (x: number, z: number) => boolean) => void = (): void => {}
->>>>>>> origin/main
 	) {
 		this.colors = Array.from({length: settings.scooterColors}, (_, c) => c);
 	}
@@ -398,11 +395,11 @@ export default class StreetHandler implements Handler {
 				return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < half;
 			});
 
-<<<<<<< HEAD
+		const isGuessed = (x: number, z: number): boolean => isPaved(x, z) && this.isTown(x, z);
 		const mapped = this.getEdgePaint();
 
 		if (!mapped) {
-			return getRedLines(this.getKerbLines(), isPaved).map(line => ({line, kind: 'red'}));
+			return getRedLines(this.getKerbLines(), isGuessed).map(line => ({line, kind: 'red'}));
 		}
 
 		// Over the border of a city its lines may go on for a bit: no second one beside them
@@ -410,16 +407,13 @@ export default class StreetHandler implements Handler {
 
 		[...mapped.onRoad, ...mapped.onKerb].forEach(({edge}) => edges.addStrip(edge, BorderReach * 2));
 
-		const isGuessed = (x: number, z: number): boolean =>
-			!mapped.isKnown(x, z) && !edges.getTest([x, z], [x, z], 0)?.(x, z) && isPaved(x, z);
+		const isUnknown = (x: number, z: number): boolean =>
+			!mapped.isKnown(x, z) && !edges.getTest([x, z], [x, z], 0)?.(x, z) && isGuessed(x, z);
 
 		return [
 			...mapped.onRoad.map(({edge, kind}) => ({line: layBeside(edge), kind})),
-			...getRedLines(this.getKerbLines(), isGuessed).map((line): StreetHandler['redLines'][number] => ({line, kind: 'red'}))
+			...getRedLines(this.getKerbLines(), isUnknown).map((line): StreetHandler['redLines'][number] => ({line, kind: 'red'}))
 		];
-=======
-		return getRedLines(this.getKerbLines(), (x, z) => isPaved(x, z) && this.isTown(x, z));
->>>>>>> origin/main
 	}
 
 	private createRedLines(): Tile3DFeature[] {

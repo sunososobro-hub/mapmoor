@@ -29,16 +29,11 @@ import {getRoadsAround, type TileAround} from './taiwan/motorwayView.ts';
 import {getNetworkRoads, getSignals, TileSize} from './taiwan/networkRoads.ts';
 import {isMotorway} from './taiwan/roadNetwork.ts';
 import type {RoadShape} from './taiwan/roadShape.ts';
-<<<<<<< HEAD
-import RoadSurfaceHandler, {type MappedPaintOptions} from './taiwan/RoadSurfaceHandler.ts';
-import StreetHandler, {HarbourShore, StreetLot} from './taiwan/StreetHandler.ts';
-=======
 import getRoadWalls, {DefaultRoadWalls, type RoadWallOptions, type RoadWallRules, type RoadWalls} from './taiwan/roadWalls.ts';
-import RoadSurfaceHandler from './taiwan/RoadSurfaceHandler.ts';
+import RoadSurfaceHandler, {type MappedPaintOptions} from './taiwan/RoadSurfaceHandler.ts';
 import {DefaultVillage, type VillageRules} from './taiwan/streetPlan.ts';
 import StreetHandler, {getPlainPole, HarbourShore, StreetLot} from './taiwan/StreetHandler.ts';
 import type {SettlementMap} from '../settlement.ts';
->>>>>>> origin/main
 import {join, type TilePart, withScale} from './tilePart.ts';
 
 // How a game asks for the roads of a tile and what stands along them (roads.d.ts). Only plain objects and arrays go in and out:
@@ -203,11 +198,7 @@ export interface StreetOptions {
 	scooterColors: number;
 	houseWidth: number;
 	lots?: StreetLot[];
-<<<<<<< HEAD
-	roadSurface?: {shape: Pick<RoadShape, 'getDepth'>; getKerbLines(): Point[][]} & Partial<Pick<RoadSurfaceHandler, 'clearEdges' | 'getEdgePaint'>> | null;
-=======
-	roadSurface?: {shape: Pick<RoadShape, 'getDepth'>; getKerbLines(): Point[][]} & Partial<Pick<RoadSurfaceHandler, 'clearEdges' | 'keepKerbs'>> | null;
->>>>>>> origin/main
+	roadSurface?: {shape: Pick<RoadShape, 'getDepth'>; getKerbLines(): Point[][]} & Partial<Pick<RoadSurfaceHandler, 'clearEdges' | 'keepKerbs' | 'getEdgePaint'>> | null;
 	shore?: HarbourShore | null;
 	isFace?: ((x: number, z: number) => boolean) | null;
 	settlement?: SettlementMap | null;
@@ -217,13 +208,9 @@ export interface StreetOptions {
 export const createStreet = (
 	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null, settlement = null, village}: StreetOptions
 ): TilePart => withScale(new StreetHandler(
-<<<<<<< HEAD
-	map, x, y, {ground, scooterColors, houseWidth, isFace}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
-	isTaken => roadSurface?.clearEdges?.(isTaken) ?? [], () => roadSurface?.getEdgePaint?.() ?? null
-=======
 	map, x, y, {ground, scooterColors, houseWidth, isFace, settlement, village}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
-	isTaken => roadSurface?.clearEdges?.(isTaken) ?? [], isWanted => roadSurface?.keepKerbs?.(isWanted)
->>>>>>> origin/main
+	isTaken => roadSurface?.clearEdges?.(isTaken) ?? [], isWanted => roadSurface?.keepKerbs?.(isWanted),
+	() => roadSurface?.getEdgePaint?.() ?? null
 ), scale);
 
 export const createRoadWalls = ({steady = DefaultVillage.steady, ...options}: Omit<RoadWallOptions, 'steady'> & {steady?: number}): Promise<RoadWalls | null> =>

@@ -142,12 +142,13 @@ export interface RoadSurface extends TilePart<GroundPiece | StandingPiece | Grou
 	 * paint there is then. `createStreet` calls it when it is asked for heights: ask all parts for heights before any for features. Meters
 	 */
 	clearEdges(isTaken: (outline: GroundPoint[]) => boolean): {points: GroundPoint[]; width: number | null}[];
-<<<<<<< HEAD
 	/**
 	 * The red and yellow lines a city has mapped, on the edges they belong to (#175); null where the map (`kerbPaint`) says nothing. Those
 	 * on the stone are in the mesh of the kerbs already, `createStreet` lays those on the road
 	 */
 	getEdgePaint(): EdgePaint | null;
+	/** No kerb where `isWanted` says no. `createStreet` calls it with a `settlement`, for the stretches that are no town. Meters */
+	keepKerbs(isWanted: (x: number, z: number) => boolean): void;
 }
 
 /** All in meters. An edge has the road on its left */
@@ -179,10 +180,6 @@ export interface MappedPaintOptions {
 	/** Shorter gaps are closed (1), shorter pieces left out (1) */
 	leastGap?: number;
 	leastPiece?: number;
-=======
-	/** No kerb where `isWanted` says no. `createStreet` calls it with a `settlement`, for the stretches that are no town. Meters */
-	keepKerbs(isWanted: (x: number, z: number) => boolean): void;
->>>>>>> origin/main
 }
 
 /** A house at a street: the middle of its front and the way that faces, in meters */
@@ -207,14 +204,9 @@ export interface StreetOptions {
 	/** Of the house on a lot */
 	houseWidth: number;
 	lots?: StreetLot[];
-<<<<<<< HEAD
 	/** Nothing stands on it. With `clearEdges` its stop lines make room for the drains, and the red lines stop at its paint. With `getEdgePaint`
 	 * the lines a city has mapped are laid, and none is guessed there */
-	roadSurface?: Pick<RoadSurface, 'shape' | 'getKerbLines'> & Partial<Pick<RoadSurface, 'clearEdges' | 'getEdgePaint'>> | null;
-=======
-	/** Nothing stands on it. With `clearEdges` its stop lines make room for the drains, and the red lines stop at its paint */
-	roadSurface?: Pick<RoadSurface, 'shape' | 'getKerbLines'> & Partial<Pick<RoadSurface, 'clearEdges' | 'keepKerbs'>> | null;
->>>>>>> origin/main
+	roadSurface?: Pick<RoadSurface, 'shape' | 'getKerbLines'> & Partial<Pick<RoadSurface, 'clearEdges' | 'keepKerbs' | 'getEdgePaint'>> | null;
 	/** Water and harbours, for the scooters along them; in the units of the tile */
 	shore?: {water: Outlines; basins: Outlines; ports: Outlines} | null;
 	/** Of the units of the tile: nothing is stood there. `isFace` of the earthworks keeps poles, pots and scooters off the faces cut behind houses (#120) */
@@ -502,12 +494,6 @@ export declare function createPowerlines(options: {
 }): TilePart<Thing>;
 /** Boulders and giant taro along the waterways, clear of houses */
 export declare function createBanks(options: {map: Pick<VectorFeatureCollection, 'polylines' | 'areas'>; scale: number}): TilePart<Thing>;
-<<<<<<< HEAD
-/** Corners, junctions, painted lines, dividers and kerbs of the roads of a town. `mappedPaint`: how `kerbPaint` of the map is laid, where it is there */
-export declare function createRoadSurface(options: {
-	map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers; mappedPaint?: MappedPaintOptions;
-}): RoadSurface;
-=======
 /** How the stairs of the map are built (#174). Meters, slopes in meters up for each meter along */
 export interface StairRules {
 	/** Of one step; what there is to climb is shared out evenly, so each is a little more or less */
@@ -585,9 +571,10 @@ export declare function getStairDefaults(): StairRules;
 /** How high one stands on the stairs of a tile at a place in it, null beside them. Of two over each other the higher one */
 export declare function createStairFinder(stands: Float32Array): (x: number, z: number) => number | null;
 
-/** Corners, junctions, painted lines, dividers and kerbs of the roads of a town */
-export declare function createRoadSurface(options: {map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers}): RoadSurface;
->>>>>>> origin/main
+/** Corners, junctions, painted lines, dividers and kerbs of the roads of a town. `mappedPaint`: how `kerbPaint` of the map is laid, where it is there */
+export declare function createRoadSurface(options: {
+	map: VectorFeatureCollection; scale: number; materialNumbers: GroundMaterialNumbers; mappedPaint?: MappedPaintOptions;
+}): RoadSurface;
 /** What a town in Taiwan has along its roads: sidewalks, red lines, drains, poles, lights, trees, pots, weeds and parked scooters */
 export declare function createStreet(options: StreetOptions): TilePart<GroundPiece | GroundMask | Thing>;
 
