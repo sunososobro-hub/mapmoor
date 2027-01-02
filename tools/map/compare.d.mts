@@ -7,6 +7,8 @@ export function compareTiles(a: Buffer, b: Buffer, settings?: {compression?: num
 export function compareArchives(a: Archive, b: Archive): Comparison;
 export function countLayer(archive: Archive, name: string): Map<number, {tiles: number; things: number}>;
 export function hasKey(archive: Archive, layer: string, key: string): boolean;
-export function differentBeyond(a: Archive, b: Archive, ids: number[], name: string | null, added?: [string, string] | null): number[];
+export function differentBeyond(a: Archive, b: Archive, ids: number[], name: string | null, added?: [string, string] | [string, string][] | null, layers?: string[]): number[];
+export function hasLayer(archive: Archive, layer: string): boolean;
+export function holdingMore(archive: Archive, ids: number[], layers: string[]): number[];
 export function withoutNumbers(content: string[], first: number): string[];
 export function changesBeyondNumbers(a: Archive, b: Archive, ids: number[], first: number): {tiles: number; layers: Record<string, {tiles: number; gone: number; come: number}>};

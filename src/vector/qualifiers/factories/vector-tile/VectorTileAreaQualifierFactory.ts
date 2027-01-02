@@ -9,6 +9,7 @@ import getBuildingParams from './helpers/getBuildingParams.ts';
 import getTreeType from './helpers/getTreeType.ts';
 import Vec3 from '../../../../math/Vec3.ts';
 import getSeaBarrier from './helpers/getSeaBarrier.ts';
+import {getExtra} from '../../../extraLayers.ts';
 
 export default class VectorTileAreaQualifierFactory extends AbstractQualifierFactory<VectorAreaDescriptor, VectorTile.FeatureTags> {
 	private static isTagsContainOMBB(tags: VectorTile.FeatureTags): boolean {
@@ -260,6 +261,8 @@ export default class VectorTileAreaQualifierFactory extends AbstractQualifierFac
 			}];
 		}
 
-		return null;
+		const extra = getExtra<VectorAreaDescriptor>(tags);
+
+		return extra && [{type: QualifierType.Descriptor, data: extra}];
 	}
 }

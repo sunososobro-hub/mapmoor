@@ -23,7 +23,14 @@ for (const [method, tags] of Object.entries({
 	processBridge: ['type', 'width', 'bridge:structure', 'layer'],
 	processWoodFill: ['type'],
 	processWoodType: ['type', 'leafType'],
-	processKerbPaint: ['type']
+	processKerbPaint: ['type'],
+	processLodging: ['tourism', 'name', 'name:en', 'brand', 'brand:en', 'operator', 'type'],
+	processLandUse: ['type', 'landuse'],
+	processPark: ['type'],
+	processWorship: ['type', 'religion', 'name'],
+	processCrossing: ['type', 'crossing', 'crossing:markings'],
+	processGate: ['type', 'barrier'],
+	processRetainingWall: ['type', 'height']
 })) {
 	test(`the decoder reads every tag of ${method}`, () => {
 		const written = writtenBy(method);
@@ -31,3 +38,10 @@ for (const [method, tags] of Object.entries({
 		assert.deepEqual(written.filter(key => vectorTileTagTypes[key] === undefined), []);
 	});
 }
+
+test('the decoder reads what is added to the roads', () => {
+	const added = profile.slice(profile.indexOf("ROAD_TAGS = '''"), profile.indexOf("CALL = '''"));
+	const tags = [...added.matchAll(/setAttr\("([\w:]+)"/g)].map(match => match[1]);
+	assert.deepEqual(tags, ['ref', 'name', 'sidewalk', 'sidewalk:both', 'sidewalk:left', 'sidewalk:right', 'oneway']);
+	assert.deepEqual(tags.filter(key => vectorTileTagTypes[key] === undefined), []);
+});
