@@ -104,7 +104,7 @@ export default class WaterLevels {
 		const isNear = ({at}: Sample): boolean => at.every(v => v > -Margin && v < size + Margin);
 		const wanted = samples.map((_, i) => i).filter(i => isNear(samples[i]));
 
-		if (!wanted.some(i => samples[i].at.every(v => v >= 0 && v <= size))) {
+		if (wanted.length === 0) {
 			return null;
 		}
 
@@ -258,11 +258,12 @@ function ease(samples: Sample[], lines: LevelLine[], heights: Map<number, number
 		for (let i = end; samples[i]?.line === samples[end].line && heights.has(i); i--) {
 			const most = height + Math.max(0, away - half) * slope;
 
-			if (heights.get(i) <= most) {
+			if (heights.get(i) > most) {
+				heights.set(i, most);
+			} else if (away > half) {
 				break;
 			}
 
-			heights.set(i, most);
 			away += i > 0 ? getLength(samples[i].at, samples[i - 1].at) : 0;
 		}
 	}

@@ -98,7 +98,7 @@ export declare function getWaterLevelDefaults(): WaterLevelRules;
 /**
  * Level from bank to bank, and never up the way it runs as far as the rules see. `lines`: those with such water of this tile and of the eight around it,
  * moved to where they lie (`FlowLine`, each piece as its tile has it): then two tiles find the same where they meet. `getHeights`: in meters, of the land
- * without what is built into it, which only its own tile knows. null where the tile has no such water
+ * without what is built into it, which only its own tile knows. null where there is none on the tile or close by
  */
 export declare function createWaterLevels(options: {
 	lines: Pick<FlowLine, 'points' | 'halfWidth'>[];
