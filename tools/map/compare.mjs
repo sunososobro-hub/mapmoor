@@ -382,7 +382,7 @@ function main(args) {
 	}
 
 	const without = unnumbered ? `\`${allowed}\` 層和登記改過的 ${changed.map(name => `\`${name}\``).join('、')}` : `\`${allowed}\` 層`;
-	if (allowed) lines.push('', `不算 ${without}，內容不同的格子：${beyond.length}${beyond.length ? `（${some(beyond)}）` : ''}。\`${allowed}\` 層最多容許 ${most} 格不同。`);
+	if (allowed) lines.push('', `不算 ${without}，內容不同的格子：${beyond.length}${beyond.length ? `（${some(beyond)}）` : ''}。${unnumbered ? `\`${allowed}\` 層` : '這一層'}最多容許 ${most} 格不同。`);
 
 	if (unnumbered) {
 		lines.push('', '這次規則改過、不擋的圖層（`tools/map/new.sh`，線上換成新地圖後要清空）：', '', '| 圖層 | 格 | 消失 | 新增 |', '|---|---|---|---|',
