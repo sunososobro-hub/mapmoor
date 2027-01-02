@@ -1,9 +1,10 @@
-# 看鄰居判定這是什麼（#43、#78、#87）
+# 看鄰居判定這是什麼（#43、#78、#87、#152）
 
-只看自己的 OSM 標籤常會畫錯：聚落裡標 `stream` 的其實是水泥水溝，山上標 `path` 的不是鋪路磚，堤上的 `service` 不是柏油路。一張規則表看四周有什麼，決定三種東西是什麼：
+只看自己的 OSM 標籤常會畫錯：聚落裡標 `stream` 的其實是水泥水溝，山上標 `path` 的不是鋪路磚，堤上的 `service` 不是柏油路。一張規則表看四周有什麼，決定四種東西是什麼：
 - **線**（`typeLines`）：沿著線往兩頭看，同一條線可以分段。
 - **沒標示的整塊**（`typeGround`，`kind: 'block'`）：先切塊，再整塊投票，整塊同一種地面。
 - **沒標示的地**（`typeGround`，`kind: 'ground'`）：在全台共用的格點上算分數，過門檻的圍成一塊。給切不出整塊的地方用。
+- **剩下的碎塊**（`layQuays` 的 `rules`，`kind: 'scrap'`）：水泥鋪完後，夾在水泥和馬路之間的小空白併進水泥。
 
 只輸出類型、把握和幾何要的數字，長相由遊戲決定。
 
@@ -17,7 +18,7 @@ const around = await Promise.all(getTilesToAsk(own, tileY, rules).map(async ([dx
 })));
 const polylines = typeLines(map, tileY, around, {own, rules, choices});
 const ground = typeGround(map, tileY, around, {own, rules});
-const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale});
+const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale, rules});   // rules：只用 `scrap` 那種；不傳就不併
 ```
 - 要在改動 `map`（切房子、鋪碼頭）**之前**呼叫，不然跟隔壁圖磚看到的不一樣。
 - 不傳 `rules` 時只用 `neighbourRules`（小溪、山徑），跟以前一樣；要其他規則就自己從 `getSurroundingRules()` 挑。
@@ -42,6 +43,7 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 | `shore` | 路和水之間 20 公尺內 | `shore`（`gravel`） | 最近的水是港池的；圖磚分不出海和池塘、沙灘和懸崖：遊戲用 `isAllowed` 說哪裡可以 |
 | `yard` | 擠在一起的房子之間 | `yard`（`concrete`） | 獨棟四周、公園、田 |
 | `woodside` | 樹林外約 6 公尺 | `woodside`（`forest_floor`） | 房子和路旁邊 |
+| `quayScrap` | 鋪好的碼頭水泥旁的空白：面積 300 平方公尺、平均寬 4 公尺以內，邊有四成以上是碼頭 | 併進佔邊最多的那塊水泥 | 圖上畫的東西、有 `surface` 的、沿房子／水／沙灘的、碰到圖磚邊的 |
 
 順序：`harbour` → `harbourSide` → `mole` → `apron`，前面判過的地後面不蓋。
 
@@ -73,6 +75,29 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 
 內陸：附近沒有港的圖磚不切塊，也不為它多問鄰居；空地本來就是同一片底層地面。要加內陸的整塊規則，寫一筆 `kind: 'block'` 就好。
 
+## 剩下的碎塊（#152）
+水泥的邊是離水固定距離，或沿約 9 公尺的格點走；後面的路是斜的，兩者之間就剩一排楔形。看鄰居圖磚的規則管不到，因為要等 `layQuays` 鋪完才知道水泥到哪。
+
+- 依據只有 `edge`：碎塊的邊有多少是 `quay`（鋪好的水泥），房子、水、沙灘扣分。一條長條一側全是水泥，佔邊是一半少一點，所以門檻 0.4，不是 0.5。
+- 平均寬 = 面積 × 2 ÷ 周長。比 10 公分窄的縫先去掉，不然會把不相干的碎塊串成一塊。
+- **碰到圖磚邊的不併**：另一半在隔壁，那邊看到的水泥不一樣，併了會在接縫切一刀。
+- 只看水泥邊 10 公尺內，不對整塊圖磚做多邊形加減。
+- 遊戲改數字一樣用 `adjustRules`：`{quayScrap: {maxSize, maxWidth, threshold, evidence: {quay: {full}, building: {weight}}}}`。
+
+碼頭上米色、中間一道暗影的碎片是另一回事，是河岸的面，見 `docs/ground.md` 的「海邊沒有岸坡」。
+
+`NODE_USE_ENV_PROXY=1 node docs/n1/scraps.mjs`（`LIST=1` 列位置）數真圖磚，數法在 `test/quayScan.mjs`，跟規則各寫各的；`test/quayScraps.test.ts` 用三塊真圖磚擋住以後再出現。2027-01-02，每處 3 × 3 塊，雲端容器，真手機未測：
+
+| 港 | 水泥上的岸坡碎片 | 水泥旁的空白碎塊 | 鋪碼頭每塊 ms（最久） |
+|---|---|---|---|
+| 綠島南寮 | 66 → 0 | 0 → 0 | 5.2（17） → 7.9（29） |
+| 烏石 | 240 → 0 | 9 → 0 | 8.1（25） → 13.2（38） |
+| 南方澳 | 287 → 6 | 22 → 0 | 11.1（21） → 26.8（53） |
+| 基隆 | 209 → 0 | 20 → 0 | 11.3（23） → 21.5（56） |
+| 小琉球白沙 | 115 → 0 | 1 → 0 | 8.0（24） → 15.8（71） |
+
+南方澳剩的 6 片不是碎片：北側（24.5888,121.8710）那塊水在圖上是內陸的池子，不是海，池邊的水泥岸牆是完整一圈。蓋一整塊圖磚約一秒。
+
 ## 加一條新規則
 1. 在 `src/neighbours.ts` 加一筆 `NeighbourRule`（線）或 `GroundRule`（地面），放進 `allRules`。同一種東西有兩條規則時，前面的算數。**不要放進 `neighbourRules`**，那是沒指定規則時的預設，改了會動到別的遊戲。
 2. 每個依據給 `name`，遊戲才改得到它的數字；門檻、距離、權重都寫在規則裡，程式裡不放數字。
@@ -93,6 +118,8 @@ const areas = layQuays({map: {areas: map.areas.concat(ground), polylines}, scale
 - 鄰居讀不到時當成空地，那條邊可能不一致；重新載入就好。
 
 ## 用現成還是自己寫
+#152 找過（2027-01-02，GitHub 搜尋）：[mapshaper](https://github.com/mbloch/mapshaper)（MPL-2.0）的 `-clean` 會把小縫併進鄰居，做法相近，但要先把整份圖資轉成它的拓撲，不分水泥、房子、水，也不管圖磚接縫。所以自己寫，沒有抄程式碼、沒有加套件；多邊形加減照舊用 Clipper。
+
 #87 再找一次（2027-01-01，GitHub 搜尋）：[momepy](https://github.com/pysal/momepy)（BSD-3-Clause，Python）的 `enclosures` 也是拿街道、水岸當界線圍出塊，做法相同，但要整個城市一次算、靠 GEOS，不能在瀏覽器逐磚算，也不管接縫。所以自己寫，沒有抄程式碼、沒有加套件；多邊形加減照舊用 Clipper。
 
 #78 再找過一次（2027-01-01，GitHub 搜尋）：沒有找到依周圍推斷鋪面、能在瀏覽器逐磚算的。[osm2streets](https://github.com/a-b-street/osm2streets)（Apache-2.0）是從標籤推車道和路口，不看周圍土地。圍出地面用的是 marching squares：[marchingsquares](https://www.npmjs.com/package/marchingsquares) 是 AGPL，不能用；[d3-contour](https://www.npmjs.com/package/d3-contour)（ISC）可以用，但只為這一步多帶兩個套件，圖磚邊還是要自己收，所以自己寫約 70 行，多邊形加減用庫裡已有的 Clipper。

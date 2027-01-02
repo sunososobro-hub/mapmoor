@@ -129,9 +129,9 @@
 | `getShoreOnTile`、`moveShore` | 同名（`coastSource`）：這塊圖磚有哪些水、港池、港區、防波堤，和沒有牆的線狀防波堤、突堤（`barriers`） |
 | `getBarrierTypes()` | `BarrierTypes`：跟鄰居圖磚要 `barriers` 時用的種類名 |
 | `createTileCoast({map, own, around, getNatural, scale})` | `coastSource` 的 `getCoast`；結果就是 `createCoast` 的物件 |
-| `layQuays({map, scale})` | 同名：港區換成水泥、柏油或石頭地 |
+| `layQuays({map, scale, rules})` | 同名：港區換成水泥、柏油或石頭地；`rules` 選填，見 `docs/neighbours.md`「剩下的碎塊」（#152） |
 | `createWaterFlow({own, loadAround, getHeights, scale})` | `WaterFlow.create`：水往哪流、多陡 |
-| `createShoreGround({map, flow, scale, materialNumbers})` | `ShoreHandler`：溪、岸、河心的面 |
+| `createShoreGround({map, flow, scale, materialNumbers, coast})` | `ShoreHandler`：溪、岸、河心的面 |
 | `createDitches({lines, flow, scale, materialNumbers})`、`isDitchGround({ground, materialNumbers})` | `DitchHandler`、`isDitchGround`：水泥水溝（#43 判成 `ditch` 的線） |
 | `digDitches({lines, flow, scale, materialNumbers, sizes})` | 沒有舊名（tin-apocalypse#1156）：同一批水溝的立體版，近看用。見下面「水溝的立體版」 |
 | `getQuayWalls`、`getQuayFittings` | 同名：岸壁和路緣、繫船柱和輪胎 |
@@ -144,6 +144,7 @@
 
 - **材質**：遊戲傳入 `water`、`shore`、`concrete` 的編號（給整張地面的表也可以）。用到的代號沒有編號會直接報錯並寫出是哪個。
 - **順序**：`getShoreOnTile` → `layQuays` → `createTileCoast` → 整地 → 在 `useEarthworks` 裡取 `createShoreGround` 的面 → `createSeaWalls` → `levelSea` → `stackArmour` → `getWaterMap` → `stampArmour` → `extendSeaToWalls`。
+- **海邊沒有岸坡**（#152）：`createShoreGround` 的岸坡是給河用的，靠水 1.6 公尺在聚落裡畫成水泥岸牆。海邊的岸由 `createCoast` 和 `getQuayWalls` 負責；`levelSea` 把碰到水的三角形放到海面，岸坡跟著藏進碼頭底下，但整個在陸地側的三角形留在原地，碼頭頂上就剩一塊塊米色、中間一道暗影的碎片。給 `createShoreGround` 傳 `coast`，海邊有岸壁的地方和聚落旁就不做這些三角形；自然海岸的泥和草、河岸、水面都不變。不傳就跟以前一樣。
 - **水溝**：判成水溝的線不要給 `createShoreGround`，它的面也不要給 `levelSea`（水溝一路貼著地面）；`getWaterMap` 要給。
 - **水溝的立體版**（`digDitches`，`src/tile3d/shore/ditches.ts`）：地面網格最細 2.4 公尺，挖不出 1.2 公尺的溝，所以地形高度不動，改成讓地面開洞。
   - `concrete`：內壁、溝底、溝緣、兩端的端牆，像圍牆一樣站在地上（高度從地面算，往下是負的）。整塊圖磚的溝先用 Clipper 併成一個外框再長出來，所以轉彎斜接、分岔相通、並排共用溝緣。離開圖磚的那一端不做端牆，其他端牆有涵管口。`others` 給天然的溪：溝在溪岸外（`bank`）收頭，剩下那截照平的畫。

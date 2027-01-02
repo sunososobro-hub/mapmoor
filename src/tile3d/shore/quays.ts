@@ -4,6 +4,8 @@ import VectorFeatureCollection from '../../vector/features/VectorFeatureCollecti
 import {TileSize} from '../tileGrid.ts';
 import {VectorAreaDescriptor} from '../../vector/qualifiers/descriptors.ts';
 import {isPartOfGround} from '../groundMaterials.ts';
+import type {Rule} from '../../neighbours.ts';
+import joinScraps, {type LaidGround} from './quayScraps.ts';
 
 // The ground of harbours is concrete (#655). OpenStreetMap seldom draws a quay, but it does draw the basin the boats lie
 // in, the port and its breakwaters: layer `harbour` of our tiles (tools/map/profile.py). Older tiles have no such layer, and
@@ -55,9 +57,10 @@ const MinSize = 4;
 /**
  * @param breakwater what one is made of that has no surface tag. `quay`: its top is the concrete of the quay beside it (#87)
  * @param keepBreakwaters the tops of breakwaters that are concrete are areas of their own (#119)
+ * @param rules those for scraps among them are gone by: what is left bare between the quay and a road (#152). None: as before
  * @returns the areas without the ones of the harbour, and with the ground that belongs to them, in tile units
  */
-export default function layQuays({areas, polylines}: Pick<VectorFeatureCollection, 'areas' | 'polylines'>, scale: number, breakwater: 'rock' | 'quay' = 'rock', keepBreakwaters: boolean = false): VectorArea[] {
+export default function layQuays({areas, polylines}: Pick<VectorFeatureCollection, 'areas' | 'polylines'>, scale: number, breakwater: 'rock' | 'quay' = 'rock', keepBreakwaters: boolean = false, rules: readonly Rule[] = []): VectorArea[] {
 	const harbours = areas.filter(({descriptor}) => descriptor.type === 'harbour');
 
 	if (harbours.length === 0) {
@@ -141,7 +144,7 @@ export default function layQuays({areas, polylines}: Pick<VectorFeatureCollectio
 	// A breakwater lies on top of what a port around it is made of
 	const breakwaters = collect(land.filter(({descriptor}) => descriptor.harbourType === 'breakwater'));
 
-	return rest.concat(Array.from(grounds, ([key, {ground, list}]) => {
+	const laid = Array.from(grounds, ([key, {ground, list}]): LaidGround[] => {
 		if (!ground) {
 			return [];
 		}
@@ -154,12 +157,17 @@ export default function layQuays({areas, polylines}: Pick<VectorFeatureCollectio
 			const tops = collect(own);
 
 			return [
-				...lay(subtract(unite(other, ...(key === concrete ? quays : [])), tops), descriptor), ...lay(tops, {...descriptor, isBreakwater: true})
+				{area: subtract(unite(other, ...(key === concrete ? quays : [])), tops), descriptor}, {area: tops, descriptor: {...descriptor, isBreakwater: true}}
 			];
 		}
 
-		return lay(unite(other, collect(own), ...(key === concrete ? quays : [])), descriptor);
-	}).flat());
+		return [{area: unite(other, collect(own), ...(key === concrete ? quays : [])), descriptor}];
+	}).flat();
+	// What a surface tag leaves as the map has it is no bare ground
+	const named = [...harbours.filter(({descriptor}) => descriptor.harbourKind === 'basin'), ...(grounds.get('')?.list ?? [])];
+
+	return rest.concat(joinScraps(laid, {areas: rest, others: collect(named), polylines, scale, side, toArea}, rules)
+		.flatMap(({area, descriptor}) => lay(area, descriptor)));
 }
 
 /** Points along the edges of quays, close enough together for `getTownMap`: the bank beside them is a concrete wall */
