@@ -106,6 +106,10 @@ export interface BarrierGapRules {
 	room: number;
 	/** Meters. A shorter piece that would be left at a gap is not built (1) */
 	leastPiece: number;
+	/** Degrees between both. A way that only runs along a barrier, and sways over it where the map is rough, opens nothing (10) */
+	leastCrossing: number;
+	/** Degrees. A way that goes through at less than this opens no more than if it were this; where it then runs along the barrier, nothing (20) */
+	leastAngle: number;
 	/** Of the ways that are bridges on the map, those the game has on the ground all the same. Left out: none, all go over the barrier */
 	isLowBridge: (line: VectorPolyline) => boolean;
 }

@@ -53,8 +53,13 @@ test('at an angle the gap is longer, but not without end', () => {
 		const wide = half(4) / Math.sin(a);
 		isNear(spans(build([fence(...Lot), road(4, [150 - reach[0], 300 - reach[1]], [150 + reach[0], 300 + reach[1]])])), [[100, 150 - wide], [150 + wide, 200]]);
 	}
+	const flattest = Math.sin(20 * Math.PI / 180);
 	const flat = spans(build([fence([100, 300], [300, 300]), road(4, [100, 280], [300, 320])]));
-	isNear(flat, [[100, 200 - half(4) / 0.35], [200 + half(4) / 0.35, 300]]);
+	isNear(flat, [[100, 200 - half(4) / flattest], [200 + half(4) / flattest, 300]]);
+	const same = [fence([100, 300], [300, 300]), road(4, [100, 280], [300, 320])], wide = half(4) / Math.sin(Math.atan2(40, 200));
+	isNear(spans(build(same, { leastAngle: 5 })), [[100, 200 - wide], [200 + wide, 300]]);
+	// 11 degrees: along it, for a game that says so
+	isNear(spans(build(same, { leastCrossing: 15 })), [[100, 300]]);
 });
 
 test('a road that ends on the wall goes through, from either side and with the rounding of the map', () => {

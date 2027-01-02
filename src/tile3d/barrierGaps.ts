@@ -12,18 +12,21 @@ export interface BarrierGapRules {
 	room: number;
 	/** Meters. A shorter piece that would be left at a gap is not built */
 	leastPiece: number;
+	/** Degrees between both. A way that only runs along a barrier, and sways over it where the map is rough, opens nothing */
+	leastCrossing: number;
+	/**
+	 * Degrees. A way that goes through at less than this opens no more than if it were this, and what of it runs along the barrier after
+	 * that opens nothing
+	 */
+	leastAngle: number;
 	/** Of the ways that are bridges on the map (`bridges`), those that lie on the ground all the same. Left out: none, all go over the barrier */
 	isLowBridge: (line: VectorPolyline) => boolean;
 }
 
-export const DefaultBarrierGaps: BarrierGapRules = {room: 0.6, leastPiece: 1, isLowBridge: () => false};
+export const DefaultBarrierGaps: BarrierGapRules = {room: 0.6, leastPiece: 1, leastCrossing: 10, leastAngle: 20, isLowBridge: () => false};
 
 /** What one walks or drives on, and how wide in meters where the map does not say. Rails are fenced off on purpose */
 const Widths: Readonly<Record<string, number>> = {roadway: 6, footway: 2, cycleway: 3};
-/** Sine of the angle between both: a way that only runs along a barrier, and sways over it where the map is rough, opens nothing */
-const LeastCrossing = 0.17;
-/** The same: a way that goes through at less than this opens no more than if it were this. And what of it runs along the barrier after that, nothing */
-const LeastAngle = 0.35;
 /** A way that ends this near goes through: the map has one point for both, rounded. Map units */
 const Touch = 0.3;
 /** Points nearer than this are one. Map units */
@@ -45,10 +48,12 @@ interface Stretch {
 	most: number;
 }
 
+const getSine = (degrees: number): number => Math.sin(degrees * Math.PI / 180);
+
 const isBarrier = ({descriptor: {type, isSeaWall}, nodes}: VectorPolyline): boolean =>
 	(type === 'fence' || type === 'wall') && !isSeaWall && nodes.length > 1;
 
-function getStretches(polylines: VectorPolyline[], bridges: VectorPolyline[], scale: number, {room, isLowBridge}: BarrierGapRules): Stretch[] {
+function getStretches(polylines: VectorPolyline[], bridges: VectorPolyline[], scale: number, {room, leastAngle, isLowBridge}: BarrierGapRules): Stretch[] {
 	const raised = new Set(bridges.map(({osmReference}) => osmReference?.id).filter(id => id !== undefined));
 
 	return polylines.flatMap((line, way) => {
@@ -75,7 +80,7 @@ function getStretches(polylines: VectorPolyline[], bridges: VectorPolyline[], sc
 			const out = isHalf ? across / 2 / length * (side === 'left' ? 1 : -1) : 0;
 			const move = ([x, z]: Point): Point => [x + dz * out, z - dx * out];
 
-			return [{way, a, b, from: move(a), to: move(b), half, most: (across + room * scale) / LeastAngle}];
+			return [{way, a, b, from: move(a), to: move(b), half, most: (across + room * scale) / getSine(leastAngle)}];
 		});
 	});
 }
@@ -156,13 +161,13 @@ function getCovered([ax, az]: Point, [ux, uz]: Point, length: number, {from, to,
 	return all[0] < all[1] ? all : null;
 }
 
-/** How far along the barrier, from a on, the stretch meets it; null where it does not */
-function getMeeting([ax, az]: Point, [bx, bz]: Point, length: number, {a: [cx, cz], b: [ex, ez]}: Stretch): number | null {
+/** How far along the barrier, from a on, the stretch meets it; null where it does not. `least`: sine of the angle between both */
+function getMeeting([ax, az]: Point, [bx, bz]: Point, length: number, {a: [cx, cz], b: [ex, ez]}: Stretch, least: number): number | null {
 	const [dx, dz, wx, wz] = [bx - ax, bz - az, ex - cx, ez - cz];
 	const long = Math.hypot(wx, wz);
 	const cross = dx * wz - dz * wx;
 
-	if (Math.abs(cross) < LeastCrossing * length * long) {
+	if (Math.abs(cross) < least * length * long) {
 		return null;
 	}
 
@@ -187,8 +192,9 @@ function unite(intervals: Interval[]): Interval[] {
 }
 
 /** The gaps in a line, from and to, along it */
-function getGaps(points: Point[], starts: number[], index: Index, isClosed: boolean): Interval[] {
+function getGaps(points: Point[], starts: number[], index: Index, isClosed: boolean, rules: BarrierGapRules): Interval[] {
 	const total = starts[starts.length - 1];
+	const [leastCrossing, leastAngle] = [getSine(rules.leastCrossing), getSine(rules.leastAngle)];
 	const covered = new Map<number, Interval[]>();
 	const meetings: {way: number; at: number; most: number}[] = [];
 
@@ -199,13 +205,13 @@ function getGaps(points: Point[], starts: number[], index: Index, isClosed: bool
 
 		for (const stretch of index.find(a, b)) {
 			const {way, a: [cx, cz], b: [ex, ez], most} = stretch;
-			const at = getMeeting(a, b, length, stretch);
+			const at = getMeeting(a, b, length, stretch, leastCrossing);
 
 			if (at !== null) {
 				meetings.push({way, at: starts[i - 1] + at, most});
 			}
 
-			if (at !== null || Math.abs(u[0] * (ez - cz) - u[1] * (ex - cx)) >= LeastAngle * Math.hypot(ex - cx, ez - cz)) {
+			if (at !== null || Math.abs(u[0] * (ez - cz) - u[1] * (ex - cx)) >= leastAngle * Math.hypot(ex - cx, ez - cz)) {
 				const interval = getCovered(a, u, length, stretch);
 
 				if (interval) {
@@ -229,7 +235,7 @@ function getGaps(points: Point[], starts: number[], index: Index, isClosed: bool
 }
 
 /** The pieces of a barrier that are left; the line itself where nothing goes through it */
-function cut(line: VectorPolyline, index: Index, leastPiece: number): VectorPolyline[] {
+function cut(line: VectorPolyline, index: Index, scale: number, rules: BarrierGapRules): VectorPolyline[] {
 	const nodes = line.nodes.filter(({x, y}, i, all) => i === 0 || Math.hypot(x - all[i - 1].x, y - all[i - 1].y) > Same);
 
 	if (nodes.length < 2) {
@@ -242,7 +248,7 @@ function cut(line: VectorPolyline, index: Index, leastPiece: number): VectorPoly
 	const total = starts[starts.length - 1];
 	const [first, last] = [points[0], points[points.length - 1]];
 	const isClosed = points.length > 3 && Math.hypot(first[0] - last[0], first[1] - last[1]) < Same;
-	const gaps = getGaps(points, starts, index, isClosed);
+	const gaps = getGaps(points, starts, index, isClosed, rules);
 
 	if (gaps.length === 0) {
 		return [line];
@@ -273,7 +279,7 @@ function cut(line: VectorPolyline, index: Index, leastPiece: number): VectorPoly
 		lines.push({length: total - from + to, nodes: [...take(from, total).slice(0, -1), ...take(0, to)]});
 	}
 
-	return lines.filter(({length}) => length >= leastPiece).map(piece => ({...line, nodes: piece.nodes}));
+	return lines.filter(({length}) => length >= rules.leastPiece * scale).map(piece => ({...line, nodes: piece.nodes}));
 }
 
 /**
@@ -290,5 +296,5 @@ export default function openBarriers(
 	const all = {...DefaultBarrierGaps, ...rules};
 	const index = new Index(getStretches(polylines, bridges, scale, all));
 
-	return polylines.flatMap(line => isBarrier(line) ? cut(line, index, all.leastPiece * scale) : [line]);
+	return polylines.flatMap(line => isBarrier(line) ? cut(line, index, scale, all) : [line]);
 }

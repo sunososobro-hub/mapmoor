@@ -110,14 +110,14 @@ map.createMapObjects({map: tile, scale, ground, openBarriers: {room: 0.6, isLowB
 
 ![同位置同角度，左改前、右改後](shots/156/gates.jpg)
 
-規則全台通用，不寫地點。程式：`src/tile3d/barrierGaps.ts`。只動 `barrier` 的線（`fence`、`wall`、`hedge`）；高度、材質、貼圖不變，海堤（`wall=seawall`）不歸它管，照 `createSeaWalls` 自己的規則。
+規則全台通用，不寫地點；下表的數字都是 `openBarriers` 的參數，不給就用括號裡的預設。程式：`src/tile3d/barrierGaps.ts`。只動 `barrier` 的線（`fence`、`wall`、`hedge`）；高度、材質、貼圖不變，海堤（`wall=seawall`）不歸它管，照 `createSeaWalls` 自己的規則。
 
 | 情況 | 怎麼做 |
 |---|---|
 | 車道、步道（含階梯）、自行車道的中線跟牆線相交 | 開口＝路面蓋到的那一段，兩側各留 `room`（0.6 公尺）。斜著穿過自然比較長：直路就是（半個路寬＋`room`）÷ 交角的正弦 |
-| 穿過之後才轉彎，沿著牆內側走 | 只開穿過的那一段；跟牆夾角小於約 20 度（`LeastAngle`）的路段不再延長開口 |
+| 穿過之後才轉彎，沿著牆內側走 | 只開穿過的那一段；跟牆夾角小於 20 度（`leastAngle`）的路段不再延長開口 |
 | 路的端點停在牆上 | 算相交。圖磚座標有取整，差 0.3 個地圖單位以內都算（`Touch`） |
-| 路貼著牆平行走，或在牆線上左右晃 | 不開：交角小於約 10 度（`LeastCrossing`）不算穿過 |
+| 路貼著牆平行走，或在牆線上左右晃 | 不開：交角小於 10 度（`leastCrossing`）不算穿過 |
 | 橋、高架 | 不開，照圖磚 `bridge` 圖層認。遊戲把短橋畫在地上的，用 `isLowBridge` 說哪些照樣開 |
 | 隧道、地下道、涵管 | 隧道和地下道本來就不在圖磚裡；水路、鐵軌不算路 |
 | 只有一側有的人行道 | 只有那一側多開 |
