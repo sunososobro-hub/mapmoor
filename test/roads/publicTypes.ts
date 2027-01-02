@@ -13,12 +13,12 @@ export const names: Same<InCode, Public.GroundMaterial> = true;
 
 /** What goes in is what the code takes; `map` is that of vector.d.ts. What comes out is told in fewer words: the kinds of features are not in the types behind */
 type Takes<Name extends keyof typeof parts> = Omit<Parameters<(typeof Public)[Name]>[0], 'map'> extends Omit<Parameters<(typeof parts)[Name]>[0], 'map'> ? true : false;
-export const takes: {[Name in Exclude<keyof typeof parts, 'keepOffRoads' | 'getVillageDefaults' | 'getRoadWallDefaults' | 'getDrainCoverDefaults'>]: Takes<Name>} = {
+export const takes: {[Name in Exclude<keyof typeof parts, 'keepOffRoads' | 'getVillageDefaults' | 'getRoadWallDefaults' | 'getBarrierRoomDefaults' | 'getDrainCoverDefaults'>]: Takes<Name>} = {
 	createMapObjects: true, createPowerlines: true, createBanks: true, createRoadSurface: true, createStreet: true, createRoadSpace: true, createMapRoadSpace: true,
 	movePolesOffRoads: true, createGroundBuilder: true, createLaneGraph: true, createRoadWalls: true
 };
 export const gives: Pick<typeof Public, 'createGroundBuilder' | 'createRoadSpace' | 'createMapRoadSpace' | 'cutInCell' | 'isCellChanged' | 'isInTaiwan' |
 	'createLaneGraph' | 'packLaneGraph' | 'unpackLaneGraph' | 'joinLaneGraphs' | 'layoutParkingLot' |
-	'getVillageDefaults' | 'getRoadWallDefaults' | 'getDrainCoverDefaults'> =
+	'getVillageDefaults' | 'getRoadWallDefaults' | 'getBarrierRoomDefaults' | 'getDrainCoverDefaults'> =
 	{...parts, ...laneData, layoutParkingLot, cutInCell, isCellChanged, isInTaiwan};
 export const tools: Public.PolygonTools = polygons;

@@ -52,6 +52,8 @@ export interface RoadShape {
 	stops: StopPaint[];
 	/** Closed outlines of what is paved beside the roads: corners and the middle of divided roads */
 	fills: Point[][];
+	/** Of those, the ones at the corners of junctions */
+	corners: Point[][];
 	/** Closed lines around everything that is paved */
 	outlines: Point[][];
 	network: RoadNode[];
@@ -246,11 +248,15 @@ export default function getRoadShape({roads, walls, signals, middles, size, cros
 	// Motorways cross on their own level, or join by a ramp: no edge there either
 	const motorways = getStrips(roads.filter(({roadClass}) => getRank(roadClass) === 0));
 
+	const closeRing = (outline: Point[]): Point[] => [...outline, outline[0]];
+	const rounded = getPieces(unite(corners)).map(({outer}) => closeRing(outer));
+
 	return {
 		bare: getPieces(bare),
 		paint: paint.paint,
 		stops: paint.stops,
-		fills: [...getPieces(unite(corners)).map(({outer}) => outer), ...middles].map(outline => [...outline, outline[0]]),
+		fills: [...rounded, ...middles.map(closeRing)],
+		corners: rounded,
 		outlines: getRings(motorways.length > 0 ? unite(paved, motorways) : paved),
 		network,
 		getDepth

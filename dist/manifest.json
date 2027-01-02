@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "c3fd43c0e0e12aaf",
+  "build": "17447bac300d6f19",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -81,6 +81,7 @@
     "findWallPlaces",
     "fitOpenings",
     "getAreaQualifiers",
+    "getBarrierRoomDefaults",
     "getBarrierTypes",
     "getBridgeMarks",
     "getBridgePlacesBeyond",
@@ -203,9 +204,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 779555,
-      "gzip": 286904,
-      "sha256": "d1b128c713d8bc6023928c543dad09ea79128585f9296bc4faa0162b78f6c75a"
+      "bytes": 790128,
+      "gzip": 274331,
+      "sha256": "853b9468194d38c22faa28af1be5138693d3b9610900ff568baf816224909177"
     },
     "loader.js": {
       "bytes": 8946,
@@ -228,9 +229,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 36730,
-      "gzip": 12033,
-      "sha256": "c09c0e368d59db03ae066efe26a6540e082722c3bfd735b643b88a8d24310460"
+      "bytes": 39283,
+      "gzip": 12742,
+      "sha256": "baa3b521c9a4489a4af0a3f80eecc7eaebfbb9eae8608b84e4d5ece5937ca82e"
     },
     "buildings.d.ts": {
       "bytes": 20082,
