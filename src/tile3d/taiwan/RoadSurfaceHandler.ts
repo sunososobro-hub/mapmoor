@@ -4,7 +4,7 @@ import Tile3DHuggingGeometry from '../features/Tile3DHuggingGeometry.ts';
 import {ZIndexMap} from '../features/Tile3DProjectedGeometry.ts';
 import Tile3DProjectedGeometryBuilder from '../builders/Tile3DProjectedGeometryBuilder.ts';
 import {Tile3DRingType} from '../builders/Tile3DRing.ts';
-import {getMaterialNumber, GroundMaterial, GroundMaterialNumbers, isPartOfGround} from '../groundMaterials.ts';
+import {FinerMaterial, getMaterialNumber, GroundMaterial, GroundMaterialNumbers, isPartOfGround} from '../groundMaterials.ts';
 import VectorFeatureCollection from '../../vector/features/VectorFeatureCollection.ts';
 import VectorPolyline from '../../vector/features/VectorPolyline.ts';
 import Vec2 from '../../math/Vec2.ts';
@@ -12,12 +12,17 @@ import AABB3D from '../../math/AABB3D.ts';
 import Vec3 from '../../math/Vec3.ts';
 import Grid from './Grid.ts';
 import getDividers from './dividers.ts';
+import {isInsidePolygon} from './geometry.ts';
 import getRoadShape, {Piece, RoadShape} from './roadShape.ts';
 import {getNetworkRoads, getSignals, TileSize} from './networkRoads.ts';
 import {getRank, NetworkRoad, Point} from './roadNetwork.ts';
 import {close, getArea, getPieces, getRings, grow, round} from './polygons.ts';
 import {Paint} from './junctionPaint.ts';
-import {getKerbMesh, getWallMesh, getWantedLines, KerbHeight, KerbMesh, KerbWidth} from './kerbs.ts';
+import {CrossingRules, getCrossingInput} from './mappedCrossings.ts';
+import getEdgePaint, {
+	cut, DefaultEdgePaintRules, getSums, EdgePaintReport, EdgePaintRules, intersect, PaintedEdge, PaintKind, Span, subtract
+} from './edgePaint.ts';
+import {getKerbMesh, getWallMesh, getWantedLines, getWantedSpans, KerbFaces, KerbHeight, KerbMesh, KerbWidth} from './kerbs.ts';
 
 // The surface of the roads of a tile as one: corners, junctions, paint, dividers and kerbs (issue #197).
 // The rules are explained in docs/map-rules.md. All sizes are in meters
@@ -34,6 +39,25 @@ const HedgeMargin = 0.5;
 const HedgeCorner = 0.15;
 const HedgeHeight = 0.75;
 const HedgeTextureSize = 3;
+/** Vertices of one segment of a kerb on each of its faces */
+const FaceSize = 6;
+const PaintMaterials: Record<PaintKind, GroundMaterial | FinerMaterial> = {red: 'red_paint', yellow: 'yellow_paint'};
+
+export interface MappedPaintOptions extends Partial<EdgePaintRules> {
+	/** Along a kerb they are painted on the stone, on its front and its top, and only where there is none on the road. False: always on the road */
+	onKerb?: boolean;
+}
+
+/** The lines a city has mapped, on the edges they belong to (#175). Meters */
+export interface EdgePaint {
+	/** On the road: along this stretch of its edge, which has the road on its left */
+	onRoad: {kind: PaintKind; edge: Point[]}[];
+	/** On the stone of the kerb, in the same way */
+	onKerb: {kind: PaintKind; edge: Point[]}[];
+	/** Whether all lines are known there, so that none is to be guessed */
+	isKnown(x: number, z: number): boolean;
+	report: EdgePaintReport;
+}
 
 export default class RoadSurfaceHandler implements Handler {
 	public readonly shape: RoadShape;
@@ -45,7 +69,9 @@ export default class RoadSurfaceHandler implements Handler {
 	public constructor(
 		private readonly collection: VectorFeatureCollection,
 		private readonly scale: number,
-		private readonly materialNumbers: GroundMaterialNumbers
+		private readonly materialNumbers: GroundMaterialNumbers,
+		mappedCrossings: boolean | Partial<CrossingRules> = false,
+		private readonly mappedPaint: MappedPaintOptions = {}
 	) {
 		const toMeters = ({x, y}: {x: number; y: number}): Point => [x / scale, y / scale];
 
@@ -70,7 +96,8 @@ export default class RoadSurfaceHandler implements Handler {
 				.map(({rings}) => rings[0].nodes.map(toMeters)),
 			signals: getSignals(collection, scale),
 			middles: fills,
-			size: this.size
+			size: this.size,
+			crossings: getCrossingInput(collection, scale, mappedCrossings)
 		});
 		this.paint = this.shape.paint;
 	}
@@ -148,7 +175,7 @@ export default class RoadSurfaceHandler implements Handler {
 			features.push(builder.getGeometry());
 		}
 
-		features.push(...this.createDividers(), this.createMesh(getKerbMesh(this.getKerbLines())));
+		features.push(...this.createDividers(), this.createKerbs());
 
 		return features.filter(feature => (<Tile3DHuggingGeometry>feature).positionBuffer.length > 0);
 	}
@@ -201,6 +228,102 @@ export default class RoadSurfaceHandler implements Handler {
 		return x >= 0 && z >= 0 && x < this.size && z < this.size;
 	}
 
+	private edgePaint: {paint: EdgePaint; kerbs: {edge: number; span: Span}[]; sums: number[][]; painted: PaintedEdge[]} | null | undefined;
+
+	/** Null where the map says nothing about painted lines */
+	public getEdgePaint(): EdgePaint | null {
+		return this.findEdgePaint()?.paint ?? null;
+	}
+
+	/** Once: the kerbs are to fit the paint on them, whatever is done to the map in between */
+	private findEdgePaint(): RoadSurfaceHandler['edgePaint'] {
+		if (this.edgePaint !== undefined) {
+			return this.edgePaint;
+		}
+
+		const {kerbPaint} = this.collection;
+
+		if (!kerbPaint || kerbPaint.lines.length + kerbPaint.areas.length === 0) {
+			return this.edgePaint = null;
+		}
+
+		const {onKerb = true, ...rules} = this.mappedPaint;
+		const toMeters = (points: Point[]): Point[] => points.map(([x, z]) => [x / this.scale, z / this.scale]);
+		const edges = this.shape.outlines;
+		const {painted, report} = getEdgePaint({
+			lines: kerbPaint.lines.map(({kind, points}) => ({kind, points: toMeters(points)})),
+			edges,
+			roads: this.roads,
+			houses: this.collection.areas.filter(({descriptor}) => descriptor.type === 'building')
+				.map(({rings}) => rings[0].nodes.map(({x, y}): Point => [x / this.scale, y / this.scale])),
+			rules: {...DefaultEdgePaintRules, ...rules},
+			size: this.size
+		});
+		const isKerb = this.getKerbTest();
+		const kerbs = edges.map(edge => getWantedSpans(edge, isKerb));
+		const areas = kerbPaint.areas.map(toMeters);
+		const paint: EdgePaint = {
+			onRoad: [], onKerb: [], report,
+			isKnown: (x, z) => areas.reduce((is, ring) => isInsidePolygon(x, z, ring) ? !is : is, false)
+		};
+
+		const sums = edges.map(getSums);
+		const isHere = edges.map(edge => getWantedSpans(edge, point => this.isInTile(point)));
+
+		for (const {kind, edge, span} of painted) {
+			const stone = onKerb ? intersect([span], kerbs[edge]) : [];
+
+			paint.onKerb.push(...stone.map(part => ({kind, edge: cut(edges[edge], part, sums[edge])})));
+			paint.onRoad.push(...subtract(intersect([span], isHere[edge]), onKerb ? kerbs[edge] : []).map(part => ({kind, edge: cut(edges[edge], part, sums[edge])})));
+		}
+
+		return this.edgePaint = {paint, kerbs: kerbs.flatMap((spans, edge) => spans.map(span => ({edge, span}))), sums, painted: onKerb ? painted : []};
+	}
+
+	/** One mesh for all kerbs, and the lines that are painted on them */
+	private createKerbs(): Tile3DHuggingGeometry {
+		const found = this.findEdgePaint();
+
+		if (!found) {
+			return this.createMesh(getKerbMesh(this.getKerbLines()));
+		}
+
+		const lines: Point[][] = [];
+		const materials: (GroundMaterial | FinerMaterial)[] = [];
+
+		const painted = new Map<number, PaintedEdge[]>();
+
+		for (const part of found.painted) {
+			painted.set(part.edge, [...painted.get(part.edge) ?? [], part]);
+		}
+
+		for (const {edge, span} of found.kerbs) {
+			const on = (painted.get(edge) ?? []).flatMap(({kind, span: part}) => intersect([span], [part]).map(([from, to]) => ({kind, from, to})));
+			const ring = this.shape.outlines[edge];
+			const bare = subtract([span], on.map(({from, to}): Span => [from, to])).map(([from, to]) => ({kind: null, from, to}));
+			const line: Point[] = [];
+
+			// In one line, so that its corners fit
+			for (const {kind, from, to} of [...on, ...bare].sort((a, b) => a.from - b.from)) {
+				const points = cut(ring, [from, to], found.sums[edge]);
+
+				line.push(...(line.length > 0 ? points.slice(1) : points));
+
+				for (let i = 1; i < points.length; i++) {
+					materials.push(...KerbFaces.map(face => kind === null || face === 'back' ? 'concrete' : PaintMaterials[kind]));
+				}
+			}
+
+			lines.push(line);
+		}
+
+		const mesh = this.createMesh(getKerbMesh(lines));
+
+		materials.forEach((material, i) => mesh.textureIdBuffer.fill(getMaterialNumber(this.materialNumbers, material), i * FaceSize, (i + 1) * FaceSize));
+
+		return mesh;
+	}
+
 	private isKerbWanted: ((x: number, z: number) => boolean) | null = null;
 
 	/**
@@ -209,10 +332,15 @@ export default class RoadSurfaceHandler implements Handler {
 	 */
 	public keepKerbs(isWanted: (x: number, z: number) => boolean): void {
 		this.isKerbWanted = isWanted;
+		this.edgePaint = undefined;
 	}
 
 	/** Edges of the big roads and the corners beside them, in town. Not along a side street or a driveway */
 	public getKerbLines(): Point[][] {
+		return getWantedLines(this.shape.outlines, this.getKerbTest());
+	}
+
+	private getKerbTest(): (point: Point) => boolean {
 		const segments = new Grid<{a: Point; b: Point; half: number; isBig: boolean}>();
 		const houses = new Grid<true>();
 
@@ -236,7 +364,7 @@ export default class RoadSurfaceHandler implements Handler {
 			}
 		}
 
-		return getWantedLines(this.shape.outlines, point => {
+		return point => {
 			if (!this.isInTile(point) || this.isKerbWanted?.(...point) === false) {
 				return false;
 			}
@@ -258,7 +386,7 @@ export default class RoadSurfaceHandler implements Handler {
 
 			return big < 7 && !(other < 0.1 && big > 0.1) &&
 				houses.find(x - TownReach, z - TownReach, x + TownReach, z + TownReach).size > 0;
-		});
+		};
 	}
 
 	private createMesh({position, uv, normal}: KerbMesh, material: GroundMaterial = 'concrete'): Tile3DHuggingGeometry {

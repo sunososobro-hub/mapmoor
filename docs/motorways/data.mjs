@@ -50,9 +50,9 @@ export async function getGrounds(lat, lon) {
 	return (px, pz) => provider.getHeightGlobalInterpolated(px, pz, true);
 }
 
-/** Decks as they were, smooth ones, and the edges */
-export function make(tiles, getGround) {
-	const {scale} = tiles[0], smooth = {...Rules, motorways: {}};
+/** Decks as they were, smooth ones by these rules, and the edges */
+export function make(tiles, getGround, deckRules = {}) {
+	const {scale} = tiles[0], smooth = {...Rules, motorways: deckRules};
 	const pick = rules => tiles.map(({x, z, scale, map}) => ({x, z, found: api.getRoadBridges({map, size: Size, scale, rules, materialNumbers: Numbers}), map, scale}));
 	const build = (list, rules) => api.buildBridgeDecks({tiles: list.map(({x, z, found}) => ({x, z, pieces: found.pieces})), getGround, rules, scale, isLoaded: () => false});
 	const [usual, other] = [pick(Rules), pick(smooth)], [before, after] = [build(usual, Rules), build(other, smooth)];

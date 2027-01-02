@@ -16,7 +16,8 @@ const MinShare = 0.7;       // OpenStreetMap changes between the two cuts, so no
 const OnlyOurs = {
 	highways: ['ref', 'name', 'sidewalk', 'sidewalk:both', 'sidewalk:left', 'sidewalk:right'],
 	landUse: ['landuse'], park: ['type'], worship: ['religion', 'name'], lodging: ['tourism', 'name'],
-	crossing: ['crossing', 'crossing:markings'], gate: ['barrier'], retainingWall: ['height']
+	crossing: ['crossing', 'crossing:markings'], gate: ['barrier'], retainingWall: ['height'],
+	kerbPaint: ['type']
 };
 
 const path = process.argv[2];

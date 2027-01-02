@@ -148,7 +148,7 @@ describe('real tiles', () => {
 	for (const name of ['54735_28238', '54894_28055']) {
 		test(`${name}: as much is covered as before, and no paint is seen on it`, async () => {
 			const [x, y] = name.split('_').map(Number), before = measure(await layStreets(api, x, y));
-			const pieces = await layStreets(api, x, y, undefined, { drainCovers: true }), found = measure(pieces);
+			const pieces = await layStreets(api, x, y, undefined, false, {}, null, { drainCovers: true }), found = measure(pieces);
 
 			// To the very border of the tile now, before up to two meters less
 			assert.ok(found.covers > before.covers * 0.995 && found.covers < before.covers * 1.01, `${before.covers} ${found.covers}`);

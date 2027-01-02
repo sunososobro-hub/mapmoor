@@ -113,6 +113,9 @@ BRIDGES = {210: (1, None), 211: (None, None), 214: (1, 'suspension')}   # osmId:
 # layers woodFill and woodType (#121, #141): a wood nobody drew, one half bamboo and the other planted cedars
 WOODS = {('woodFill', 'woodFill', None), ('woodType', 'woodType', 'bamboo'), ('woodType', 'woodType', 'plantedConifer')}
 
+# layer kerbPaint (#175): two lines and where all of them are known. (type, MVT geometry)
+KERB_PAINT = {('redLine', 2), ('yellowLine', 2), ('paintArea', 3)}
+
 
 # the layers of #155: (layer, MVT geometry: 1 point, 2 line, 3 area) -> osmId: all it says beside type, osmId and osmType. Nothing else: not the
 # retaining wall by the sea (204, in seaBarrier), not a bollard (153) nor a viewpoint (156)
@@ -129,10 +132,12 @@ ROAD_KEYS = ('ref', 'name', 'sidewalk', 'sidewalk:both', 'sidewalk:left', 'sidew
 
 def write_woods(prj):
     import shapely
-    import foresttypes, woods
+    import foresttypes, kerbpaint, woods
     west, east = shapely.box(121.006, 25.005, 121.0075, 25.008), shapely.box(121.0075, 25.005, 121.009, 25.008)
     woods.write([shapely.union(west, east)], prj, 'try-woodfill.shp')
     foresttypes.write([(west, foresttypes.NUMBER['bamboo']), (east, foresttypes.NUMBER['plantedConifer'])], prj, 'try-woodtypes.shp')
+    kerbpaint.write([(shapely.LineString([(121.002, 25.0091), (121.003, 25.0091)]), kerbpaint.RED), (shapely.LineString([(121.003, 25.0091), (121.004, 25.0091)]), kerbpaint.YELLOW)],
+                    [(shapely.box(121.0015, 25.0085, 121.0045, 25.0095), 'try')], prj, 'try-kerblines.shp', 'try-kerbareas.shp')
 
 
 def fields(data):
@@ -208,7 +213,7 @@ else:
     found = {}
     barriers, tags_of = {}, {}
     bridges = {}
-    woods = set()
+    woods, kerbs = set(), set()
     extras, roads = {}, {}
     for zoom, data in sqlite3.connect(sys.argv[2]).execute('select zoom_level, tile_data from tiles'):
         data = gzip.decompress(data)
@@ -220,6 +225,10 @@ else:
                 if zoom != 16 or kind != 3:
                     sys.exit(f'FAIL {layer} at zoom {zoom}, geometry {kind}')
                 woods.add((layer, tags.get('type'), tags.get('leafType')))
+            if layer == 'kerbPaint':
+                if zoom != 16 or set(tags) != {'type'}:
+                    sys.exit(f'FAIL kerbPaint at zoom {zoom}, tags {tags}')
+                kerbs.add((tags['type'], kind))
             if layer in {name for name, _ in EXTRAS}:
                 if zoom != (14 if layer == 'lodging' else 16) or tags['type'] != EXTRA_TYPES.get(layer, layer):
                     sys.exit(f'FAIL {layer} at zoom {zoom}: {tags}')
@@ -238,6 +247,9 @@ else:
     print(woods)
     if woods != WOODS:
         sys.exit('FAIL the woods are not as expected')
+    print(kerbs)
+    if kerbs != KERB_PAINT:
+        sys.exit('FAIL the painted lines are not as expected')
     print(extras, roads)
     if extras != EXTRAS or roads != ROADS:
         sys.exit('FAIL the layers and road tags of #155 are not as expected')

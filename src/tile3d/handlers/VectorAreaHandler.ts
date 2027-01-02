@@ -59,6 +59,9 @@ const BareGround: Partial<Record<GroundMaterial, {meters?: number; units?: numbe
 	sand: {units: 12}, rock: {units: 32}, asphalt: {units: 20}, cobblestone: {units: 6}
 };
 
+/** The soil along the paths of a park lies on its grass, and under all the map draws: between `Quay` and `Grass` of `ZIndexMap` */
+const PathsideZIndex = 0.8;
+
 /** What the game says about its buildings */
 export interface BuildingSettings {
 	materialNumbers: BuildingMaterialNumbers;
@@ -613,7 +616,7 @@ export default class VectorAreaHandler implements Handler {
 				return repeat ? this.handleGenericSurface({
 					material,
 					isOriented: false,
-					zIndex: ZIndexMap.Quay,
+					zIndex: this.descriptor.isPathside ? PathsideZIndex : ZIndexMap.Quay,
 					uvScale: repeat.units ?? repeat.meters * this.mercatorScale,
 					addUsageMask: material === 'concrete'
 				}) : [];

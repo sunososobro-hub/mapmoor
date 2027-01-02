@@ -23,9 +23,11 @@ import {getGutterPieces, getGutters, getManholes, GutterPiece, GutterWidth, Manh
 import getHarbourScooters from './harbourScooters.ts';
 import {getFlowerPots} from './pots.ts';
 import {getTakenGround, isCrossingBar, Paint} from './junctionPaint.ts';
-import getRedLines from './redLines.ts';
+import getRedLines, {layBeside} from './redLines.ts';
 import {getEdgeLine, leaveOut, Outlines, RedLineGap, RedLineWidth} from './roadEdge.ts';
 import {RoadShape} from './roadShape.ts';
+import type {EdgePaint} from './RoadSurfaceHandler.ts';
+import type {PaintKind} from './edgePaint.ts';
 import getRoadside, {RoadsideType} from './roadside.ts';
 import RoadSpace from './roadSpace.ts';
 import getPaving, {Paving} from './sidewalks.ts';
@@ -87,6 +89,8 @@ const EdgeLineGap = 0.01;
 const EdgeTolerance = 0.015;
 /** From the middle of a drain to the white bars of a crossing beside it */
 const CrossingReach = 1;
+/** So near to a mapped line along the edge of the road none is guessed */
+const BorderReach = 1;
 /** No two this close share a color */
 const ScooterColorReach = 6;
 /** The same for scooters side by side before the shops of a street, where many more stand */
@@ -146,6 +150,8 @@ export interface StreetSettings {
 	houseWidth: number;
 	/** In the units of the tile: on a steep face that was cut behind a house nothing stands (#120) */
 	isFace?: ((x: number, z: number) => boolean) | null;
+	/** In the units of the tile: what belongs to the street stays out of them, and no concrete runs through them to a house (#173) */
+	parks?: {outlines: [number, number][][]; isInside(x: number, z: number): boolean} | null;
 	/** What kind of place this is (#162). Left out: all of it is a town, as it always was */
 	settlement?: SettlementMap | null;
 	village?: Partial<VillageRules>;
@@ -197,7 +203,9 @@ export default class StreetHandler implements Handler {
 		/** Draws the paint across the road back from what lies along its edge, and tells what is painted (RoadSurfaceHandler) */
 		private readonly clearEdges: (isTaken: (outline: [number, number][]) => boolean) => Paint[] = (): Paint[] => [],
 		/** Tells the surface of the roads where a kerb belongs (RoadSurfaceHandler) */
-		private readonly keepKerbs: (isWanted: (x: number, z: number) => boolean) => void = (): void => {}
+		private readonly keepKerbs: (isWanted: (x: number, z: number) => boolean) => void = (): void => {},
+		/** Red and yellow lines the map has itself (#175); null where it has nothing to say about them */
+		private readonly getEdgePaint: () => EdgePaint | null = (): EdgePaint | null => null
 	) {
 		this.colors = Array.from({length: settings.scooterColors}, (_, c) => c);
 	}
@@ -212,6 +220,10 @@ export default class StreetHandler implements Handler {
 
 	private isOnFace(x: number, z: number): boolean {
 		return this.settings.isFace?.(x * this.mercatorScale, z * this.mercatorScale) ?? false;
+	}
+
+	private isInPark({x, z}: {x: number; z: number}): boolean {
+		return this.settings.parks?.isInside(x * this.mercatorScale, z * this.mercatorScale) ?? false;
 	}
 
 	public setRoadGraph(): void {
@@ -294,7 +306,8 @@ export default class StreetHandler implements Handler {
 		return features;
 	}
 
-	private redLines: [number, number][][] = [];
+	/** Yellow ones among them: painted in the same way */
+	private redLines: {line: [number, number][]; kind: PaintKind}[] = [];
 
 	/**
 	 * Covers, red lines and white paint share the edge of the road (#153): the white stop lines end before the other two, a red line stops at
@@ -306,7 +319,7 @@ export default class StreetHandler implements Handler {
 		const edge = new Outlines();
 
 		this.drains.filter(isCover).forEach(({line, width}) => edge.addStrip(line, width));
-		lines.forEach(line => edge.addStrip(line, RedLineWidth));
+		lines.forEach(({line}) => edge.addStrip(line, RedLineWidth));
 
 		const white = new Outlines();
 		const paint = this.clearEdges(outline => edge.isCrossed(outline));
@@ -325,17 +338,17 @@ export default class StreetHandler implements Handler {
 
 		const edgeLines = this.getEdgeLines();
 
-		this.redLines = lines.flatMap(line => leaveOut(line, (a, b) => {
+		this.redLines = lines.flatMap(({line, kind}) => leaveOut(line, (a, b) => {
 			const tests = [
 				white.getTest(a, b, RedLineWidth / 2 + PaintGap), edgeLines.getTest(a, b, RedLineWidth / 2 + EdgeLineGap)
 			].filter(Boolean);
 
 			return tests.length === 0 ? null : (x, z): boolean => tests.some(isTaken => isTaken(x, z));
-		}, MinEdgePiece));
+		}, MinEdgePiece).map(part => ({line: part, kind})));
 
 		const red = new Outlines();
 
-		this.redLines.forEach(line => red.addStrip(line, RedLineWidth));
+		this.redLines.forEach(({line}) => red.addStrip(line, RedLineWidth));
 		this.drains = this.drains.flatMap(drain => isCover(drain) ?
 			leaveOut(drain.line, (a, b) => red.getTest(a, b, drain.width / 2 + RedLineGap - EdgeTolerance), MinEdgePiece).map(line => ({...drain, line})) :
 			[drain]);
@@ -447,8 +460,11 @@ export default class StreetHandler implements Handler {
 		return lines;
 	}
 
-	/** Where the kerb has paving behind it: generated, or a footway or paved area of the map (redLines.ts) */
-	private findRedLines(): [number, number][][] {
+	/**
+	 * Those the map has (edgePaint.ts), and where it does not know: along kerbs with paving behind them, generated, or a footway or paved
+	 * area of the map (redLines.ts)
+	 */
+	private findRedLines(): StreetHandler['redLines'] {
 		const {mercatorScale: scale} = this;
 		const toPoints = (nodes: {x: number; y: number}[]): [number, number][] => nodes.map(n => [n.x / scale, n.y / scale]);
 		const paved = new Grid<[number, number][]>();
@@ -483,18 +499,36 @@ export default class StreetHandler implements Handler {
 				return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < half;
 			});
 
-		return getRedLines(this.getKerbLines(), (x, z) => isPaved(x, z) && this.isTown(x, z));
+		const isGuessed = (x: number, z: number): boolean => isPaved(x, z) && this.isTown(x, z);
+		const mapped = this.getEdgePaint();
+
+		if (!mapped) {
+			return getRedLines(this.getKerbLines(), isGuessed).map(line => ({line, kind: 'red'}));
+		}
+
+		// Over the border of a city its lines may go on for a bit: no second one beside them
+		const edges = new Outlines();
+
+		[...mapped.onRoad, ...mapped.onKerb].forEach(({edge}) => edges.addStrip(edge, BorderReach * 2));
+
+		const isUnknown = (x: number, z: number): boolean =>
+			!mapped.isKnown(x, z) && !edges.getTest([x, z], [x, z], 0)?.(x, z) && isGuessed(x, z);
+
+		return [
+			...mapped.onRoad.map(({edge, kind}) => ({line: layBeside(edge), kind})),
+			...getRedLines(this.getKerbLines(), isUnknown).map((line): StreetHandler['redLines'][number] => ({line, kind: 'red'}))
+		];
 	}
 
 	private createRedLines(): Tile3DFeature[] {
 		const {mercatorScale: scale} = this;
 
-		return this.redLines.map(line => {
+		return this.redLines.map(({line, kind}) => {
 			const builder = new Tile3DProjectedGeometryBuilder(this.settings.ground.materialNumbers);
 
 			builder.setZIndex(ZIndexMap.RoadPaint);
 			builder.addRing(Tile3DRingType.Outer, line.map(([x, z]) => new Vec2(x * scale, z * scale)));
-			builder.addPath({width: RedLineWidth * scale, uvFollowRoad: true, material: 'red_paint'});
+			builder.addPath({width: RedLineWidth * scale, uvFollowRoad: true, material: kind === 'yellow' ? 'yellow_paint' : 'red_paint'});
 
 			return builder.getGeometry();
 		}).filter(({positionBuffer}) => positionBuffer.length > 0);
@@ -611,7 +645,7 @@ export default class StreetHandler implements Handler {
 				const ends = [middle - ScooterHalfLength, middle, middle + ScooterHalfLength].map(d => toWorld(lot, offset, d));
 				const [x, z] = ends[1];
 
-				if (ends.some(([ex, ez]) => this.isOnFace(ex, ez)) || this.poles.some(pole => ends.some(([ex, ez]) => Math.hypot(pole.x - ex, pole.z - ez) < ScooterHalfWidth + 0.4))) {
+				if (this.isInPark({x, z}) || ends.some(([ex, ez]) => this.isOnFace(ex, ez)) || this.poles.some(pole => ends.some(([ex, ez]) => Math.hypot(pole.x - ex, pole.z - ez) < ScooterHalfWidth + 0.4))) {
 					continue;
 				}
 
@@ -658,7 +692,7 @@ export default class StreetHandler implements Handler {
 		});
 
 		for (const {x, z, rotation, across: [ax, az], along: [dx, dz], isShared} of rows) {
-			if (this.isOnFace(x, z)) {
+			if (this.isOnFace(x, z) || this.isInPark({x, z})) {
 				continue;
 			}
 
@@ -869,7 +903,7 @@ export default class StreetHandler implements Handler {
 		}
 
 		const isFree = (x: number, z: number): boolean => {
-			if (x < 0 || z < 0 || x >= size || z >= size || this.isOnFace(x, z)) {
+			if (x < 0 || z < 0 || x >= size || z >= size || this.isOnFace(x, z) || this.isInPark({x, z})) {
 				return false;
 			}
 
@@ -1023,7 +1057,7 @@ export default class StreetHandler implements Handler {
 			.flatMap(({rings}) => rings.map(({nodes}) => nodes.map(node => <[number, number]>[
 				node.x / this.mercatorScale, node.y / this.mercatorScale
 			])));
-		this.poles.push(...getFlowerPots(outlines, paths, size).map(pot => ({...pot, y: 0, type: <const>'flowerPot'})));
+		this.poles.push(...getFlowerPots(outlines, paths, size).filter(pot => !this.isInPark(pot)).map(pot => ({...pot, y: 0, type: <const>'flowerPot'})));
 		const blocked = this.collection.areas
 			.filter(({descriptor}) => ['building', 'buildingPart', 'water'].includes(descriptor.type))
 			.flatMap(({rings}) => rings.map(({nodes}) => nodes.map(node => <[number, number]>[
@@ -1034,12 +1068,13 @@ export default class StreetHandler implements Handler {
 			this.collection.areas.filter(({descriptor}) => OpenLand.includes(descriptor.type))
 				.flatMap(({rings}) => rings.map(({nodes}) => nodes.map(node => <[number, number]>[
 					node.x / this.mercatorScale, node.y / this.mercatorScale
-				]))),
+				]))).concat((this.settings.parks?.outlines ?? []).map(outline => outline.map(([x, z]): [number, number] => [x / this.mercatorScale, z / this.mercatorScale]))),
 			size,
 			(x, z) => isNearBuilding(x, z) && roadDensity(x, z) > UrbanDensity,
 			this.getForecourtRule(paths),
 			this.settings.isFace ? (x, z): boolean => this.isOnFace(x, z) : null,
-			this.plan && {isTown: (x, z) => this.isTown(x, z), isVillage: (x, z) => this.plan.getAt(x, z) === 'village', ...this.village}
+			this.plan && {isTown: (x, z) => this.isTown(x, z), isVillage: (x, z) => this.plan.getAt(x, z) === 'village', ...this.village},
+			this.settings.parks ? (x, z): boolean => this.isInPark({x, z}) : null
 		);
 		this.clearMedians();
 		// Before the trees and scooters: those make room for them
@@ -1055,16 +1090,18 @@ export default class StreetHandler implements Handler {
 		// The scooters come later and keep clear of these
 		this.poles.push(...getRoadside(paths, [...this.paving.walks, ...this.paving.yards, ...this.paving.tiled], blocked, this.poles, size,
 			this.plan && ((type, x, z): number => getRoadsideShare(type, this.plan.getAt(x, z), this.village)))
+			.filter(thing => !this.isInPark(thing))
 			.map(thing => ({...thing, y: 0})));
 		this.poles.push(...getStreetTrees(paths, blocked, this.poles, size)
 			// in town only, like the poles: a country road is not lined with them
-			.filter(tree => isNearBuilding(tree.x, tree.z) && !hidesTrafficLight(tree, lights))
+			.filter(tree => isNearBuilding(tree.x, tree.z) && !hidesTrafficLight(tree, lights) && !this.isInPark(tree))
 			.map(tree => ({...tree, y: 0, type: <const>'tree'})));
 		this.scooters = this.createScooters(paths);
 		const mapped = this.collection.areas.flatMap(({rings}) => rings.map(({nodes}) => nodes.map(node => <[number, number]>[
 			node.x / this.mercatorScale, node.y / this.mercatorScale
 		])));
 		this.poles.push(...getWeeds(isNearBuilding, paths, [...mapped, ...this.paving.walks, ...this.paving.yards, ...this.paving.tiled, ...this.bayPads], [...this.poles, ...this.scooters], size, this.tileX * 65536 + this.tileY)
+			.filter(weed => !this.isInPark(weed))
 			.map(weed => ({...weed, y: 0, type: <const>'shrubbery'})));
 
 		if (this.settings.isFace) {

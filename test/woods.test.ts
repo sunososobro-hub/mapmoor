@@ -36,7 +36,7 @@ test('trees stand in filled woods as in mapped ones', async () => {
 	assert.deepEqual(filled, await room(['natural', 'forest']));
 });
 
-test('the rules of the cut (tools/map/woods_test.py, foresttypes_test.py)', () => {
+test('the rules of the cut (tools/map/woods_test.py, foresttypes_test.py, kerbpaint_test.py)', () => {
 	const run = (args: string[], packages = '') => spawnSync('python3', args, { encoding: 'utf8', env: { ...process.env, PYTHONPATH: packages } });
 	let packages = '';
 	try {
@@ -45,7 +45,7 @@ test('the rules of the cut (tools/map/woods_test.py, foresttypes_test.py)', () =
 			const installed = run(['-m', 'pip', 'install', '-q', '--target', packages, '-r', path.join(tools, 'woods-needs.txt')]);
 			assert.equal(installed.status, 0, installed.stderr);
 		}
-		for (const file of ['woods_test.py', 'foresttypes_test.py']) {
+		for (const file of ['woods_test.py', 'foresttypes_test.py', 'kerbpaint_test.py']) {
 			const { status, stderr } = run([path.join(tools, file)], packages);
 			assert.equal(status, 0, stderr);
 		}
