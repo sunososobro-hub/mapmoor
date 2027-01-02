@@ -53,7 +53,9 @@ const GoesOn = 0.6;
 const Touching = 0.5;
 /** Meters outside the end of a deck where the ground says how steep the road comes in */
 const Approach = 16;
-const Rounds = 14;
+const Rounds = 16;
+/** From this round on what was broken once keeps counting, or two rules that are at odds take turns for ever */
+const Settling = 7;
 /** Less than this over a limit is none */
 const Slack = 1e-6;
 const Cell = 40;
@@ -185,6 +187,26 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 		}
 	});
 
+	// Two bridges that come down at one place, each with an end of its own there: the road goes on from one to the other
+	const ends = new Map<number, number[]>();
+
+	nodes.forEach(({x, z, links}, n) => {
+		if (isOver[n] && links.length === 1 && index[n] === -1) {
+			const key = getCell(Math.round(x), Math.round(z));
+
+			for (const m of ends.get(key) ?? []) {
+				const [a, b] = [links[0], nodes[m].links[0]];
+
+				if (isOnward(n, a.to, b.to)) {
+					const [la, lb] = [a.length / scale, b.length / scale];
+
+					bend([[a.to, 1 / la], [n, -1 / la], [m, -1 / lb], [b.to, 1 / lb]], (la + lb) / 2, 1);
+				}
+			}
+
+			ends.set(key, [...ends.get(key) ?? [], n]);
+		}
+	});
 	edges.forEach(({a, b, length}, e) => {
 		if (kinds[e] > 0 && height[a] !== null && height[b] !== null) {
 			const by = scale / length;
@@ -421,7 +443,7 @@ export default function *smoothDecks(net: DeckNet, rules: SmoothRules): Generato
 
 			const side = sum < one.least - Slack ? -1 : sum > one.most + Slack ? 1 : 0;
 
-			if (side !== one.side) {
+			if (side !== one.side && (side || round < Settling)) {
 				changes++;
 				one.side = side;
 				one.term.wanted = side < 0 ? one.least : one.most;

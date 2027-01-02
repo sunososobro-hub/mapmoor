@@ -41,7 +41,7 @@ export interface MotorwayEdges {
 }
 
 interface Piece {
-	flags: number; half: number; isOneWay: boolean; lanes: number; points: {x: number; z: number; rooms: [number, number]}[];
+	flags: number; half: number; layer: number; isOneWay: boolean; lanes: number; points: {x: number; z: number; rooms: [number, number]}[];
 }
 
 /** What a carriageway is at one place. Of two numbers the first is that of its right side */
@@ -52,7 +52,7 @@ interface Place {
 	/** The way it goes, and the way across it to the right, longer where it bends */
 	ux: number; uz: number; ox: number; oz: number;
 	half: number;
-	isBridge: boolean; isLink: boolean; isOneWay: boolean;
+	layer: number; isBridge: boolean; isLink: boolean; isOneWay: boolean;
 	rooms: [number, number];
 	/** From the middle of the road: to the white line, and to the edge of the pavement */
 	lines: [number, number];
@@ -82,8 +82,13 @@ const Weld = 1;
 const Parallel = 0.85;
 /** Meters past the end of a stretch that still count as beside it: at a bend no place falls between two */
 const Overhang = 2;
+/** Nearer than this, in meters, and as much the same way, two roads are one */
+const Twin = 1;
+const Twins = 0.98;
 /** Steps to find out where a barrier begins, each half of the one before */
 const Halvings = 6;
+/** Of `level`: this much where the map has them in different layers. Less, and the one comes down to the other */
+const OtherLayer = 0.3;
 /** Two barriers begin to come together where they are this many times further apart than where they are one */
 const Together = 1.4;
 /** Meters: two barriers nearer to each other than this are one */
@@ -208,10 +213,10 @@ export default function *getMotorwayEdges(
 
 	for (const {x, z, pieces: data} of tiles) {
 		for (let at = 0; at < data.length; at += Head + data[at + 5] * PerPoint) {
-			const [flags, half, forward, backward] = data.subarray(at, at + Head);
+			const [flags, half, forward, backward, layer] = data.subarray(at, at + Head);
 
 			pieces.push({
-				flags, half, isOneWay: !backward, lanes: forward + backward,
+				flags, half, layer, isOneWay: !backward, lanes: forward + backward,
 				points: Array.from({length: data[at + 5]}, (_, i) => {
 					const [px, pz, right, left] = data.subarray(at + Head + i * PerPoint, at + Head + (i + 1) * PerPoint);
 
@@ -235,7 +240,7 @@ export default function *getMotorwayEdges(
 	for (const strand of getStrands(pieces)) {
 		const places: Place[] = [];
 
-		for (const {flags, half, isOneWay, lanes, points} of strand) {
+		for (const {flags, half, layer, isOneWay, lanes, points} of strand) {
 			const spare = Math.max(0, half * 2 - lanes * rules.laneWidth * scale);
 
 			points.forEach(({x, z, rooms}, i) => {
@@ -259,7 +264,7 @@ export default function *getMotorwayEdges(
 				const lines = wanted.map(w => half - w * (1 - share)) as [number, number];
 
 				places.push({
-					x, z, y: null, at: last ? last.at + Math.hypot(x - last.x, z - last.z) : 0, ux: 0, uz: 0, ox: 0, oz: 0, half, isOneWay, rooms: [...rooms],
+					x, z, y: null, at: last ? last.at + Math.hypot(x - last.x, z - last.z) : 0, ux: 0, uz: 0, ox: 0, oz: 0, half, layer, isOneWay, rooms: [...rooms],
 					isBridge: (flags & MotorwayFlags.Bridge) > 0, isLink: (flags & MotorwayFlags.Link) > 0,
 					lines, paved: wanted.map((w, side) => lines[side] + w) as [number, number], sides: [nobody(), nobody()], isNose: [false, false]
 				});
@@ -380,14 +385,24 @@ export default function *getMotorwayEdges(
 			const s = Math.min(1, Math.max(0, t));
 			const [px, pz] = [a.x + dx * s - place.x, a.z + dz * s - place.z];
 
-			// two roads on the ground are on one level, however steep it is between them
-			if ((place.isBridge || a.isBridge || b.isBridge) && Math.abs(between(a.y, b.y, s) - place.y) > rules.level * scale) {
+			// two roads on the ground are on one level, however steep it is between them. A bridge low over a road is none with it
+			const isSame = a.layer === place.layer;
+
+			if (!(isSame && !place.layer) && Math.abs(between(a.y, b.y, s) - place.y) > rules.level * (isSame ? 1 : OtherLayer) * scale) {
 				continue;
 			}
 
 			const half = between(a.half, b.half, s);
-
 			const along = (dx * place.ux + dz * place.uz) / length;
+
+			// the map has the same road twice, or a ramp has come to the middle of the one it joins: the wider one stands for both
+			if (along > Twins && px * px + pz * pz < (Twin * scale) ** 2) {
+				if ((half - place.half || own.id - strand.id) > 0) {
+					return [true, true];
+				}
+
+				continue;
+			}
 
 			// the two ways of a motorway stay apart, also where the map has them so near that they touch
 			for (const side of along < -Parallel ? [] : [0, 1]) {
