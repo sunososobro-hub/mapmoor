@@ -4,8 +4,8 @@ import type VectorPolyline from '../vector/features/VectorPolyline.ts';
 // into the wall (#156). Here fences, walls and hedges are cut open where a way goes through. Only the lines change: what is left of one
 // is built as before, each piece with faces at its ends. Walls against the sea have gaps of their own, see `shore/seaWalls.ts`
 
-type Point = [number, number];
-type Interval = [number, number];
+export type Point = [number, number];
+export type Interval = [number, number];
 
 export interface BarrierGapRules {
 	/** Meters from the edge of a way to the barrier */
@@ -35,7 +35,7 @@ const Same = 0.02;
 const SquareSize = 40;
 
 /** A straight piece of a way. Map units */
-interface Stretch {
+export interface Stretch {
 	way: number;
 	a: Point;
 	b: Point;
@@ -50,10 +50,10 @@ interface Stretch {
 
 const getSine = (degrees: number): number => Math.sin(degrees * Math.PI / 180);
 
-const isBarrier = ({descriptor: {type, isSeaWall}, nodes}: VectorPolyline): boolean =>
+export const isBarrier = ({descriptor: {type, isSeaWall}, nodes}: VectorPolyline): boolean =>
 	(type === 'fence' || type === 'wall') && !isSeaWall && nodes.length > 1;
 
-function getStretches(polylines: VectorPolyline[], bridges: VectorPolyline[], scale: number, {room, leastAngle, isLowBridge}: BarrierGapRules): Stretch[] {
+export function getStretches(polylines: VectorPolyline[], bridges: VectorPolyline[], scale: number, {room, leastAngle, isLowBridge}: BarrierGapRules): Stretch[] {
 	const raised = new Set(bridges.map(({osmReference}) => osmReference?.id).filter(id => id !== undefined));
 
 	return polylines.flatMap((line, way) => {
@@ -86,7 +86,7 @@ function getStretches(polylines: VectorPolyline[], bridges: VectorPolyline[], sc
 }
 
 /** What may be near a place. Barriers are few and ways are many */
-class Index {
+export class Index {
 	private readonly squares: Map<string, Stretch[]> = new Map();
 
 	public constructor(stretches: Stretch[]) {
@@ -119,8 +119,8 @@ class Index {
 	}
 }
 
-/** From where to where the line from a on, `length` long, is nearer than `half` to the stretch; null where it nowhere is */
-function getCovered([ax, az]: Point, [ux, uz]: Point, length: number, {from, to, half}: Stretch): Interval | null {
+/** From where to where the line through a, in the direction u, is nearer than `half` to the stretch; null where it nowhere is */
+export function getSpan([ax, az]: Point, [ux, uz]: Point, {from, to, half}: Pick<Stretch, 'from' | 'to' | 'half'>): Interval | null {
 	const [wx, wz] = [to[0] - from[0], to[1] - from[1]];
 	const long = Math.hypot(wx, wz);
 	const [vx, vz] = [wx / long, wz / long];
@@ -156,13 +156,19 @@ function getCovered([ax, az]: Point, [ux, uz]: Point, length: number, {from, to,
 		}
 	}
 
-	const all: Interval = [Math.max(0, Math.min(...covered.map(c => c[0]))), Math.min(length, Math.max(...covered.map(c => c[1])))];
+	return covered.length > 0 ? [Math.min(...covered.map(c => c[0])), Math.max(...covered.map(c => c[1]))] : null;
+}
 
-	return all[0] < all[1] ? all : null;
+/** The same for what of the line lies within `length` from a on */
+function getCovered(a: Point, u: Point, length: number, stretch: Stretch): Interval | null {
+	const span = getSpan(a, u, stretch);
+	const all: Interval = span && [Math.max(0, span[0]), Math.min(length, span[1])];
+
+	return all && all[0] < all[1] ? all : null;
 }
 
 /** How far along the barrier, from a on, the stretch meets it; null where it does not. `least`: sine of the angle between both */
-function getMeeting([ax, az]: Point, [bx, bz]: Point, length: number, {a: [cx, cz], b: [ex, ez]}: Stretch, least: number): number | null {
+export function getMeeting([ax, az]: Point, [bx, bz]: Point, length: number, {a: [cx, cz], b: [ex, ez]}: Stretch, least: number): number | null {
 	const [dx, dz, wx, wz] = [bx - ax, bz - az, ex - cx, ez - cz];
 	const long = Math.hypot(wx, wz);
 	const cross = dx * wz - dz * wx;
@@ -177,7 +183,7 @@ function getMeeting([ax, az]: Point, [bx, bz]: Point, length: number, {a: [cx, c
 	return along >= -Touch && along <= length + Touch && share >= -Touch && share <= long + Touch ? along : null;
 }
 
-function unite(intervals: Interval[]): Interval[] {
+export function unite(intervals: Interval[]): Interval[] {
 	return [...intervals].sort((p, q) => p[0] - q[0]).reduce<Interval[]>((all, [from, to]) => {
 		const last = all[all.length - 1];
 
@@ -192,7 +198,7 @@ function unite(intervals: Interval[]): Interval[] {
 }
 
 /** The gaps in a line, from and to, along it */
-function getGaps(points: Point[], starts: number[], index: Index, isClosed: boolean, rules: BarrierGapRules): Interval[] {
+export function getGaps(points: Point[], starts: number[], index: Index, isClosed: boolean, rules: BarrierGapRules): Interval[] {
 	const total = starts[starts.length - 1];
 	const [leastCrossing, leastAngle] = [getSine(rules.leastCrossing), getSine(rules.leastAngle)];
 	const covered = new Map<number, Interval[]>();
