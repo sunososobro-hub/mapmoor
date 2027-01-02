@@ -5,6 +5,8 @@ import Grid from './Grid.ts';
 
 /** How wide the sidewalk is, by class of road. Lanes have none: their concrete runs to the edge of the asphalt */
 const WalkWidths: Record<string, number> = {trunk: 3, primary: 3, secondary: 2.6, tertiary: 2.2};
+/** Only the sidewalk: 0 beside a lane */
+export const getWalkWidth = (roadClass: string): number => WalkWidths[roadClass] ?? 0;
 /** What lies between the edge of a road of a class and the land, where there is town: a sidewalk, or the shoulder of a lane */
 export const getBesideWidth = (roadClass: string): number => WalkWidths[roadClass] ?? LaneShoulder;
 /** A house further from the road than this has a garden, not a forecourt */
@@ -82,6 +84,14 @@ export interface Forecourt {
 	building: number;
 }
 
+/** Where there is no town (#162): no sidewalk, only a strip of concrete in a village, and concrete before the houses near the road */
+export interface VillagePaving {
+	isTown: (x: number, z: number) => boolean;
+	isVillage: (x: number, z: number) => boolean;
+	shoulder: number;
+	yardReach: number;
+}
+
 interface Segment {
 	a: Point;
 	b: Point;
@@ -114,6 +124,8 @@ interface Sample {
 	/** On the asphalt of another road, or outside the tile */
 	isBlocked: boolean;
 	isMedian: boolean;
+	/** In a village, or in no settlement at all: no sidewalk */
+	isPlain?: boolean;
 	/** The ground falls away before the wall: what is paved ends here */
 	limit?: number;
 }
@@ -340,7 +352,7 @@ function followNeighbours(ground: Ground[], buildings: number[]): boolean[] {
 /**
  * `roads` has every road and path, `buildings` and `land` (parks, fields, water) closed outlines.
  * `isUrban` says where a main road gets a sidewalk even without houses right beside it,
- * `getGround` where paving stones take the place of concrete, `isFace` where the ground was cut too steep for either (#120)
+ * `village` what is no town, `getGround` where paving stones take the place of concrete, `isFace` where the ground was cut too steep for either (#120)
  */
 export default function getPaving(
 	roads: TownRoad[],
@@ -349,7 +361,8 @@ export default function getPaving(
 	size: number,
 	isUrban: (x: number, z: number) => boolean,
 	getGround: (place: Forecourt) => Ground = (): Ground => false,
-	isFace: (x: number, z: number) => boolean = null
+	isFace: (x: number, z: number) => boolean = null,
+	village: VillagePaving = null
 ): Paving {
 	const segments = new Grid<Segment>();
 	const walls = new Grid<Wall>();
@@ -393,9 +406,24 @@ export default function getPaving(
 
 			fillIn(samples);
 
+			if (village) {
+				for (const sample of samples) {
+					if (!village.isTown(sample.x, sample.z)) {
+						sample.isPlain = true;
+						sample.shoulder = sample.isTown && village.isVillage(sample.x, sample.z) ? village.shoulder : 0;
+						sample.isTown = false;
+
+						if (sample.wall > village.yardReach) {
+							sample.wall = Infinity;
+							sample.building = -1;
+						}
+					}
+				}
+			}
+
 			const isOpen = ({isBlocked, isMedian, isTown}: Sample): boolean => !isBlocked && !isMedian && isTown;
 			// Where a wall stands closer than the sidewalk is wide, it ends there
-			const getWalkEnd = (i: number): number => Math.min(walkWidth, samples[i].wall + UnderWall);
+			const getWalkEnd = (i: number): number => samples[i].isPlain ? 0 : Math.min(walkWidth, samples[i].wall + UnderWall);
 
 			// Where there is no house, up to the end of the shoulder
 			const getYardEnd = ({wall, shoulder, limit = Infinity}: Sample): number => Math.min(limit, wall < Infinity ? wall + UnderWall : shoulder);

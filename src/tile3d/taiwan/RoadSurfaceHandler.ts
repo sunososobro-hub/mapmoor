@@ -204,6 +204,16 @@ export default class RoadSurfaceHandler implements Handler {
 		return x >= 0 && z >= 0 && x < this.size && z < this.size;
 	}
 
+	private isKerbWanted: ((x: number, z: number) => boolean) | null = null;
+
+	/**
+	 * No kerb where this says no (#162): the street knows which stretches go through a village, where the asphalt just ends. So before `getFeatures`.
+	 * Meters
+	 */
+	public keepKerbs(isWanted: (x: number, z: number) => boolean): void {
+		this.isKerbWanted = isWanted;
+	}
+
 	/** Edges of the big roads and the corners beside them, in town. Not along a side street or a driveway */
 	public getKerbLines(): Point[][] {
 		const segments = new Grid<{a: Point; b: Point; half: number; isBig: boolean}>();
@@ -230,7 +240,7 @@ export default class RoadSurfaceHandler implements Handler {
 		}
 
 		return getWantedLines(this.shape.outlines, point => {
-			if (!this.isInTile(point)) {
+			if (!this.isInTile(point) || this.isKerbWanted?.(...point) === false) {
 				return false;
 			}
 
