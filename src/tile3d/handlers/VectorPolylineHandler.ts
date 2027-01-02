@@ -8,7 +8,7 @@ import Tile3DProjectedGeometryBuilder from '../builders/Tile3DProjectedGeometryB
 import {Tile3DRingType} from '../builders/Tile3DRing.ts';
 import Tile3DHuggingGeometry from '../features/Tile3DHuggingGeometry.ts';
 import {RoadSide} from '../builders/RoadBuilder.ts';
-import {getRoadUV} from '../utils.ts';
+import {getRoadUV, isMotorway} from '../utils.ts';
 import RoadGraph from '../../road-graph/RoadGraph.ts';
 import Road from '../../road-graph/Road.ts';
 import Intersection, {IntersectionDirection} from '../../road-graph/Intersection.ts';
@@ -31,8 +31,14 @@ export default class VectorPolylineHandler implements Handler {
 	private graphRoad: Road = null;
 	private graphGroup: number = -1;
 
-	/** @param isOnBreakwater see `handleWharf` */
-	public constructor(feature: VectorPolyline, private readonly ground: GroundSettings, private readonly isOnBreakwater: boolean = false) {
+	/**
+	 * @param isOnBreakwater see `handleWharf`
+	 * @param markMotorways their U says that they are, see `getRoadUV`
+	 */
+	public constructor(
+		feature: VectorPolyline, private readonly ground: GroundSettings, private readonly isOnBreakwater: boolean = false,
+		private readonly markMotorways: boolean = false
+	) {
 		this.osmReference = feature.osmReference;
 		this.descriptor = feature.descriptor;
 		this.vertices = feature.nodes.map(node => new Vec2(node.x, node.y));
@@ -129,7 +135,8 @@ export default class VectorPolylineHandler implements Handler {
 			this.descriptor.width,
 			this.mercatorScale,
 			this.osmReference?.id ?? 0,
-			this.descriptor.hasCenterLine !== false
+			this.descriptor.hasCenterLine !== false,
+			this.markMotorways && isMotorway(this.descriptor)
 		);
 		const {vertices, vertexAdjacentToStart, vertexAdjacentToEnd} = this.getPathBuilderVertices();
 
@@ -316,7 +323,8 @@ export default class VectorPolylineHandler implements Handler {
 		width: number,
 		mercatorScale: number,
 		seed: number,
-		hasCenterLine: boolean
+		hasCenterLine: boolean,
+		isMarkedMotorway: boolean
 	): {
 		material: GroundMaterial;
 		widthScale: number;
@@ -367,7 +375,7 @@ export default class VectorPolylineHandler implements Handler {
 				break;
 			}
 			case 'roadway': {
-				const uvXParams = getRoadUV(lanesForward, lanesBackward, seed, hasCenterLine);
+				const uvXParams = getRoadUV(lanesForward, lanesBackward, seed, hasCenterLine, isMarkedMotorway);
 				params[0].uvMinX = uvXParams.minX;
 				params[0].uvMaxX = uvXParams.maxX;
 				params[0].uvFollowRoad = true;

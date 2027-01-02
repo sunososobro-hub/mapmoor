@@ -42,7 +42,9 @@ export type Clue =
     none: number;
 } | LineClue;
 /** Only of a line */
-export type LineClue = {
+export type LineClue = 
+/** The map calls it one of these, as in `judged` */
+{
     called: readonly string[];
 } | 
 /** As `near`, but only one that runs the same way, or right over it: a road that crosses does not count */
