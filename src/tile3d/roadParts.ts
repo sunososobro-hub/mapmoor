@@ -31,6 +31,7 @@ import {isMotorway} from './taiwan/roadNetwork.ts';
 import type {RoadShape} from './taiwan/roadShape.ts';
 import getRoadWalls, {DefaultRoadWalls, type RoadWallOptions, type RoadWallRules, type RoadWalls} from './taiwan/roadWalls.ts';
 import RoadSurfaceHandler from './taiwan/RoadSurfaceHandler.ts';
+import {type DrainCoverRules, getDrainCoverRules} from './taiwan/drainCovers.ts';
 import {DefaultVillage, type VillageRules} from './taiwan/streetPlan.ts';
 import StreetHandler, {getPlainPole, HarbourShore, StreetLot} from './taiwan/StreetHandler.ts';
 import type {SettlementMap} from '../settlement.ts';
@@ -203,17 +204,23 @@ export interface StreetOptions {
 	isFace?: ((x: number, z: number) => boolean) | null;
 	settlement?: SettlementMap | null;
 	village?: Partial<VillageRules>;
+	drainCovers?: Parameters<typeof getDrainCoverRules>[0] | boolean | null;
 }
 
 export const createStreet = (
-	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null, settlement = null, village}: StreetOptions
+	{map, x, y, scale, ground, scooterColors, houseWidth, lots = [], roadSurface = null, shore = null, isFace = null, settlement = null, village, drainCovers = null}: StreetOptions
 ): TilePart => withScale(new StreetHandler(
-	map, x, y, {ground, scooterColors, houseWidth, isFace, settlement, village}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
+	map, x, y, {
+		ground, scooterColors, houseWidth, isFace, settlement, village,
+		drainCovers: drainCovers ? getDrainCoverRules(drainCovers === true ? {} : drainCovers) : null
+	}, lots, roadSurface?.shape ?? null, () => roadSurface?.getKerbLines() ?? [], shore,
 	isTaken => roadSurface?.clearEdges?.(isTaken) ?? [], isWanted => roadSurface?.keepKerbs?.(isWanted)
 ), scale);
 
 export const createRoadWalls = ({steady = DefaultVillage.steady, ...options}: Omit<RoadWallOptions, 'steady'> & {steady?: number}): Promise<RoadWalls | null> =>
 	getRoadWalls({...options, steady});
+
+export const getDrainCoverDefaults = (): DrainCoverRules => getDrainCoverRules();
 
 export const getRoadWallDefaults = (): RoadWallRules => ({...DefaultRoadWalls});
 

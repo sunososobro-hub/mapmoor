@@ -6,7 +6,8 @@ import {ZIndexMap} from '../features/Tile3DProjectedGeometry.ts';
 import Tile3DProjectedGeometryBuilder from '../builders/Tile3DProjectedGeometryBuilder.ts';
 import {Tile3DRingType} from '../builders/Tile3DRing.ts';
 import WireGroupBuilder from '../builders/WireGroupBuilder.ts';
-import {getOwnMaterial, GroundMaterial, GroundSettings, isPartOfGround, PavementSize, SlabSize} from '../groundMaterials.ts';
+import {type FinerMaterial, getOwnMaterial, GroundMaterial, GroundSettings, isPartOfGround, PavementSize, SlabSize} from '../groundMaterials.ts';
+import {getOccupant} from '../../placement.ts';
 import type {Settlement, SettlementMap} from '../../settlement.ts';
 import {NodeType} from '../../powerline-graph/PowerlineNode.ts';
 import Vec2 from '../../math/Vec2.ts';
@@ -15,10 +16,13 @@ import Grid from './Grid.ts';
 import {getBayPad} from './bayPad.ts';
 import getForecourtRule from './forecourts.ts';
 import {isInsidePolygon} from './geometry.ts';
-import {getGutters, getManholes, GutterWidth, ManholeSize} from './gutters.ts';
+import {
+	type Cover, type DrainCoverRules, type DrainRun, getCovers, getDrainRuns, getHeightPlaces, getLowPlaces, getParkingMouths, getPlace, getStretches, layCells
+} from './drainCovers.ts';
+import {getGutterPieces, getGutters, getManholes, GutterPiece, GutterWidth, ManholeSize} from './gutters.ts';
 import getHarbourScooters from './harbourScooters.ts';
 import {getFlowerPots} from './pots.ts';
-import {getTakenGround, Paint} from './junctionPaint.ts';
+import {getTakenGround, isCrossingBar, Paint} from './junctionPaint.ts';
 import getRedLines from './redLines.ts';
 import {getEdgeLine, leaveOut, Outlines, RedLineGap, RedLineWidth} from './roadEdge.ts';
 import {RoadShape} from './roadShape.ts';
@@ -81,6 +85,8 @@ const PaintGap = 0.02;
 const EdgeLineGap = 0.01;
 /** What may be missing of the asphalt between covers and a red line: outlines are kept in whole millimeters, corners a centimeter wider */
 const EdgeTolerance = 0.015;
+/** From the middle of a drain to the white bars of a crossing beside it */
+const CrossingReach = 1;
 /** No two this close share a color */
 const ScooterColorReach = 6;
 /** The same for scooters side by side before the shops of a street, where many more stand */
@@ -143,6 +149,8 @@ export interface StreetSettings {
 	/** What kind of place this is (#162). Left out: all of it is a town, as it always was */
 	settlement?: SettlementMap | null;
 	village?: Partial<VillageRules>;
+	/** Concrete plates with a grate now and then on the drains (#196), and not grates all along. Null: as it always was */
+	drainCovers?: DrainCoverRules | null;
 }
 
 /** One of the plain poles of a village: a few have a transformer, half of them lean the other way, and no two are quite as high */
@@ -215,7 +223,11 @@ export default class StreetHandler implements Handler {
 	}
 
 	/** Drain covers and manholes, laid on the road and following the ground with it */
-	private drains: {line: [number, number][]; width: number; repeat: number; material: GroundMaterial}[] = [];
+	private drains: {
+		line: [number, number][]; width: number; repeat: number; material: GroundMaterial | FinerMaterial; u?: [number, number]; v?: number; piece?: GutterPiece;
+	}[] = [];
+	/** With `drainCovers`: what the covers are laid on as soon as the heights are known */
+	private runs: {run: DrainRun; crossings: [number, number][]; isParking: [boolean, boolean]; places: [number, number][]; heights: Float64Array | null}[] = [];
 
 	private createDrains(paths: Path[], isNearBuilding: (x: number, z: number) => boolean, size: number): StreetHandler['drains'] {
 		const isWanted = (x: number, z: number): boolean => x >= 0 && z >= 0 && x <= size && z <= size &&
@@ -225,20 +237,25 @@ export default class StreetHandler implements Handler {
 			!(this.roadShape?.getDepth(x, z) > GutterWidth * 1.5);
 
 		return [
-			...getGutters(paths, isAtEdge).map(line => ({line, width: GutterWidth, repeat: 1, material: <const>'drain_grate'})),
+			...this.settings.drainCovers ?
+				getGutterPieces(paths, isAtEdge, size).map(piece => ({line: piece.line, width: GutterWidth, repeat: 1, material: <const>'drain_grate', piece})) :
+				getGutters(paths, isAtEdge).map(line => ({line, width: GutterWidth, repeat: 1, material: <const>'drain_grate'})),
 			...getManholes(paths, isWanted).map(line => ({line, width: ManholeSize, repeat: ManholeSize, material: <const>'manhole'}))
 		];
 	}
 
-	private createDrain({line, width, repeat, material}: StreetHandler['drains'][number]): Tile3DFeature {
+	private createDrain({line, width, repeat, material, u = [0, 1], v = 0}: StreetHandler['drains'][number]): Tile3DFeature {
 		const builder = new Tile3DProjectedGeometryBuilder(this.settings.ground.materialNumbers);
 
-		builder.setZIndex(material === 'drain_grate' ? ZIndexMap.DrainCover : ZIndexMap.Drain);
+		builder.setZIndex(getOccupant(material) === 'drainGrate' ? ZIndexMap.DrainCover : ZIndexMap.Drain);
 		builder.addRing(Tile3DRingType.Outer, line.map(([x, z]) => new Vec2(x * this.mercatorScale, z * this.mercatorScale)));
 		builder.addPath({
 			width: width * this.mercatorScale,
 			uvFollowRoad: true,
 			uvScaleY: repeat * this.mercatorScale,
+			uvMinX: u[0],
+			uvMaxX: u[1],
+			uvStartY: v,
 			material
 		});
 
@@ -322,6 +339,87 @@ export default class StreetHandler implements Handler {
 		this.drains = this.drains.flatMap(drain => isCover(drain) ?
 			leaveOut(drain.line, (a, b) => red.getTest(a, b, drain.width / 2 + RedLineGap - EdgeTolerance), MinEdgePiece).map(line => ({...drain, line})) :
 			[drain]);
+
+		if (this.settings.drainCovers) {
+			this.findRuns(paint);
+		}
+	}
+
+	private findRuns(paint: Paint[]): void {
+		const pieces: GutterPiece[] = [];
+
+		this.drains = this.drains.filter(({line, piece}) => {
+			if (piece) {
+				// What a red line cut off is shorter than the piece was
+				const [from, to] = line.map(([x, z]) => piece.from + Math.hypot(x - piece.line[0][0], z - piece.line[0][1]));
+
+				pieces.push({...piece, line: <GutterPiece['line']>[line[0], line[line.length - 1]], from, to});
+			}
+
+			return !piece;
+		});
+
+		const bars = new Outlines();
+
+		paint.filter(isCrossingBar).forEach(piece => {
+			const {line, width} = getTakenGround(piece);
+
+			bars.addStrip(line, width);
+		});
+
+		const size = TileSize / this.mercatorScale;
+		const mouths = this.getParkingMouths();
+		const runs = getDrainRuns(pieces, size, (x, z) => this.roadShape === null || this.roadShape.getDepth(x, z) > GutterWidth * 1.5);
+
+		this.runs = runs.map(run => ({
+			run,
+			crossings: getStretches(run, (a, b) => bars.getTest(a, b, CrossingReach)),
+			isParking: <[boolean, boolean]>[0, run.length].map((at, i) => {
+				const {point: [x, z]} = getPlace(run, at);
+
+				return run.ends[i] === 'open' && mouths.some(({point, reach}) => Math.hypot(point[0] - x, point[1] - z) < reach);
+			}),
+			places: getHeightPlaces(run),
+			heights: null
+		}));
+	}
+
+	/** Where a driveway to a car park leaves the edge of a street */
+	private getParkingMouths(): ReturnType<typeof getParkingMouths> {
+		const toPoints = (nodes: {x: number; y: number}[]): [number, number][] => nodes.map(n => [n.x / this.mercatorScale, n.y / this.mercatorScale]);
+		const paths = this.getPaths();
+		const streets = new Grid<{a: [number, number]; b: [number, number]; half: number}>();
+		const lots = new Grid<[number, number][]>();
+
+		paths.filter(({roadClass}) => roadClass !== null).forEach(({points, halfWidth: half}) =>
+			points.slice(1).forEach((b, i) => streets.addAround({a: points[i], b, half}, [points[i], b], half)));
+		this.collection.areas.filter(({descriptor}) => descriptor.type === 'asphalt').forEach(({rings}) => {
+			const outline = toPoints(rings[0].nodes);
+
+			lots.addAround(outline, outline, 0);
+		});
+
+		return getParkingMouths(
+			paths.filter(({pathClass, isRoadway}) => isRoadway && pathClass === 'service'),
+			(x, z) => Array.from(streets.find(x, z, x, z)).some(({a, b, half}) => getSegmentDistance(x, z, a, b) < half),
+			(x, z) => Array.from(lots.find(x, z, x, z)).some(outline => isInsidePolygon(x, z, outline))
+		);
+	}
+
+	private layCovers(): void {
+		const rules = this.settings.drainCovers;
+		const {sheet: {plate, plates}} = rules;
+		const materials: Record<Cover['kind'], StreetHandler['drains'][number]['material']> = {cover: 'drain_cover', inlet: 'drain_inlet', row: 'drain_grate'};
+
+		for (const {run, crossings, isParking, heights} of this.runs) {
+			const low = heights ? getLowPlaces(heights, run.length, rules) : [];
+
+			for (const {line, kind, u, v} of getCovers(run, layCells(run, crossings, low, isParking, rules), rules)) {
+				this.drains.push({line, width: GutterWidth, repeat: plate * plates, material: materials[kind], u, v});
+			}
+		}
+
+		this.runs = [];
 	}
 
 	/** The white lines along the edges of the roads: inside of the red line, but not where lanes are narrow or two roads lie over each other */
@@ -434,21 +532,33 @@ export default class StreetHandler implements Handler {
 		this.parkAtHarbour();
 		this.layEdges();
 
-		if (this.poles.length === 0 && this.scooters.length === 0) {
+		const places = this.runs.flatMap(run => run.places.map(([x, z]) => ({x, z})));
+
+		if (this.poles.length === 0 && this.scooters.length === 0 && places.length === 0) {
 			return null;
 		}
 
 		return {
-			positions: new Float64Array([...this.poles, ...this.scooters].flatMap(({x, z}) => [x * this.mercatorScale, z * this.mercatorScale])),
+			positions: new Float64Array([...this.poles, ...this.scooters, ...places].flatMap(({x, z}) => [x * this.mercatorScale, z * this.mercatorScale])),
 			callback: (heights: Float64Array): void => {
 				this.poles.forEach((pole, i) => pole.y = heights[i]);
 				this.scooters.forEach((scooter, i) => scooter.y = heights[this.poles.length + i]);
+
+				let next = this.poles.length + this.scooters.length;
+
+				for (const run of this.runs) {
+					run.heights = heights.slice(next, next += run.places.length);
+				}
 			}
 		};
 	}
 
 	public getFeatures(): Tile3DFeature[] {
 		const features: Tile3DFeature[] = [...this.createPaving(), ...this.createRedLines()];
+
+		if (this.settings.drainCovers) {
+			this.layCovers();
+		}
 
 		features.push(...this.drains.map(drain => this.createDrain(drain)));
 

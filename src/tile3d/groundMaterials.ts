@@ -32,7 +32,10 @@ export const FinerMaterials = {
 	/** On top of a breakwater; `layQuays` keeps it apart when it is asked to */
 	breakwater_concrete: 'concrete',
 	/** A wall against the sea, see `createSeaWalls` */
-	sea_wall: 'concrete_wall'
+	sea_wall: 'concrete_wall',
+	/** On the drains along a street (#196): concrete plates, and a grate between them. A row of grates stays `drain_grate` */
+	drain_cover: 'drain_grate',
+	drain_inlet: 'drain_grate'
 } as const satisfies Record<string, GroundMaterial>;
 export type FinerMaterial = keyof typeof FinerMaterials;
 
