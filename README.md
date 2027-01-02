@@ -35,6 +35,7 @@ flowchart LR
 - 哪裡能放什麼（草、坡面植物、石塊、雜草叢查同一份面分類，和水溝、溝蓋、人孔的占位表），和樹林裡哪裡長得下樹的網格：[`docs/placement.md`](docs/placement.md)
 - 圖上沒標的樹林：用 ESA WorldCover 補，獨立一層，遊戲自己決定要不要用，[`docs/woods.md`](docs/woods.md)
 - 哪裡是哪一型的林（闊葉、針葉、竹林、紅樹林……）、多高種什麼樹：用農業部的林型分布圖，遊戲自己決定要不要用，[`docs/forest-types.md`](docs/forest-types.md)
+- 路邊的紅線、黃線：有縣市開放圖資的地方（現在是台北市）照圖資畫，對到遊戲的路緣，[`docs/kerb-paint.md`](docs/kerb-paint.md)
 - 一個地方一年多少雨、港區的地從天上看多亮，給遊戲調舊水泥的色調：[`docs/tones.md`](docs/tones.md)
 - 製圖工具：全台圖磚、富士山圖磚、高度檔都由這裡做，換上線要 owner 核准，[`docs/map-tools.md`](docs/map-tools.md)
 - 廟和公園：只標宗教場所的建物也算廟；公園鋪草地、種樹，路邊的東西不進去：[`docs/temples-and-parks.md`](docs/temples-and-parks.md)

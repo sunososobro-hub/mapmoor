@@ -23,6 +23,7 @@ for (const [method, tags] of Object.entries({
 	processBridge: ['type', 'width', 'bridge:structure', 'layer'],
 	processWoodFill: ['type'],
 	processWoodType: ['type', 'leafType'],
+	processKerbPaint: ['type'],
 	processLodging: ['tourism', 'name', 'name:en', 'brand', 'brand:en', 'operator', 'type'],
 	processLandUse: ['type', 'landuse'],
 	processPark: ['type'],

@@ -23,8 +23,8 @@ export const GroundMaterialNames = [
 export type GroundMaterial = typeof GroundMaterialNames[number];
 
 /**
- * Concrete a game may tell apart (#119): what each is drawn as by a game that gives it no number of its own. The concrete in front of
- * houses stays `concrete`
+ * What a game may tell apart: the material each is drawn as by a game that gives it no number of its own. Concrete (#119), that in front of
+ * houses stays `concrete`, and yellow lines (#175)
  */
 export const FinerMaterials = {
 	/** On a quay and on the land of a harbour, with the ways that run on it, and the wall down to the water */
@@ -32,7 +32,9 @@ export const FinerMaterials = {
 	/** On top of a breakwater; `layQuays` keeps it apart when it is asked to */
 	breakwater_concrete: 'concrete',
 	/** A wall against the sea, see `createSeaWalls` */
-	sea_wall: 'concrete_wall'
+	sea_wall: 'concrete_wall',
+	/** Lines along the edge of a road where stopping for a moment is allowed. Only from `kerbPaint` of the map */
+	yellow_paint: 'red_paint'
 } as const satisfies Record<string, GroundMaterial>;
 export type FinerMaterial = keyof typeof FinerMaterials;
 

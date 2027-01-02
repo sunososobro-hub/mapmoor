@@ -6,10 +6,10 @@ tools=$(cd "$(dirname "$0")" && pwd)
 python3 "$tools/try.py" write try.osm
 python3 "$tools/seawalls.py" try.osm try-seawalls.txt
 pip install -q -r "$tools/woods-needs.txt"
-python3 "$tools/try.py" woods water/water_polygons.prj    # try-woodfill.shp and try-woodtypes.shp, written as in a real cut
+python3 "$tools/try.py" woods water/water_polygons.prj    # try-woodfill.shp, try-woodtypes.shp, try-kerblines.shp and try-kerbareas.shp, written as in a real cut
 osmium cat try.osm -o try.osm.pbf --overwrite        # planetiler reads PBF only
-java -Dtiecuo.seawalls=try-seawalls.txt -Dtiecuo.woodfill=try-woodfill.shp -Dtiecuo.woodtypes=try-woodtypes.shp -cp planetiler.jar com.onthegomap.planetiler.examples.StreetsProfile --osm_path=try.osm.pbf --water_path=water/water_polygons.shp \
+java -Dtiecuo.seawalls=try-seawalls.txt -Dtiecuo.woodfill=try-woodfill.shp -Dtiecuo.woodtypes=try-woodtypes.shp -Dtiecuo.kerblines=try-kerblines.shp -Dtiecuo.kerbareas=try-kerbareas.shp -cp planetiler.jar com.onthegomap.planetiler.examples.StreetsProfile --osm_path=try.osm.pbf --water_path=water/water_polygons.shp \
   --bounds=121.0,25.0,121.01,25.01 --minzoom=9 --maxzoom=16 --output=try.mbtiles --force
 python3 "$tools/try.py" read try.mbtiles
 rm -rf data try.*
-rm try-seawalls.txt try-wood*
+rm try-seawalls.txt try-wood* try-kerb*
