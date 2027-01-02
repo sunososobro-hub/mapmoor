@@ -90,7 +90,7 @@ const Halvings = 6;
 /** Of `level`: this much where one crosses the other in another layer of the map. Less, and it comes down to it */
 const Across = 0.3;
 /** Two barriers begin to come together where they are this many times further apart than where they are one */
-const Together = 1.4;
+const Together = 1.15;
 /** Meters: two barriers nearer to each other than this are one */
 const LeastApart = 0.6;
 const Many = 250;
