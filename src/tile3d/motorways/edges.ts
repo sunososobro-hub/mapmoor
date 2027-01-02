@@ -93,7 +93,8 @@ const Across = 0.3;
 const Together = 1.15;
 /** Meters: two barriers nearer to each other than this are one */
 const LeastApart = 0.6;
-const Many = 250;
+/** Places done between two steps: about a millisecond */
+const Many = 150;
 const Sides: [1, -1] = [1, -1];
 
 /** A carriageway as long as it goes on: at a fork the one that is most like it */
@@ -460,6 +461,13 @@ export default function *getMotorwayEdges(
 	const barrier = rules.barrierOut * scale;
 
 	for (const {places} of strands) {
+		done += places.length;
+
+		if (done > Many) {
+			done = 0;
+			yield;
+		}
+
 		for (const side of [0, 1]) {
 			const isOver = places.map(place => place.y !== null && at.get(place).isCovered[side]);
 			const isNear = places.map((place, i) => {
@@ -592,7 +600,7 @@ export default function *getMotorwayEdges(
 				run.push(toPoint(place, side, place.sides[side].out));
 			};
 
-			strand.places.forEach((b, i) => {
+			for (const [i, b] of strand.places.entries()) {
 				const a = strand.places[i - 1];
 				const next = getKind(b, side);
 
@@ -649,7 +657,11 @@ export default function *getMotorwayEdges(
 				if (kind) {
 					put(b);
 				}
-			});
+
+				if (i % Many === Many - 1) {
+					yield;
+				}
+			}
 			close();
 
 			let shoulder: Shoulder | null = null;
@@ -712,7 +724,7 @@ export default function *getMotorwayEdges(
 
 		return paved;
 	};
-	const decks = index.segments.map((segment): BridgeSegment => {
+	const widen = (segment: BridgeSegment): BridgeSegment => {
 		const {ax, ay, az, bx, by, bz, half, flags} = segment;
 
 		if (!(flags & (PieceFlags.Motorway | PieceFlags.MotorwayLink))) {
@@ -722,7 +734,16 @@ export default function *getMotorwayEdges(
 		const [a, b] = [getPaved(ax, az, ay, bx - ax, bz - az, half), getPaved(bx, bz, by, bx - ax, bz - az, half)];
 
 		return a && b ? {...segment, shoulderRight: [a[0], b[0]], shoulderLeft: [a[1], b[1]]} : segment;
-	});
+	};
+	const decks: BridgeSegment[] = [];
+
+	for (const segment of index.segments) {
+		decks.push(widen(segment));
+
+		if (decks.length % Many === 0) {
+			yield;
+		}
+	}
 
 	return {barriers, shoulders, decks};
 }

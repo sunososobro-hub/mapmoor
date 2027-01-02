@@ -70,7 +70,7 @@ const index = map.createDeckIndex({segments: edges.decks, scale});      // 加�
 - 遊戲沿路自己生的東西（樹、電線桿）不知道路變寬了，接線時要用 `edge` 避開。
 
 ## 量過的
-`node docs/motorways/scan.mjs`（2027-01-02 線上地圖，全台 22 處交流道和路段，365 公里車道、492 公里護欄）：
+`node docs/motorways/scan.mjs`（2027-01-02 線上地圖，全台 22 處交流道和路段，365 公里車道、495 公里護欄）：
 
 | | 改前 | 改後 |
 |---|---|---|
@@ -87,6 +87,13 @@ const index = map.createDeckIndex({segments: edges.decks, scale});      // 加�
 
 花多久（雲端容器，15 次的中位數，真手機未測）：
 
-TIMES
+| 25 塊圖磚（約 3×3 公里），毫秒 | 圓山 | 機場系統 |
+|---|---|---|
+| 橋面（全部道路的橋），改前 | 18.5 | 9.4 |
+| 橋面，平順 | 60.6 | 45.3 |
+| `getMotorways`，25 塊加起來 | 15.6 | 14.6 |
+| `getMotorwayEdges` | 84.5 | 130.3 |
+
+`…InSteps` 每一步大約 1 毫秒，最長 2.3 毫秒，不會卡住一幀。圖磚來來去去時橋面本來就會重算，護欄跟著橋面一起算一次就好，沒有國道的地方幾乎不花時間。
 
 圖用 `node docs/motorways/draw.mjs <資料夾>` 重畫。`test/motorwayEdges.test.ts` 擋著：坡度差上限、並排同高、兩片接平、上下交叉、開口、不重複、跨圖磚、肩寬。

@@ -1,6 +1,6 @@
 {
   "version": "0.9.0",
-  "build": "1c89b8d6b98ea5ac",
+  "build": "b9978a7f4372ca3e",
   "exports": [
     "ChoiceNames",
     "DitchClear",
@@ -101,6 +101,7 @@
     "getKeptGround",
     "getLandForm",
     "getLanePaint",
+    "getLaneTilesAround",
     "getMotorwayEdges",
     "getMotorwayEdgesInSteps",
     "getMotorwayRules",
@@ -184,9 +185,9 @@
   ],
   "files": {
     "mapmoor.js": {
-      "bytes": 702617,
-      "gzip": 253328,
-      "sha256": "de89055b81e3487f66acc1eb5ef0540f453adc13d69ca29d94f69bf494ef153d"
+      "bytes": 717352,
+      "gzip": 259381,
+      "sha256": "4b51ff59dc2d72adda1f250c285b824f7b4881755f48e08465e4dd426ef0f286"
     },
     "loader.js": {
       "bytes": 8946,
@@ -209,9 +210,9 @@
       "sha256": "a43380aaa14353d6cdf45b5f06f20c750e7a780d56bf1ce7ca3df50335055a4f"
     },
     "roads.d.ts": {
-      "bytes": 21725,
-      "gzip": 7406,
-      "sha256": "5b8ec581d1f890ef2af198e6b89db30f21240c90a9845a89b83ff5d017719b3a"
+      "bytes": 23084,
+      "gzip": 7815,
+      "sha256": "d9278c1eb3f6d3318809e5ef7f9ed4970599389304cf715466661add4c8724f4"
     },
     "buildings.d.ts": {
       "bytes": 20082,
