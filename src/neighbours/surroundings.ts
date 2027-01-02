@@ -7,7 +7,7 @@ export const Units = 4096;
 const CellSize = 256;
 
 export interface Line {
-	kind: 'roadway' | 'path' | 'waterway' | 'wall';
+	kind: 'roadway' | 'path' | 'waterway' | 'wall' | 'viaduct';
 	/** What the map calls it: `waterwayType`, `pathClass`, `roadClass` */
 	name?: string;
 	/** Which of the lines of the tile */
@@ -47,6 +47,9 @@ export const getKind = ({type, harbourKind, harbourType}: VectorArea['descriptor
 const Lanes = ['service', 'track', 'raceway', 'busway'];
 export const isStreet = (roadClass?: string): boolean => !Lanes.includes(roadClass ?? '');
 
+const MainRoads = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'];
+const isMainRoad = (roadClass: string = ''): boolean => MainRoads.includes(roadClass.replace(/_link$/, ''));
+
 const toUnits = (nodes: {x: number; y: number}[]): Int32Array => {
 	const out = new Int32Array(nodes.length * 2);
 	nodes.forEach(({x, y}, i) => {
@@ -62,7 +65,7 @@ export function getSurroundings({polylines, areas}: Pick<VectorFeatureCollection
 	polylines.forEach(({descriptor, nodes}, index) => {
 		const {type, pathType, side, width = 0} = descriptor;
 		// Sidewalks and cycle lanes come as lines of their own along the same road
-		const kind = type === 'waterway' || type === 'wall' ? type : type !== 'path' || side ? null :
+		const kind = type === 'waterway' || type === 'wall' ? type : type === 'bridge' ? 'viaduct' : type !== 'path' || side ? null :
 			pathType === 'roadway' ? 'roadway' : pathType === 'footway' || pathType === 'cycleway' ? 'path' : null;
 
 		if (kind && nodes.length > 1) {
@@ -137,7 +140,8 @@ export class TileIndex {
 		}
 
 		const stretches = new Map<number, Stretch[]>();
-		const isOne = kind === 'street' ? (line: Line): boolean => line.kind === 'roadway' && isStreet(line.name) : (line: Line): boolean => line.kind === kind;
+		const isOne = kind === 'street' ? (line: Line): boolean => line.kind === 'roadway' && isStreet(line.name) :
+			kind === 'mainRoad' ? (line: Line): boolean => line.kind === 'roadway' && isMainRoad(line.name) : (line: Line): boolean => line.kind === kind;
 
 		this.stretches.set(kind, stretches);
 		this.shapes.lines.forEach((line, i) => {
