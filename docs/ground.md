@@ -134,7 +134,7 @@
 | `createShoreGround({map, flow, scale, materialNumbers, coast})` | `ShoreHandler`：溪、岸、河心的面 |
 | `createDitches({lines, flow, scale, materialNumbers})`、`isDitchGround({ground, materialNumbers})` | `DitchHandler`、`isDitchGround`：水泥水溝（#43 判成 `ditch` 的線） |
 | `createRoadBarriers({drops, map, scale, rules})` | 沒有舊名（#171）：路和旁邊的落差或水之間的矮牆、護欄，見下面「路邊的矮牆」 |
-| `digDitches({lines, flow, scale, materialNumbers, sizes, profiles})` | 沒有舊名（tin-apocalypse#1156）：同一批水溝的立體版，近看用。見下面「水溝的立體版」 |
+| `digDitches({lines, flow, scale, materialNumbers, sizes, profiles, covers})` | 沒有舊名（tin-apocalypse#1156）：同一批水溝的立體版，近看用。見下面「水溝的立體版」 |
 | `getQuayWalls`、`getQuayFittings` | 同名：岸壁和路緣、繫船柱和輪胎 |
 | `createSeaWalls({map, own, around, coast, scale, materialNumbers, sizes, facing})`、`getSeaWallTypes()` | 沒有舊名（#119）：海堤。見下面「海堤」 |
 | `levelSea`、`extendSeaToWalls` | `levelSea`、`reachWalls`：海面拉平、水延伸到岸壁後面。直接改傳入的陣列 |
@@ -156,14 +156,15 @@
   - 一列有：`depth`、`waterDepth`、`rim`、`lip`、`batter`（壁腳往內縮多少，0 是直壁）、`pipe`（盡頭涵管口半徑，0 不畫）、`look`（`concrete`／`earth`，寫在 V 的記號，顏色由遊戲畫）。寬度在線上（圖上的，或規則給的）。
   - 例：`{ditch: {depth: 0.75}, channel: {depth: 1.8, waterDepth: 0.5, rim: 0.35}, earthDitch: {depth: 0.5, batter: 0.3, look: 'earth', pipe: 0}}`。
   - 淺的遇到深的，停在深的那條的緣，出一個涵管口。`depths` 是 `opening` 每個三角形底下多深，給遊戲算人踩到哪。
+- **路蓋住的地方**（#171）：`covers` 給躺在地上的路、步道、鐵軌，底下就不挖，兩側各收一道端牆和溝緣，像涵洞口；貼著路、有一半在路底下的溝只留露出來的那一半，剩不到 0.5 公尺就不開。沒給時照舊一路挖過去，溝緣會露在路面上。高架不要給。
 - **溝裡的水跟看到的一樣深**：大排從牆邊就是深水。`getWaterMap` 的 `isBelowWall` 加上 `createDitchLines(大排, scale).isNear(x, z, 0.6 * scale)`，走不走得進去、車會不會熄火就跟畫面一致。
 
 ### 路邊的矮牆（#171）
 `createRoadBarriers` 不管旁邊是什麼：給它有寬度的線（`drops`：大排，以後也可以是河堤、擋土牆上緣），車道沿著走、路邊離它的邊 `beside`（5 公尺）以內的那一側就立矮牆，寬過 `railFrom`（3 公尺）再加護欄。
 
 - 輸出是一般的 `wall`、`fence` 線（牆帶 `width`），交給 `createMapObjects` 畫，不另外做模型；`faces` 是同一批牆的碰撞面，格式同 `createSeaWalls`。
-- 開口用現成的 `openBarriers`（#156）：路、步道、車道穿過就斷開。路自己蓋住溝邊的地方不立。
-- 數字都是 `rules` 的參數：`beside`、`inset`、`wallHeight`（0.7）、`wallWidth`（0.25）、`railHeight`（0.5，0 不加）、`railFrom`、`railMaterial`、`leastPiece`（4）、`gaps`。尺寸照一般工程常識估，沒有實地量。
+- 牆沿著溝真正露出來的邊立。`covers` 跟 `digDitches` 給同一份：路跨過溝的地方，兩側各一道，像橋欄。沒給時用 `openBarriers`（#156）在路穿過的地方斷開。
+- 數字都是 `rules` 的參數：`beside`、`outset`、`rim`（跟溝的一樣）、`wallHeight`（0.7）、`wallWidth`（0.25）、`railHeight`（0.5，0 不加）、`railFrom`、`railMaterial`、`leastPiece`（2.5）、`gaps`。尺寸照一般工程常識估，沒有實地量。
   - 找過現成的：沒有能沿線生出溝、又管接頭和圖磚接縫的套件；外框的偏移和合併用已經在用的 Clipper（Boost 授權）。
 - **海堤**（`createSeaWalls`，`src/tile3d/shore/seaWalls.ts`、`seaWallFacing.ts`，#119）：OSM 的 `barrier=wall`＋`wall=seawall`。全台同一套規則，不寫地點。
   - **高度**：有 `height` 照標籤（2027-01-01 掃過五十多個港附近的圖磚，只有綠島、小琉球、台中港、淡水、七美有這種牆，沒有一條標高度）。沒有時看面不面向外海：面向的 `high` 4 公尺，其他 `low` 1.3 公尺。兩個都是起始值，不是量測值，遊戲用 `sizes` 覆蓋。原本一律 1 公尺，理由是從碼頭要看得到海（tin-apocalypse#655），所以只有面向外海的才做高。
