@@ -24,6 +24,7 @@ const Crumb = 3;
 const Onward = 4;
 /** Map units: a motorway is taken to go straight on for so long, to find out which tiles it comes to */
 const Ahead = 300;
+const Look = 5;
 
 /** The same point is up to a centimeter off in the next tile. In a network two are one only when they are written the same */
 const Same = 0.05;
@@ -80,19 +81,29 @@ export function getTilesAround({polylines}: Pick<VectorFeatureCollection, 'polyl
 			continue;
 		}
 
-		for (const [{x, y}, before] of [[nodes[0], nodes[1]], [nodes[nodes.length - 1], nodes[nodes.length - 2]]] as const) {
-			const length = Math.hypot(x - before.x, y - before.y) || 1;
+		const look = (from: {x: number; y: number}, to: {x: number; y: number}): void => {
+			const count = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / Look);
 
-			if (getStep(x) === 0 && getStep(y) === 0) {
-				continue;
-			}
-
-			for (let on = 0; on <= Ahead; on += Ahead / 10) {
-				const [north, east] = [getStep(x + (x - before.x) / length * on), getStep(y + (y - before.y) / length * on)];
+			for (let i = 0; i <= count; i++) {
+				const [north, east] = [getStep(from.x + (to.x - from.x) * i / (count || 1)), getStep(from.y + (to.y - from.y) * i / (count || 1))];
 
 				if (north !== 0 || east !== 0) {
 					tiles.add([east, -north || 0].join());
 				}
+			}
+		};
+
+		nodes.slice(1).forEach((node, i) => {
+			if ([node, nodes[i]].some(({x, y}) => getStep(x) !== 0 || getStep(y) !== 0)) {
+				look(nodes[i], node);
+			}
+		});
+
+		for (const [end, before] of [[nodes[0], nodes[1]], [nodes[nodes.length - 1], nodes[nodes.length - 2]]] as const) {
+			const far = Ahead / (Math.hypot(end.x - before.x, end.y - before.y) || 1);
+
+			if (getStep(end.x) !== 0 || getStep(end.y) !== 0) {
+				look(end, {x: end.x + (end.x - before.x) * far, y: end.y + (end.y - before.y) * far});
 			}
 		}
 	}
